@@ -144,6 +144,23 @@ export default function App() {
     return tabParam && TABS.includes(tabParam) ? tabParam : 'dashboard';
   });
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  // "Review and send in Frilensa" links from other apps: /?tab=billing&open=<documentId> (see documentAppUrl in
+  // server/apiService.ts). Opened once the workspace has loaded, for the signed-in owner only.
+  const [pendingOpenDoc, setPendingOpenDoc] = useState<string | null>(() => {
+    const v = new URLSearchParams(window.location.search).get('open');
+    return v && /^[A-Za-z0-9_-]{1,200}$/.test(v) ? v : null;
+  });
+  useEffect(() => {
+    if (!pendingOpenDoc || !cloudReady) return;
+    setActiveTab('billing');
+    if ((crmData.documents || []).some(d => d.id === pendingOpenDoc)) setSelectedDocId(pendingOpenDoc);
+    else setTeamNotice("That document isn't in the books open here.");
+    setPendingOpenDoc(null);
+    const params = new URLSearchParams(window.location.search);
+    params.delete('open'); params.delete('tab');
+    const qs = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, [pendingOpenDoc, cloudReady, crmData.documents]);
 
   // Session Inactivity & Auto-Logout Security States
   const [logoutReason, setLogoutReason] = useState<string | null>(null);
@@ -309,7 +326,8 @@ export default function App() {
         if (!remote && !shared && !ownBooksChosen()) {
           const team = await loadTeam().catch(() => null);
           if (activeUidRef.current !== firebaseUser.uid) return;
-          if (team?.sharedWithMe.length) { openBooks(team.sharedWithMe[0].ownerUid); return; }
+          // (Not while connecting an app: that's for their own account, which may need setting up.)
+          if (team?.sharedWithMe.length && window.location.pathname !== '/oauth/authorize') { openBooks(team.sharedWithMe[0].ownerUid); return; }
         }
         // A new account (or one moving over from an older build) needs the server's approval, under
         // the sign-up mode and invites, before its workspace can be saved (firestore.rules).
@@ -652,12 +670,23 @@ export default function App() {
     return <AccessGate message={accessGate.message} needsInvite={accessGate.needsInvite} onApproved={() => window.location.reload()} onSignOut={() => { setAccessGate(null); handleSignOut(); }} />;
   }
 
-  if (isOAuthAuthorize) {
-    return <OAuthConsent email={authUser?.email} onSignOut={handleSignOut} />;
-  }
-
   // Wait for the cloud copy before deciding a returning user on a new device needs onboarding.
   const hasWorkspace = Boolean(crmData.onboardingCompleted || crmData.userProfile?.onboardingCompleted || crmData.businesses?.length);
+
+  // Connecting an app. A new account sets up its business on the consent page first, so the app's
+  // requests have a workspace to work in. The connection is always for the user's own account.
+  if (isOAuthAuthorize) {
+    if (!hasWorkspace && !cloudReady && !sharedBooks) return <LoadingScreen label="Loading your workspace…" />;
+    return (
+      <OAuthConsent
+        email={authUser?.email}
+        onSignOut={handleSignOut}
+        sharedOwnerName={sharedBooks?.ownerName || null}
+        onUseOwnBooks={() => openBooks(null)}
+        setup={!sharedBooks && !hasWorkspace ? { data: crmData, onSave: handleUpdateData } : null}
+      />
+    );
+  }
   if (!hasWorkspace && !cloudReady) {
     if (syncError) {
       return (

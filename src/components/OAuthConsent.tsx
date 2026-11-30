@@ -1,18 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { getOAuthClient, approveOAuth } from '../lib/api';
+import type { CRMData } from '../types';
+import { starterWorkspace } from '../lib/starterWorkspace';
 
 interface Props {
   email?: string | null;
   onSignOut: () => void;
+  /** A new account without a workspace: set up the business first (saved like any workspace). */
+  setup?: { data: CRMData; onSave: (data: CRMData) => void } | null;
+  /** Someone else's books are open (team access): the connection is always for the user's own account. */
+  sharedOwnerName?: string | null;
+  onUseOwnBooks?: () => void;
 }
+
+const CURRENCIES = ['FJD', 'AUD', 'NZD', 'USD', 'WST', 'TOP', 'VUV', 'SBD', 'PGK'];
+const FIRST_PARTY = new Set(['mode', 'oobCode', 'apiKey', 'lang', 'continueUrl']);
 
 /**
  * Consent page for connecting an app (e.g. Claude) to Frilensa: /oauth/authorize?client_id=…
  * The server checks the client and redirect address before anything is shown or sent.
  */
-export default function OAuthConsent({ email, onSignOut }: Props) {
-  const params = useMemo(() => Object.fromEntries(new URLSearchParams(window.location.search)), []);
+export default function OAuthConsent({ email, onSignOut, setup, sharedOwnerName, onUseOwnBooks }: Props) {
+  // The connection request, without the email-verification parameters that may have brought the user back here.
+  const params = useMemo(() => Object.fromEntries([...new URLSearchParams(window.location.search)].filter(([k]) => !FIRST_PARTY.has(k))), []);
   const [client, setClient] = useState<{ clientName: string; redirectHost: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +67,16 @@ export default function OAuthConsent({ email, onSignOut }: Props) {
 
         {!client && !error && <p className="text-xs text-slate-500">Checking the request…</p>}
 
-        {client && (
+        {client && sharedOwnerName && (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-700">You have {sharedOwnerName}'s books open. <span className="font-bold">{client.clientName}</span> will connect to your own account, not theirs.</p>
+            <button type="button" onClick={onUseOwnBooks} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">Use my own books</button>
+          </div>
+        )}
+
+        {client && !sharedOwnerName && setup && <StarterSetup clientName={client.clientName} email={email || ''} setup={setup} />}
+
+        {client && !sharedOwnerName && !setup && (
           <>
             <p className="text-sm text-slate-700">
               <span className="font-bold">{client.clientName}</span> wants to use your Frilensa workspace.
@@ -68,7 +88,7 @@ export default function OAuthConsent({ email, onSignOut }: Props) {
               {wantsDrafts && (
                 <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                   <input type="radio" name="access" checked={access === 'draft'} onChange={() => setAccess('draft')} className="mt-0.5" />
-                  <span><span className="font-semibold">Read and create drafts.</span> See your clients, quotes, invoices, expenses and summaries; add clients, draft quotes and invoices, and expenses.</span>
+                  <span><span className="font-semibold">Read and create drafts.</span> See your clients, quotes, invoices, expenses and summaries; add clients, draft quotes and invoices, expenses and booking requests, and keep a copy of your gear.</span>
                 </label>
               )}
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
@@ -98,5 +118,40 @@ export default function OAuthConsent({ email, onSignOut }: Props) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** First time here: the business the connection is for. One step, then the consent question. */
+function StarterSetup({ clientName, email, setup }: { clientName: string; email: string; setup: { data: CRMData; onSave: (data: CRMData) => void } }) {
+  const [name, setName] = useState(setup.data.userProfile?.name || '');
+  const [businessName, setBusinessName] = useState('');
+  const [currency, setCurrency] = useState('FJD');
+  const [vatRegistered, setVatRegistered] = useState(false);
+  const [vatRate, setVatRate] = useState('12.5');
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = 'w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-sm text-slate-900 focus:outline-none focus:border-slate-900';
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const data = starterWorkspace(setup.data, { name, businessName, email, currency, vatRegistered, vatRate: Number(vatRate) });
+    if (typeof data === 'string') return setProblem(data);
+    setup.onSave(data);
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3" data-testid="oauth-setup">
+      <p className="text-sm text-slate-700">Welcome to Frilensa. Before <span className="font-bold">{clientName}</span> can connect, tell us about your business. You can add more later.</p>
+      <div><label htmlFor="su-name" className="text-[11px] font-semibold text-slate-500 block mb-1">Your name</label>
+        <input id="su-name" required className={input} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></div>
+      <div><label htmlFor="su-biz" className="text-[11px] font-semibold text-slate-500 block mb-1">Business name (on your quotes and invoices)</label>
+        <input id="su-biz" className={input} value={businessName} onChange={e => setBusinessName(e.target.value)} placeholder="Same as your name if left empty" autoComplete="organization" /></div>
+      <div className="flex gap-3 items-end">
+        <div className="flex-1"><label htmlFor="su-cur" className="text-[11px] font-semibold text-slate-500 block mb-1">Currency</label>
+          <select id="su-cur" className={input} value={currency} onChange={e => setCurrency(e.target.value)}>{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select></div>
+        <label className="flex items-center gap-1.5 text-xs text-slate-700 pb-2"><input type="checkbox" checked={vatRegistered} onChange={e => setVatRegistered(e.target.checked)} /> VAT registered</label>
+        {vatRegistered && <div className="w-20"><label htmlFor="su-vat" className="text-[11px] font-semibold text-slate-500 block mb-1">VAT %</label>
+          <input id="su-vat" type="number" min="0" max="50" step="0.5" className={input} value={vatRate} onChange={e => setVatRate(e.target.value)} /></div>}
+      </div>
+      {problem && <p className="text-xs text-rose-700">{problem}</p>}
+      <div className="flex justify-end"><button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">Continue</button></div>
+    </form>
   );
 }

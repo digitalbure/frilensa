@@ -173,13 +173,28 @@ export const signInWithGoogle = async () => {
 /**
  * Sends a Firebase Auth verification email to the currently signed-in user.
  */
+/**
+ * Where the verification link brings the user back. Normally the app's home page; while connecting an app
+ * (/oauth/authorize?client_id=…), the same connection request, so they land back on its consent page.
+ * Always this site's own origin.
+ */
+export function verificationReturnUrl() {
+  const { origin, pathname, search } = window.location;
+  if (pathname === '/oauth/authorize' && search.length > 1 && search.length < 3000) {
+    const params = new URLSearchParams(search);
+    params.delete('mode'); params.delete('oobCode'); params.delete('apiKey'); params.delete('lang'); params.delete('continueUrl');
+    return `${origin}/oauth/authorize?${params.toString()}`;
+  }
+  return origin;
+}
+
 export const sendUserVerificationEmail = async (targetUser?: User | null) => {
   const user = targetUser || auth.currentUser;
   if (!user) {
     throw new Error('No user is currently signed in to send verification email.');
   }
   await sendEmailVerification(user, {
-    url: window.location.origin,
+    url: verificationReturnUrl(),
     handleCodeInApp: true,
   });
   return true;

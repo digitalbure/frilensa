@@ -45,7 +45,8 @@ export function openBooks(ownerUid: string | null) {
     if (ownerUid) { sessionStorage.setItem(KEY, ownerUid); sessionStorage.removeItem(OWN); }
     else { sessionStorage.removeItem(KEY); sessionStorage.setItem(OWN, '1'); }
   } catch {}
-  window.location.assign(`${window.location.pathname}`);
+  // Keep an app-connection request (/oauth/authorize?…) when switching books there.
+  window.location.assign(window.location.pathname === '/oauth/authorize' ? `${window.location.pathname}${window.location.search}` : window.location.pathname);
 }
 /** The shared workspace to use for a chosen owner, from the server's answer (null when access has gone). */
 export function sharedFor(team: TeamState | null, ownerUid: string | null): SharedWorkspace | null {

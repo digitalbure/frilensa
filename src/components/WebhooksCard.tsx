@@ -6,7 +6,10 @@ interface Delivery { id: string; event: string; status: 'pending' | 'delivered' 
 
 const EVENT_LABEL: Record<string, string> = {
   'booking_request.created': 'New booking request',
-  'booking_request.stage_changed': 'Booking moved stage (quoted, accepted, invoiced, paid…)'
+  'booking_request.stage_changed': 'Booking moved stage (quoted, accepted, invoiced, paid…)',
+  'document.accepted': 'A quote made by an app (e.g. Packer Tools) was accepted',
+  'document.part_paid': "An app's invoice was part paid",
+  'document.paid': "An app's invoice was paid in full"
 };
 
 async function json<T>(res: Response): Promise<T> {

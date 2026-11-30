@@ -139,3 +139,95 @@ export function listingStartFromGear(g: SyncedGear): { title: string; descriptio
     rental
   };
 }
+
+// ---------- Services kept from synced gear (automatic) ----------
+// With the setting on (default for Packer Tools), each synced item has a service at its day rate, and a
+// second "(week)" service when it has a week rate. Each carries gear: { source, externalId, period,
+// syncedHash }. syncedHash is a hash of the fields Frilensa last wrote: when the service no longer matches
+// it, the user has edited it, so Frilensa leaves it alone and the item shows as changed instead. Items
+// removed or retired in the other app make their services inactive; nothing is deleted.
+
+/** Apps whose gear gets services automatically unless the user turns it off. */
+export const AUTO_SERVICES_DEFAULT: Record<string, boolean> = { packer_tools: true };
+export const autoServicesOn = (settings: Record<string, boolean> | undefined, source: string) =>
+  settings?.[source] ?? AUTO_SERVICES_DEFAULT[source] ?? false;
+
+type Period = 'day' | 'week';
+type Managed = Pick<ProductService, 'name' | 'description' | 'rate' | 'unit' | 'isActive'>;
+
+/** A short, stable, id-safe hash (two 32-bit FNV-1a passes), the same in the browser and on the server. */
+export function shortHash(s: string) {
+  const fnv = (seed: number) => { let h = seed >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+  return `${fnv(2166136261)}${fnv(0x811c9dc5 ^ 0x5bd1e995)}`;
+}
+const managedHash = (m: Managed) => shortHash(JSON.stringify([m.name || '', m.description || '', Number(m.rate) || 0, m.unit || '', m.isActive !== false]));
+
+/** The service id for an item and period: the same every time, so two syncs can't make two services. */
+export const gearServiceId = (source: string, externalId: string, period: Period) => `svc-gear-${shortHash(`${source}|${externalId}|${period}`)}${period === 'week' ? '-wk' : ''}`;
+
+function wanted(g: SyncedGear, period: Period, base: ProductService): Managed {
+  const live = !g.removed && g.status !== 'retired';
+  return period === 'day'
+    ? { name: base.name, description: base.description, rate: g.dayRate, unit: 'Day', isActive: live }
+    : { name: `${base.name} (week)`.slice(0, 140), description: base.description, rate: g.weekRate, unit: 'Week', isActive: live && g.weekRate > 0 };
+}
+
+export interface GearServicePlan {
+  /** Services to save (new or updated). */
+  services: ProductService[];
+  /** Items whose service the user has edited, left as they are. */
+  edited: string[];
+  /** The day service for each item (externalId → service id), for the synced item's links. */
+  linked: Record<string, string>;
+  /** How many of `services` are new. */
+  created: number;
+}
+
+/** Works out which services to create or update for some synced items. Pure: the caller saves the result. */
+export function planGearServices(items: SyncedGear[], services: ProductService[], businessId: string | undefined, now = new Date().toISOString()): GearServicePlan {
+  const out: GearServicePlan = { services: [], edited: [], linked: {}, created: 0 };
+  const byId = new Map(services.map(s => [s.id, s]));
+  for (const g of items) {
+    // Turned into a service by hand before (no gear link): that one is the user's, so leave this item alone.
+    const manual = g.links.serviceId && byId.get(g.links.serviceId);
+    if (manual && !manual.gear) continue;
+    const base = serviceFromGear(g, businessId);
+    for (const period of ['day', 'week'] as Period[]) {
+      const id = gearServiceId(g.source, g.externalId, period);
+      const existing = byId.get(id) || services.find(s => s.gear?.source === g.source && s.gear.externalId === g.externalId && (s.gear.period || 'day') === period);
+      const want = wanted(g, period, base);
+      if (!existing) {
+        if (period === 'week' && !(g.weekRate > 0)) continue;
+        if (g.removed) continue;
+        const svc = { ...base, ...want, id, notes: base.notes, gear: { source: g.source, externalId: g.externalId, period, syncedHash: managedHash(want) }, updatedAt: now } as ProductService;
+        out.services.push(svc);
+        out.created++;
+        if (period === 'day') out.linked[g.externalId] = id;
+        continue;
+      }
+      if (period === 'day') out.linked[g.externalId] = existing.id;
+      if (existing.gear?.syncedHash && managedHash(existing) !== existing.gear.syncedHash) {
+        if (!out.edited.includes(g.externalId)) out.edited.push(g.externalId);
+        continue;
+      }
+      if (managedHash(want) === existing.gear?.syncedHash) continue;
+      out.services.push({
+        ...existing, ...want,
+        ...(period === 'day' ? { stockQuantity: g.quantity, notes: base.notes, category: base.category } : {}),
+        gear: { source: g.source, externalId: g.externalId, period, syncedHash: managedHash(want) },
+        updatedAt: now
+      } as ProductService);
+    }
+  }
+  return out;
+}
+
+/** The gear link to show on a service, booking item or document line (without the internal hash). */
+export const gearLink = (s: Pick<ProductService, 'gear'> | undefined | null) =>
+  s?.gear ? { source: s.gear.source, externalId: s.gear.externalId } : null;
+
+/** Whether a date range overlaps any of the item's unavailable ranges; returns the first clash. */
+export function unavailableClash(g: Pick<SyncedGear, 'unavailable' | 'status' | 'removed'>, from: string, to: string): Unavailable | null {
+  const end = to && to >= from ? to : from;
+  return g.unavailable.find(u => u.from <= end && u.to >= from) || null;
+}

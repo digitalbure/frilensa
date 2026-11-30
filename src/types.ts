@@ -419,6 +419,8 @@ export interface ProductService {
   tags?: string[];
   showOnRateCard?: boolean; // Listed on the business's shareable rate card (default: yes, when active)
   conditionRates?: import('./lib/rateConditions').ConditionRate[]; // Rates per rate condition (e.g. local vs international), see lib/rateConditions.ts
+  /** Made from synced gear (lib/gearSync.ts). syncedHash is a hash of the fields Frilensa last wrote, to tell whether the user has edited it since. */
+  gear?: { source: string; externalId: string; syncedHash?: string; period?: 'day' | 'week' };
 }
 
 export interface ActivityLog {
@@ -541,6 +543,7 @@ export interface CRMDocument {
   creditNoteNumber?: string; // Optional linked Credit Note (e.g. CN-2026-1001)
   originalInvoiceId?: string; // For credit notes and receipts: the invoice they relate to
   sourceQuoteId?: string; // On an invoice converted from a quote: that quote
+  source?: { app: string; reference?: string; url?: string }; // Created through the API by another app (e.g. Packer Tools) with its own reference; same app + reference + type isn't created twice
   isDeposit?: boolean; // A deposit invoice for that quote (the final invoice subtracts it)
   receiptId?: string; // On a paid invoice: the receipt issued for it
   remindersSent?: { level: 1 | 2 | 3; sentAt: string; to: string }[]; // Overdue reminders already emailed

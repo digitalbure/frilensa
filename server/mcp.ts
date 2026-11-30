@@ -128,7 +128,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
     server.registerTool("create_draft_document", {
       title: "Create a draft quote or invoice",
-      description: "Creates a DRAFT quote or invoice for an existing client, numbered in the business's series, with VAT worked out from your VAT setting unless vatRate is given. Invoices can include expenses marked to bill to that client (expenseIds) as reimbursable lines, passed on without VAT unless chargeVatOnExpenses is set; their receipts are shown to the client. Drafts aren't visible to the client until the user sends them from Frilensa.",
+      description: "Creates a DRAFT quote or invoice for an existing client, numbered in the business's series, with VAT worked out from your VAT setting unless vatRate is given. Invoices can include expenses marked to bill to that client (expenseIds) as reimbursable lines, passed on without VAT unless chargeVatOnExpenses is set; their receipts are shown to the client. Lines can name a service (serviceId) or synced gear (gear: { source, externalId }) to use its name and rate. With source { app, reference }, the same app + reference + type returns the existing document instead of a new one. Drafts aren't visible to the client until the user sends them from Frilensa (appUrl opens it there).",
       inputSchema: api.createDraftInput, annotations: write
     }, args => run(() => api.createDraftDocument(uid, key.name, args)));
 

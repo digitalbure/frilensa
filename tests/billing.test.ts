@@ -1,6 +1,6 @@
 // Unit tests for paid plans. Run: npm run test:unit
 import assert from "node:assert/strict";
-import { featureProblem, vatIncluded, receiptNumber, DEFAULT_BILLING, cleanBilling, daysLeft, effectivePlan, limitProblem, paypalCharge, periodEnd, planPrice, usageOf, type Subscription } from "../src/lib/billing";
+import { featureProblem, vatIncluded, receiptNumber, DEFAULT_BILLING, cleanBilling, daysLeft, effectivePlan, limitDetails, limitProblem, paypalCharge, periodEnd, planPrice, usageOf, type Subscription } from "../src/lib/billing";
 import { DEFAULT_PLATFORM_CONFIG } from "../src/lib/platformConfigShared";
 
 // Periods: a month (or year) less a day, month ends handled.
@@ -50,5 +50,18 @@ assert.match(featureProblem(plans, "free", "allowMultiCurrency")!, /not part of 
 // Receipts.
 assert.equal(vatIncluded(112.5, 12.5), 12.5);
 assert.equal(receiptNumber(2026, 7), "FRL-2026-0007");
+
+// 402 details for apps: which limit, and what upgrading changes
+{
+  const plans = DEFAULT_PLATFORM_CONFIG.plans as any;
+  assert.equal(limitDetails(plans, "free", "invoices", 4), null);
+  const d = limitDetails(plans, "free", "invoices", 5)!;
+  assert.equal(d.limit, "invoices"); assert.equal(d.max, 5); assert.equal(d.used, 5); assert.equal(d.monthly, true);
+  assert.deepEqual(d.upgrade, { plan: "pro", name: plans.pro.name, max: 50 });
+  assert.match(d.message, /Free Starter plan includes 5 invoices a month/);
+  assert.match(d.message, /Pro Consultant includes 50 invoices a month, and everything you've made stays as it is\./);
+  const top = limitDetails(plans, "premium", "invoices", 1e9);
+  assert.equal(top, null, "premium is unlimited");
+}
 
 console.log("billing checks passed");

@@ -139,7 +139,8 @@ export function usageOf(data: Pick<CRMData, 'documents' | 'clients' | 'services'
   return {
     invoices: (data.documents || []).filter(d => d?.type === 'invoice' && String(d.issueDate || '').slice(0, 7) === month).length,
     clients: (data.clients || []).length,
-    services: (data.services || []).length,
+    // Services kept from synced gear (Packer Tools) don't count: a crew's whole kit list shouldn't use up the plan.
+    services: (data.services || []).filter(s => !s?.gear).length,
     businesses: (data.businesses || []).length,
     projects: (data.projects || []).length
   };
@@ -151,6 +152,28 @@ export function limitProblem(plan: PlanFeatureConfig, kind: LimitKind, used: num
   const max = Number(plan.limits[meta.key]);
   if (!Number.isFinite(max) || max < 0 || used < max) return null;
   return `The ${plan.name} plan includes ${max} ${max === 1 ? meta.one : meta.many}${meta.monthly ? ' a month' : ''}, and you've used ${used >= max ? 'them all' : used}. Upgrade to add more.`;
+}
+
+/**
+ * The same check with the details an app can show (402 from the API): which limit, how many are used, and the
+ * next plan up that allows more. The message says what upgrading changes. Upgrading keeps every record.
+ */
+export function limitDetails(plans: Record<string, PlanFeatureConfig>, planId: string, kind: LimitKind, used: number) {
+  const plan = plans[planId];
+  if (!plan) return null;
+  const problem = limitProblem(plan, kind, used);
+  if (!problem) return null;
+  const meta = LIMIT_NAMES[kind];
+  const max = Number(plan.limits[meta.key]);
+  const order = ['free', 'pro', 'premium'];
+  const next = order.slice(order.indexOf(planId) + 1).map(id => plans[id] && { id, p: plans[id] }).find(x => x && (Number(x.p.limits[meta.key]) < 0 || Number(x.p.limits[meta.key]) > max));
+  const nextMax = next ? Number(next.p.limits[meta.key]) : null;
+  const upgradeText = next ? ` ${next.p.name} includes ${nextMax! < 0 ? `unlimited ${meta.many}` : `${nextMax} ${meta.many}`}${meta.monthly && nextMax! >= 0 ? ' a month' : ''}, and everything you've made stays as it is.` : '';
+  return {
+    message: problem.replace(/ Upgrade to add more\.$/, ` Upgrade to add more.${upgradeText}`),
+    limit: kind, max, used, monthly: Boolean(meta.monthly), plan: planId,
+    upgrade: next ? { plan: next.id, name: next.p.name, max: nextMax } : null
+  };
 }
 
 // ---------- Features ----------

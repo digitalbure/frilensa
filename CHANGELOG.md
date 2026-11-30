@@ -18,6 +18,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.28.0] - 2026-11-30
+
+### Added
+- **Frilensa as the billing side of Packer Tools.** Crews can press "Connect billing" in Packer Tools, sign in or sign up to Frilensa, name their business in one short step, and allow the connection. Their gear, quotes, invoices and payments then work across both apps.
+- **Services kept from synced gear.** Each item from Packer Tools now gets its own service at its day rate, plus a weekly service when it has a week rate, kept up to date as the gear changes there. A service you edit yourself is left alone (the item shows as changed instead), and gear removed in Packer Tools makes its service inactive. Turn it off in Services → Synced gear. These services don't count toward your plan's service limit.
+- **Quotes and invoices from other apps, once each.** An app can tie a draft to its own reference (such as a rental), so sending it twice never makes two drafts, and its lines can use your services or synced gear at your rates. Every document now has a link that opens it in Frilensa for you to review and send.
+- **Rentals over several days in booking requests**, checked against the days the gear is booked or away in Packer Tools. Booking forms show those days for each piece of gear.
+- **New webhooks:** a quote from an app is accepted, and its invoices are part paid or paid, so the app can hold or release gear.
+
+### Changed
+- When an app's request goes over your plan's limit, the message now says which limit, and what the next plan allows. (Plan limits still only apply once paid plans are switched on.)
+- An email verification link sent while you're connecting an app brings you back to that connection.
+
+### Security
+- Connecting an app now follows the sign-up rules: when sign-ups are invite-only or closed, an account that isn't allowed is sent back to the app with a reason instead of being connected.
+
 ## [4.27.0] - 2026-11-15
 
 ### Added

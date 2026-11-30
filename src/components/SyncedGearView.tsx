@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, PackageCheck, RefreshCw, Store, Trash2, Wrench } from 'lucide-react';
 import type { CRMData } from '../types';
-import { changedSinceLinked, gearTitle, listingStartFromGear, serviceFromGear, type SyncedGear } from '../lib/gearSync';
+import { autoServicesOn, changedSinceLinked, gearTitle, listingStartFromGear, serviceFromGear, type SyncedGear } from '../lib/gearSync';
 import { useModules } from './ModuleGuard';
 import ListingForm, { draftFrom, bodyFrom, type ListingDraft } from './marketplace/ListingForm';
 import { createListing, type MarketListing } from '../lib/marketplace';
@@ -16,7 +16,10 @@ async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(body?.error || `Request failed (${res.status})`);
   return body as T;
 }
-const listGear = () => fetch('/api/gear').then(r => json<{ gear: SyncedGear[] }>(r)).then(r => r.gear);
+const listGear = () => fetch('/api/gear').then(r => json<{ gear: SyncedGear[]; autoServices?: Record<string, boolean> }>(r));
+const saveAutoServices = (source: string, autoServices: boolean) =>
+  fetch('/api/gear/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source, autoServices }) })
+    .then(r => json<{ autoServices: Record<string, boolean>; services: { created: number; updated: number } }>(r));
 const linkGear = (id: string, links: { serviceId?: string; listingId?: string }) =>
   fetch(`/api/gear/${encodeURIComponent(id)}/links`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(links) }).then(r => json<{ gear: SyncedGear }>(r)).then(r => r.gear);
 const removeGear = (id: string) => fetch(`/api/gear/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(r => json(r));
@@ -38,7 +41,20 @@ export default function SyncedGearView({ data, onUpdateData }: { data: CRMData; 
   const [listing, setListing] = useState<{ gear: SyncedGear; draft: ListingDraft; created: MarketListing | null } | null>(null);
   const [search, setSearch] = useState('');
 
-  const load = () => listGear().then(setGear).catch(err => setProblem(err.message));
+  const [auto, setAuto] = useState<Record<string, boolean>>({});
+  const [autoNote, setAutoNote] = useState<string | null>(null);
+  const load = () => listGear().then(r => { setGear(r.gear); setAuto(r.autoServices || {}); }).catch(err => setProblem(err.message));
+  const sources = useMemo(() => Array.from(new Map((gear || []).map(g => [g.source, g.sourceName])).entries()), [gear]);
+  const toggleAuto = async (source: string, on: boolean) => {
+    setBusy('auto'); setProblem(null); setAutoNote(null);
+    try {
+      const r = await saveAutoServices(source, on);
+      setAuto(r.autoServices);
+      if (on) setAutoNote(r.services.created + r.services.updated ? `${r.services.created} services added and ${r.services.updated} updated. They appear in Services shortly.` : 'Your services are up to date.');
+      trackAction(on ? 'gear_auto_services_on' : 'gear_auto_services_off');
+      load();
+    } catch (err: any) { setProblem(err.message); } finally { setBusy(null); }
+  };
   useEffect(() => { load(); }, []);
   const replace = (g: SyncedGear) => setGear(list => (list || []).map(x => x.id === g.id ? g : x));
 
@@ -127,6 +143,13 @@ export default function SyncedGearView({ data, onUpdateData }: { data: CRMData; 
             {unlinked.length > 1 && <button disabled={busy === 'services'} onClick={() => toServices(unlinked)} className="text-xs font-bold bg-zinc-900 text-white rounded-xl px-3 py-1.5 disabled:opacity-50">Add all {unlinked.length} as services</button>}
           </div>
         )}
+        {sources.map(([source, name]) => (
+          <label key={source} className="flex items-start gap-2 text-xs text-zinc-700 bg-zinc-50 rounded-xl p-2.5">
+            <input type="checkbox" className="mt-0.5" disabled={busy === 'auto'} checked={autoServicesOn(auto, source)} onChange={e => toggleAuto(source, e.target.checked)} aria-label={`Keep a service for each item from ${name}`} />
+            <span><span className="font-bold">Keep a service for each item from {name}.</span> New gear gets a day-rate service (and a weekly one when it has a week rate), kept up to date as it changes there. A service you edit yourself is left alone, and gear removed there makes its service inactive. These services don't count toward your plan's service limit.</span>
+          </label>
+        ))}
+        {autoNote && <p className="text-xs font-semibold text-emerald-700">{autoNote}</p>}
         {problem && <p className="text-xs font-semibold text-rose-600">{problem}</p>}
       </div>
 

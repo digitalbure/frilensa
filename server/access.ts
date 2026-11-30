@@ -47,6 +47,19 @@ async function hasOlderWorkspace(uid: string, email: string) {
   return (await Promise.all(checks)).some(s => s.exists);
 }
 
+/**
+ * Whether this signed-in account may use Frilensa (e.g. to connect an app with OAuth): approved before, an
+ * older workspace, or sign-ups open. Otherwise why not, for the app to show: signup_invite_only or signup_closed.
+ */
+export async function accountAllowed(uid: string, email: string): Promise<{ ok: boolean; reason?: "signup_invite_only" | "signup_closed" }> {
+  if ((await getAdminDb().collection(ACCESS).doc(uid).get()).exists) return { ok: true };
+  if (adminEmails().includes(email.toLowerCase())) return { ok: true };
+  const mode = await registrationMode();
+  if (mode === "open") return { ok: true };
+  if (await hasOlderWorkspace(uid, email.toLowerCase())) return { ok: true };
+  return { ok: false, reason: mode === "disabled" ? "signup_closed" : "signup_invite_only" };
+}
+
 /** Public: the sign-up mode (for the sign-up form), and an invite check before an account is made. */
 export function createPublicRegistrationRouter() {
   const router = express.Router();

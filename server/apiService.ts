@@ -1,4 +1,4 @@
-import { serverFeatureProblem, serverLimitProblem } from "./billing";
+import { serverFeatureProblem, serverLimitDetails } from "./billing";
 import { usageOf } from "../src/lib/billing";
 import crypto from "crypto";
 import { z } from "zod";
@@ -11,7 +11,8 @@ import { todayIn, addDays, daysBetween } from "../src/lib/retainers";
 import { computeVatReturn, vatPeriod } from "../src/lib/vatReturn";
 import { lineTotals, reimbursementLines, linkBilledExpenses, isReimbursement } from "../src/lib/invoiceTotals";
 import { documentDefaults } from "../src/lib/documentTerms";
-import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord } from "../src/types";
+import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord, ProductService } from "../src/types";
+import { gearLink } from "../src/lib/gearSync";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
 // behave the same. Reads return trimmed public shapes, never portal tokens, PINs or attachments.
@@ -19,10 +20,14 @@ import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord } from ".
 // and expenses. Nothing here sends email or marks anything paid.
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** Extra fields for the JSON error body (e.g. a plan limit's details on 402). */
+  constructor(public status: number, message: string, public extra?: Record<string, unknown>) {
     super(message);
   }
 }
+
+/** The JSON body for an ApiError: { error, ...details }. */
+export const errorBody = (err: ApiError) => ({ error: err.message, ...(err.extra || {}) });
 
 async function load(uid: string): Promise<CRMData> {
   const ws = await readWorkspace(uid);
@@ -36,6 +41,9 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${crypto
 
 // ---------- Public shapes ----------
 
+/** The signed-in, in-app link to a document (App.tsx opens it from ?tab=billing&open=<id>). */
+export const documentAppUrl = (docId: string) => appUrl(`/?tab=billing&open=${encodeURIComponent(docId)}`);
+
 function businessView(b: any) {
   return { id: b.id, name: b.name, legalName: b.legalName || null, tradingAs: b.legalName ? `${b.legalName} trading as ${b.name}` : null, currency: b.currency || null, tin: b.tin || null, isPrimary: Boolean(b.isPrimary) };
 }
@@ -47,7 +55,7 @@ function clientView(c: Client) {
   };
 }
 
-function documentView(d: CRMDocument, data: CRMData, today: string) {
+export function documentView(d: CRMDocument, data: CRMData, today: string) {
   const paid = d.status === "paid" ? d.total : (d.partiallyPaidAmount || 0);
   const balanceDue = d.type === "invoice" && d.status !== "cancelled" && d.status !== "draft" ? Math.max(0, round2(d.total - paid)) : 0;
   const daysOverdue = d.type === "invoice" && balanceDue > 0 && d.dueDate ? daysBetween(d.dueDate.slice(0, 10), today) : 0;
@@ -65,6 +73,7 @@ function documentView(d: CRMDocument, data: CRMData, today: string) {
     dueDate: d.dueDate || null,
     currency: d.currency || homeCurrency(data),
     items: d.items.map(it => ({ name: it.name, description: it.description || null, quantity: it.quantity, rate: it.rate, total: it.total,
+      ...(it.itemId ? { serviceId: it.itemId, gear: gearLink((data.services || []).find(x => x.id === it.itemId)) } : {}),
       ...(isReimbursement(it) ? { reimbursable: true, vatCharged: it.taxable === true, hasReceipt: Boolean(it.receiptFileId) } : {}) })),
     subtotal: d.subtotal,
     vatRate: d.vatRate,
@@ -76,6 +85,9 @@ function documentView(d: CRMDocument, data: CRMData, today: string) {
     daysOverdue: Math.max(0, daysOverdue),
     notes: d.notes || null,
     onlineUrl: shareable ? appUrl(`/?doc=${encodeURIComponent(d.shareToken!)}`) : null,
+    // Opens the document in Frilensa for the signed-in owner (to review and send a draft). Not a client link.
+    appUrl: documentAppUrl(d.id),
+    source: d.source ? { app: d.source.app, reference: d.source.reference || null, url: d.source.url || null } : null,
     clientReportedPayment: d.clientPaymentReport
       ? { method: d.clientPaymentReport.method, reference: d.clientPaymentReport.reference, status: d.clientPaymentReport.status || "pending" }
       : null
@@ -120,6 +132,8 @@ const limit = z.number().int().min(1).max(200).default(50);
 
 export const listDocumentsInput = {
   type: z.enum(["invoice", "quote", "receipt", "credit_note"]).optional().describe("Document type"),
+  sourceApp: z.string().trim().max(60).optional().describe("Only documents created by this app (source.app)"),
+  sourceReference: z.string().trim().max(120).optional().describe("Only documents with this source.reference"),
   status: z.enum(["draft", "sent", "partial", "paid", "cancelled", "accepted"]).optional(),
   clientId: id.optional(),
   businessId: id.optional(),
@@ -166,12 +180,23 @@ export const createClientInput = {
   contactPerson: text(120).optional()
 };
 
+const gearRef = z.object({ source: z.string().trim().min(1).max(40), externalId: z.string().trim().min(1).max(120) }).strict();
+
 const item = z.object({
-  name: text(200).min(1),
+  name: text(200).min(1).optional().describe("Default: the service's name"),
   description: text(1000).optional(),
   quantity: z.number().finite().positive().max(1_000_000),
-  rate: money
-});
+  rate: money.optional().describe("Default: the service's rate. Required for a line without serviceId or gear"),
+  serviceId: id.optional().describe("A service on your rate card; the line is linked to it"),
+  gear: gearRef.optional().describe("Synced gear ({ source, externalId }); the line is linked to its day-rate service")
+}).strict();
+
+/** Same rules as on booking requests: your app's name, its own reference, and an optional https link back. */
+export const sourceInput = z.object({
+  app: text(60).min(1),
+  reference: text(120).min(1),
+  url: z.string().max(2000).url().refine(u => u.startsWith("https://"), "Must be an https URL").optional()
+}).strict();
 
 export const createDraftInput = {
   type: z.enum(["invoice", "quote"]),
@@ -186,7 +211,8 @@ export const createDraftInput = {
   currency: z.string().trim().regex(/^[A-Z]{3}$/).optional().describe("Default: the client's or your currency"),
   vatRate: z.number().min(0).max(50).optional().describe("Percent. Default: your VAT setting"),
   projectId: id.optional(),
-  notes: text(2000).optional().describe("Default: the business's terms for this document type")
+  notes: text(2000).optional().describe("Default: the business's terms for this document type"),
+  source: sourceInput.optional().describe("Your app's name and its own reference (e.g. a rental id). Sending the same app + reference + type again returns the existing document instead of making another")
 };
 
 export const addExpenseInput = {
@@ -274,6 +300,8 @@ export async function listDocuments(uid: string, input: unknown) {
     .filter(d => !q.status || d.status === q.status)
     .filter(d => !q.clientId || d.clientId === q.clientId)
     .filter(d => !q.businessId || d.businessId === q.businessId)
+    .filter(d => !q.sourceApp || d.source?.app === q.sourceApp)
+    .filter(d => !q.sourceReference || d.source?.reference === q.sourceReference)
     .filter(d => !q.from || (d.issueDate || "") >= q.from)
     .filter(d => !q.to || (d.issueDate || "") <= q.to)
     .map(d => documentView(d, data, today))
@@ -407,8 +435,8 @@ async function checkLimit(uid: string, kind: "clients" | "invoices") {
   const ws = await readWorkspace(uid);
   if (!ws) return;
   const used = usageOf(ws.data, todayIn().slice(0, 7))[kind];
-  const problem = await serverLimitProblem(uid, kind, used);
-  if (problem) throw new ApiError(402, problem);
+  const problem = await serverLimitDetails(uid, kind, used);
+  if (problem) { const { message, ...details } = problem; throw new ApiError(402, message, details); }
 }
 
 export async function createClient(uid: string, keyName: string, input: unknown) {
@@ -433,8 +461,33 @@ export async function createClient(uid: string, keyName: string, input: unknown)
   });
 }
 
-export async function createDraftDocument(uid: string, keyName: string, input: unknown) {
+/** A document this app already created with this reference and type (source is unique per app + reference + type). */
+const sameSource = (documents: CRMDocument[], type: string, src?: { app?: string; reference?: string }) =>
+  src?.app && src.reference ? documents.find(d => d.type === type && d.source?.app === src.app && d.source?.reference === src.reference) : undefined;
+
+/** A service for a draft line: by id, or by the synced gear it was made from (its day-rate service). */
+function serviceForLine(services: ProductService[], line: { serviceId?: string; gear?: { source?: string; externalId?: string } }) {
+  if (line.serviceId) {
+    const svc = services.find(x => x.id === line.serviceId);
+    if (!svc) throw new ApiError(404, `Service ${line.serviceId} not found.`);
+    return svc;
+  }
+  if (line.gear) {
+    const svc = services.find(x => x.gear?.source === line.gear!.source && x.gear.externalId === line.gear!.externalId && (x.gear.period || "day") === "day");
+    if (!svc) throw new ApiError(404, `No service for gear ${line.gear.source}/${line.gear.externalId}. Sync the gear first (with services on), or send name and rate instead.`);
+    return svc;
+  }
+  return undefined;
+}
+
+/** Creates a draft quote or invoice. With `source`, a repeat returns the existing one: { created: false }. */
+export async function createDraftDocument(uid: string, keyName: string, input: unknown): Promise<{ created: boolean; document: any; note: string }> {
   const q = parse(createDraftInput, input);
+  if (q.source) {
+    const ws = await readWorkspace(uid);
+    const prev = ws && sameSource(ws.data.documents, q.type, q.source);
+    if (prev) return { created: false, document: documentView(prev, ws!.data, todayIn()), note: "Already created for this reference. Review and send it from Frilensa." };
+  }
   if (q.type === "invoice") await checkLimit(uid, "invoices");
   // A document in another currency is a plan feature (once paid plans are on).
   if (q.currency) {
@@ -442,7 +495,10 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
     const problem = q.currency !== home ? await serverFeatureProblem(uid, "allowMultiCurrency") : null;
     if (problem) throw new ApiError(402, problem);
   }
-  return updateWorkspace(uid, (raw, data) => {
+  return updateWorkspace<{ created: boolean; document: any; note: string }>(uid, (raw, data) => {
+    // Checked again inside the transaction, so two identical requests at once make one document.
+    const prev = sameSource(data.documents, q.type, q.source);
+    if (prev) return { set: {}, result: { created: false, document: documentView(prev, data, todayIn()), note: "Already created for this reference. Review and send it from Frilensa." } };
     const client = data.clients.find(c => c.id === q.clientId);
     if (!client) throw new ApiError(404, "Client not found. Create the client first or check the id.");
     const business = data.businesses.find(b => b.id === (q.businessId || data.activeBusinessId)) || data.businesses[0];
@@ -461,10 +517,18 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
     });
     if (q.items.length === 0 && billable.length === 0) throw new ApiError(400, "Add at least one item or expense.");
     const items = [
-      ...q.items.map((it, i) => ({
-        id: `item-${i}-${crypto.randomBytes(3).toString("hex")}`,
-        name: it.name, description: it.description, quantity: it.quantity, rate: it.rate, total: round2(it.quantity * it.rate)
-      })),
+      ...q.items.map((it, i) => {
+        const svc = serviceForLine(data.services || [], it);
+        const name = it.name || svc?.name;
+        const rate = it.rate ?? svc?.rate;
+        if (!name) throw new ApiError(400, `items.${i}.name: Required (or give serviceId or gear).`);
+        if (rate === undefined) throw new ApiError(400, `items.${i}.rate: Required (or give serviceId or gear).`);
+        return {
+          id: `item-${i}-${crypto.randomBytes(3).toString("hex")}`,
+          name, description: it.description ?? (svc?.description || undefined), quantity: it.quantity, rate, total: round2(it.quantity * rate),
+          ...(svc ? { itemId: svc.id, unit: svc.unit, itemType: svc.itemType } : {})
+        };
+      }),
       ...reimbursementLines(billable, { markupPercent: q.markupPercent || 0, chargeVat: Boolean(q.chargeVatOnExpenses) })
     ];
     const { subtotal, taxableBase } = lineTotals(items);
@@ -489,6 +553,7 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
       total: round2(subtotal + vatAmount),
       status: "draft",
       notes: q.notes ?? defaults.notes,
+      ...(q.source ? { source: { app: q.source.app, reference: q.source.reference, ...(q.source.url ? { url: q.source.url } : {}) } } : {}),
       shareToken: generateShareToken(),
       updatedAt: now
     };
@@ -502,7 +567,7 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
           { entityType: q.type, entityId: doc.id, amount: doc.total, currency: doc.currency, clientName: client.name }), ...(raw.activityLogs || [])].slice(0, 500)
       },
       newDocuments: [doc],
-      result: { document: documentView(doc, data, todayIn()), note: "Saved as a draft. Review and send it from Frilensa." }
+      result: { created: true, document: documentView(doc, { ...data, documents: [doc, ...data.documents] }, todayIn()), note: "Saved as a draft. Review and send it from Frilensa (appUrl)." }
     };
   });
 }

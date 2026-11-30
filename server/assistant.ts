@@ -95,9 +95,14 @@ function describeProposal(kind: Kind, input: unknown, data: any): { title: strin
     if (q.type === "quote" && q.expenseIds?.length) throw new api.ApiError(400, "Expenses can only go on invoices.");
     if (q.items.length === 0 && !q.expenseIds?.length) throw new api.ApiError(400, "Add at least one item or expense.");
     const currency = q.currency || client.currency || home;
-    const subtotal = q.items.reduce((s, it) => s + it.quantity * it.rate, 0);
+    // Lines can name a service or synced gear instead of a name and rate.
+    const lines = q.items.map(it => {
+      const svc = (data.services || []).find((x: any) => it.serviceId ? x.id === it.serviceId : it.gear ? x.gear?.source === it.gear.source && x.gear?.externalId === it.gear.externalId && (x.gear?.period || "day") === "day" : false);
+      return { ...it, name: it.name || svc?.name || "Item", rate: it.rate ?? svc?.rate ?? 0 };
+    });
+    const subtotal = lines.reduce((s, it) => s + it.quantity * it.rate, 0);
     const details = [
-      ...q.items.map(it => `${it.quantity} × ${it.name} at ${money(currency, it.rate)}`),
+      ...lines.map(it => `${it.quantity} × ${it.name} at ${money(currency, it.rate)}`),
       q.expenseIds?.length ? `${q.expenseIds.length} reimbursable expense${q.expenseIds.length === 1 ? "" : "s"}` : "",
       q.items.length ? `Items subtotal ${money(currency, subtotal)} before VAT` : ""
     ].filter(Boolean);

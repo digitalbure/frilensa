@@ -2,6 +2,7 @@ import crypto from "crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { getAdminDb, requireUser, rateLimit, sha256, type AuthedRequest } from "./security";
 import type { ApiScope } from "./apiKeys";
+import { accountAllowed } from "./access";
 
 // OAuth 2.1 authorization server for the MCP server, as the MCP authorization spec describes, so
 // Frilensa can be added as a connector in claude.ai and other MCP clients:
@@ -295,6 +296,14 @@ export function createOAuthAppRouter() {
       if (p.decision !== "allow") {
         redirect.searchParams.set("error", "access_denied");
         return res.json({ redirectTo: redirect.toString() });
+      }
+      // Only accounts allowed under the sign-up mode (open, invite-only, closed) can connect an app. The app gets
+      // a reason it can show: error_description is signup_invite_only or signup_closed.
+      const allowed = await accountAllowed(req.user!.uid, String(req.user!.email || ""));
+      if (!allowed.ok) {
+        redirect.searchParams.set("error", "access_denied");
+        redirect.searchParams.set("error_description", allowed.reason);
+        return res.json({ redirectTo: redirect.toString(), refused: allowed.reason });
       }
       if (p.response_type !== "code") return res.status(400).json({ error: "Unsupported response_type." });
       if (p.code_challenge_method !== "S256" || typeof p.code_challenge !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(p.code_challenge)) {

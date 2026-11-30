@@ -132,7 +132,7 @@ export function createPublicBookingRouter() {
     }
     const message = String(body.message || "").trim().slice(0, 3000);
     if (checked.items.length === 0 && !message && checked.details.length === 0) throw new PageError(400, "Choose at least one service or tell them what you need.");
-    const problem = await checkDate(uid, data, business, checked.eventDate);
+    const problem = await checkDate(uid, data, business, checked.eventDate, { items: checked.items });
     if (problem) throw new PageError(409, problem);
     const pageSettings = (await moduleSettings()).bookingPage;
     // The env setting (tests, emergencies) wins when it is lower.

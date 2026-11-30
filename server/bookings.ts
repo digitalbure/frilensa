@@ -7,6 +7,8 @@ import { appUrl, notifyConsultant, later } from "./notify";
 import { ApiError, parse } from "./apiService";
 import { publicCard } from "./rateCards";
 import { emitEvent } from "./webhooks";
+import { syncedGearFor } from "./gearSync";
+import { gearLink, gearTitle, unavailableClash } from "../src/lib/gearSync";
 import { bookableServices, bookingQuestions, bookingProgress, checkBooking, BookingError, dateProblem, holdsDate, unavailableDates, type BookingInput, type CheckedBooking } from "../src/lib/bookings";
 import { todayIn } from "../src/lib/retainers";
 import type { Business, CRMData, CRMDocument } from "../src/types";
@@ -75,17 +77,55 @@ export async function heldDates(uid: string, data: CRMData, business: Business) 
 
 /** The booking form plus availability for the next 12 months and the deposit rule. */
 export async function bookingFormWithAvailability(uid: string, data: CRMData, business: Business) {
+  const form = bookingFormFor(data, business);
+  const gearDates = await gearUnavailable(uid, data, form.services.map(x => x.id));
   return {
-    ...bookingFormFor(data, business),
+    ...form,
+    // Services kept from synced gear: the gear link and the dates the gear app says it's booked or away.
+    services: form.services.map(x => {
+      const svc = (data.services || []).find(y => y.id === x.id);
+      return svc?.gear ? { ...x, gear: gearLink(svc), unavailable: gearDates[x.id] || [] } : x;
+    }),
     availability: unavailableDates(business.booking, await heldDates(uid, data, business), todayIn()),
     deposit: business.booking?.deposit && business.booking.deposit.value > 0 ? business.booking.deposit : null
   };
 }
 
-/** Refuses a date that's blocked, closed, too soon or full. */
-export async function checkDate(uid: string, data: CRMData, business: Business, date?: string) {
-  if (!date || !business.booking?.availability?.enabled) return null;
-  return dateProblem(business.booking, await heldDates(uid, data, business), todayIn(), date);
+/**
+ * Refuses a date that's blocked, closed, too soon or full, or (for services kept from synced gear) dates the
+ * gear app says the gear is booked or away, between `date` and `endDate`.
+ */
+export async function checkDate(uid: string, data: CRMData, business: Business, date?: string, more: { endDate?: string; items?: { serviceId: string }[] } = {}) {
+  if (!date) return null;
+  if (business.booking?.availability?.enabled) {
+    const problem = dateProblem(business.booking, await heldDates(uid, data, business), todayIn(), date);
+    if (problem) return `${date}: ${problem}`;
+  }
+  return gearProblem(uid, data, more.items || [], date, more.endDate || date);
+}
+
+/** The first item whose synced gear is unavailable on any of these dates. */
+export async function gearProblem(uid: string, data: CRMData, items: { serviceId: string }[], from: string, to: string) {
+  const linked = items.map(i => (data.services || []).find(s => s.id === i.serviceId)).filter(s => s?.gear);
+  if (!linked.length) return null;
+  for (const g of await syncedGearFor(uid, linked.map(s => s!.gear!))) {
+    const clash = unavailableClash(g, from, to);
+    if (clash) return `${gearTitle(g)} is unavailable ${clash.from === clash.to ? `on ${clash.from}` : `from ${clash.from} to ${clash.to}`}${clash.reason ? ` (${clash.reason})` : ""}.`;
+  }
+  return null;
+}
+
+/** Each service's unavailable dates from its synced gear, for the booking form (serviceId → ranges). */
+async function gearUnavailable(uid: string, data: CRMData, serviceIds: string[]) {
+  const services = serviceIds.map(id => (data.services || []).find(s => s.id === id)).filter(s => s?.gear);
+  const gear = await syncedGearFor(uid, services.map(s => s!.gear!));
+  const out: Record<string, { from: string; to: string }[]> = {};
+  const today = todayIn();
+  for (const s of services) {
+    const g = gear.find(x => x.source === s!.gear!.source && x.externalId === s!.gear!.externalId);
+    if (g) out[s!.id] = g.unavailable.filter(u => u.to >= today).map(u => ({ from: u.from, to: u.to }));
+  }
+  return out;
 }
 
 export const idempotentId = (uid: string, app: string, reference: string) => `bk_${sha256(`${uid}|${app}|${reference}`).slice(0, 40)}`;
@@ -111,6 +151,7 @@ export const createBookingInput = {
   details: z.array(z.object({ label: z.string().max(60), value: z.string().max(500) }).strict()).max(30).default([])
     .describe("Extra facts your app collects, shown as-is"),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional().describe("Last day, for bookings over several days (a rental). Needs eventDate"),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM").optional(),
   location: text(300).optional(),
   conditionId: id.optional().describe("The rate condition that fits the job (see conditions in get_booking_form); prices then come from it, in its currency"),
@@ -139,6 +180,8 @@ export interface NewBooking {
   contact: { name: string; email: string; phone?: string; company?: string; message?: string };
   channel: Channel;
   source?: { app?: string; reference?: string; url?: string };
+  /** Last day of a booking over several days. */
+  endDate?: string;
   via?: string;
   viaKeyId?: string;
   extra?: Record<string, unknown>;
@@ -164,12 +207,17 @@ export async function saveBookingRequest(b: NewBooking): Promise<{ created: bool
     phone: b.contact.phone || "",
     company: b.contact.company || "",
     message: b.contact.message || "",
-    items: b.checked.items,
+    // Each item keeps the synced gear its service was made from, so the gear app knows what to hold.
+    items: b.checked.items.map(i => {
+      const gear = gearLink((b.data.services || []).find(x => x.id === i.serviceId));
+      return gear ? { ...i, gear } : i;
+    }),
     currency: b.checked.currency || b.data.userProfile.defaultCurrency || "FJD",
     ...(b.checked.condition ? { condition: b.checked.condition } : {}),
     estimate: b.checked.estimate,
     details: b.checked.details,
     ...(b.checked.eventDate ? { eventDate: b.checked.eventDate } : {}),
+    ...(b.endDate ? { endDate: b.endDate } : {}),
     ...(b.checked.startTime ? { startTime: b.checked.startTime } : {}),
     ...(b.checked.location ? { location: b.checked.location } : {}),
     ...(b.source ? { source: { app: b.source.app || "", reference: b.source.reference || "", url: b.source.url || "" } } : {}),
@@ -233,10 +281,12 @@ export async function createBookingRequest(uid: string, apiKey: { id: string; na
     const prev = (await getAdminDb().collection(REQUESTS).doc(idempotentId(uid, q.source.app, q.source.reference)).get()).data();
     if (prev) return { created: false, body: { id: prev.id, ref: prev.ref, status: prev.status, estimate: prev.estimate, currency: prev.currency } };
   }
-  const problem = await checkDate(uid, data, business, checked.eventDate);
-  if (problem) throw new ApiError(409, `${checked.eventDate}: ${problem}`);
+  if (q.endDate && !checked.eventDate) throw new ApiError(400, "endDate: give eventDate (the first day) too.");
+  if (q.endDate && q.endDate < checked.eventDate!) throw new ApiError(400, "endDate: must be on or after eventDate.");
+  const problem = await checkDate(uid, data, business, checked.eventDate, { endDate: q.endDate, items: checked.items });
+  if (problem) throw new ApiError(409, problem);
   const { created, request } = await saveBookingRequest({
-    uid, data, business, checked,
+    uid, data, business, checked, endDate: q.endDate,
     contact: { name: q.name, email: q.email.trim(), phone: q.phone, company: q.company, message: q.message },
     channel: "api", source: q.source, via: apiKey.name, viaKeyId: apiKey.id
   });
@@ -254,9 +304,9 @@ export function bookingView(r: any, documents: CRMDocument[]) {
   return {
     id: r.id, ref: r.ref, channel: r.channel || "rate_card", status: r.status || "new", stage, businessId: r.businessId,
     name: r.name, email: r.email, phone: r.phone || null, company: r.company || null, message: r.message || null,
-    items: (r.items || []).map((i: any) => ({ serviceId: i.serviceId, name: i.name, unit: i.unit, rate: i.rate, quantity: i.quantity })),
+    items: (r.items || []).map((i: any) => ({ serviceId: i.serviceId, name: i.name, unit: i.unit, rate: i.rate, quantity: i.quantity, gear: i.gear || null })),
     estimate: r.estimate ?? 0, currency: r.currency || "FJD",
-    details: r.details || [], eventDate: r.eventDate || null, startTime: r.startTime || null, location: r.location || null,
+    details: r.details || [], eventDate: r.eventDate || null, endDate: r.endDate || null, startTime: r.startTime || null, location: r.location || null,
     source: r.source ? { app: r.source.app || null, reference: r.source.reference || null, url: r.source.url || null } : null,
     via: r.via || null,
     createdAt: r.createdAt, updatedAt,

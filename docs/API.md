@@ -17,7 +17,7 @@ Authorization: Bearer frk_…
 | Access | Can | Can't |
 | --- | --- | --- |
 | **Read only** | Read the account, businesses, clients, quotes, invoices, receipts, credit notes, expenses, projects, tasks, summaries, booking forms and booking requests | Change anything |
-| **Read and create drafts** | Everything above, plus add clients, create **draft** quotes and invoices, add expenses, add tasks to projects, create **booking requests**, and keep a synced copy of **gear** from an inventory app | Send anything to clients, mark anything paid, edit or delete existing records |
+| **Read and create drafts** | Everything above, plus add clients, create **draft** quotes and invoices, add expenses, add tasks to projects, create **booking requests**, and keep a synced copy of **gear** from an inventory app (with a service for each item, when the user has that on) | Send anything to clients, mark anything paid, edit or delete existing records |
 
 Drafts aren't visible to clients until the user sends them from Frilensa. Everything a key creates
 appears in the activity log as "via API key "<name>"".
@@ -77,6 +77,14 @@ This follows the MCP authorization spec:
 | `POST /oauth/token` | `authorization_code` (PKCE S256 required) and `refresh_token` grants |
 | `POST /oauth/revoke` | Token revocation (RFC 7009); revoking either token ends the connection |
 
+**Signing up while connecting.** Someone without a Frilensa account can sign up on the consent page (email
+and password, or Google). An email verification link brings them back to the same connection request. A new
+account first names its business and currency (one short step: a normal workspace, so nothing needs moving
+when they use more of Frilensa), then sees Allow. Sign-ups follow the site's mode: when the account isn't
+allowed (invite-only without an invite, or sign-ups closed), the app gets
+`redirect_uri?error=access_denied&error_description=signup_invite_only` (or `signup_closed`) with its `state`,
+and no code.
+
 Scopes: `read`, `draft` (the user can narrow, never widen, what the app asked for). Access tokens
 last 1 hour; refresh tokens 30 days and rotate on every use. Using a refresh token twice ends the
 connection, in case it was stolen. Codes last 10 minutes and work once. All codes and tokens are
@@ -86,8 +94,19 @@ stored only as hashes. OAuth access tokens work on `/mcp` and `/api/v1` with the
 
 All responses are JSON. Errors are `{ "error": "message" }` with status 400 (bad input), 401 (missing or
 revoked key), 402 (the account's plan limit is reached: creating a client or an invoice beyond the plan's
-clients or invoices a month, once paid plans are on; the message says which), 403 (read-only key), 404 (not found),
+clients or invoices a month, once paid plans are on), 403 (read-only key), 404 (not found),
 409 (conflict) or 429 (rate limit).
+
+A plan-limit 402 also says which limit and what upgrading changes, so an app can show its own message:
+
+```json
+{ "error": "The Free Starter plan includes 5 invoices a month, and you've used them all. Upgrade to add more. Pro Consultant includes 50 invoices a month, and everything you've made stays as it is.",
+  "limit": "invoices", "max": 5, "used": 5, "monthly": true, "plan": "free",
+  "upgrade": { "plan": "pro", "name": "Pro Consultant", "max": 50 } }
+```
+
+`limit` is `invoices` (a month) or `clients`; `upgrade` is `null` on the top plan. Quotes and drafts of quotes
+have no limit. Upgrading never moves or changes records: the plan is a setting on the account.
 
 | Method and path | Access | Notes |
 | --- | --- | --- |
@@ -95,9 +114,9 @@ clients or invoices a month, once paid plans are on; the message says which), 40
 | `GET /api/v1/clients?search=&limit=` | read | |
 | `GET /api/v1/clients/{id}` | read | Client with documents and `outstanding` |
 | `POST /api/v1/clients` | drafts | `{ name, email?, phone?, address?, tin?, currency?, contactPerson? }` |
-| `GET /api/v1/documents?type=&status=&clientId=&businessId=&from=&to=&overdue=true&limit=` | read | Newest first; `total` is the count before `limit` |
+| `GET /api/v1/documents?type=&status=&clientId=&businessId=&from=&to=&overdue=true&sourceApp=&sourceReference=&limit=` | read | Newest first; `total` is the count before `limit` |
 | `GET /api/v1/documents/{id or number}` | read | |
-| `POST /api/v1/documents` | drafts | `{ type: "invoice" \| "quote", clientId, items: [{ name, description?, quantity, rate }], businessId?, issueDate?, dueInDays?, currency?, vatRate?, projectId?, notes?, expenseIds?, markupPercent?, chargeVatOnExpenses? }` |
+| `POST /api/v1/documents` | drafts | `{ type: "invoice" \| "quote", clientId, items: [{ name?, description?, quantity, rate?, serviceId?, gear? }], businessId?, issueDate?, dueInDays?, currency?, vatRate?, projectId?, notes?, expenseIds?, markupPercent?, chargeVatOnExpenses?, source? }` (below) |
 | `GET /api/v1/expenses?from=&to=&category=&businessId=&unbilledForClientId=&limit=` | read | Each expense has `billToClientId`, `billedOn` (invoice number, if billed) and `hasReceipt` |
 | `POST /api/v1/expenses` | drafts | `{ date, vendor, amount, description?, category?, paymentMethod?, vatClaimable?, vatAmount?, currency?, businessId?, projectId?, notes?, billToClientId? }` |
 | `GET /api/v1/projects` | read | |
@@ -111,6 +130,24 @@ line at cost, plus `markupPercent` if given. The expenses must be billable to th
 billed (404 if unknown, 409 if already on an invoice). Reimbursed lines carry no VAT unless
 `chargeVatOnExpenses` is true. Document items show `reimbursable`, `vatCharged` and `hasReceipt`.
 Receipt files themselves aren't available through the API; clients see them from the issued invoice.
+
+**Documents from another app.** Send `source: { app, reference, url? }` (the same rules as on booking
+requests: `url` must be https) with your own id for the job, such as a rental id. One document is kept per
+app + reference + **type**: sending it again returns the existing document with `200` and `"created": false`
+(as it is now, even if it has since been sent or paid) instead of making another; a new one is `201` with
+`"created": true`. A quote and an invoice can share a reference. Without `source`, the response is `200` as
+before. Deposit and final invoices the user makes from a sourced quote don't copy `source`; they're found
+through the quote (`fromQuoteId` in webhooks). Every document has `source` (or `null`).
+
+**Lines from services or gear.** A line can name `serviceId` (a service on the rate card) or
+`gear: { source, externalId }` (synced gear, which uses the item's day-rate service). Its name, description
+and rate come from the service unless given. A line without either needs `name` and `rate`. Document lines
+return `serviceId` and `gear` (`{ source, externalId }` or `null`) when they're linked to a service.
+
+**Reviewing and sending.** The API can't send. Every document has `appUrl`
+(`https://frilensa.com/?tab=billing&open=<id>`), which opens it in Frilensa after the user signs in, so an
+app can offer "Review and send in Frilensa". It isn't a client link and shows nothing without the user's own
+sign-in. `onlineUrl` stays `null` until the document is sent.
 
 Draft quotes and invoices take the business's default terms (Services → Rate card & terms) for
 `notes` and the due date unless `notes` or `dueInDays` are given.
@@ -160,6 +197,20 @@ An item:
 - `externalUrl` must be https; it's shown as "Open in Packer Tools".
 - Send `updatedAt` when the item changes in your app: Frilensa compares it with when the user last made a service or listing from it.
 - Up to 2,000 synced items per user. The usual per-key limit (120 requests a minute) applies, so use the batch route for a first full sync.
+
+**Services kept from gear.** With **Keep a service for each item** on (Services → Synced gear; on by default
+for `packer_tools`, off for other apps), each item gets a service at its day rate (unit Day), plus a second
+"<name> (week)" service (unit Week) when it has a `weekRate`. Their description includes the kit. They carry
+`gear: { source, externalId }` and follow changes to the item, except:
+
+- A service the user has edited (name, description, rate, unit or on/off) is left as it is; the item shows as
+  changed in Synced gear instead.
+- An item removed (`DELETE`) or `retired` makes its services inactive. Nothing is deleted.
+- An item the user had already turned into a service by hand is left to that service.
+- These services don't count toward the plan's service limit.
+
+The sync responses add `services: { created, updated, edited }` (`edited` lists the `externalId`s whose
+services were left alone).
 
 Example:
 
@@ -211,6 +262,9 @@ drafts** key named after the app (for example "Soqo Stream") and give the develo
 }
 ```
 
+Services kept from synced gear also have `gear: { source, externalId }` and `unavailable: [{ from, to }]`
+(today onwards), so a form can grey out the days that item is booked.
+
 `conditions` are the business's **rate conditions** (empty when it has none): the kinds of job it
 charges differently for, each in its own currency, and `noVat` when no VAT is charged. Ask the customer
 which fits and send its `conditionId`. A service's rate for a condition is in its `conditionRates`
@@ -241,6 +295,7 @@ built-in questions have fixed ids: `q_date`, `q_time`, `q_location`.
   "answers": [{ "questionId": "q_date", "value": "2027-03-28" }],
   "details": [{ "label": "Viewing", "value": "Free" }],
   "eventDate": "2027-03-28",
+  "endDate": "2027-03-30",
   "startTime": "10:00",
   "location": "Centenary Church, Suva",
   "conditionId": "cond-local",
@@ -260,6 +315,10 @@ built-in questions have fixed ids: `q_date`, `q_time`, `q_location`.
 - `source.url` must be https. It appears in the inbox as "Open in Soqo Stream".
 - A date that's closed, too soon, blocked or full is refused with `409` and a clear message (for
   example "2027-03-28: That date is fully booked."). Resending a request already received returns it.
+- `endDate` (optional, on or after `eventDate`) is the last day of a booking over several days, such as a rental.
+- For services kept from synced gear, the dates (`eventDate` to `endDate`) must not overlap the item's
+  `unavailable` ranges: `409` "Sony FX6 Camera Kit is unavailable from 2027-02-10 to 2027-02-12 (Booked)."
+  The gear app stays in charge of holds; send the booking request before you hold the gear for it.
 - Unknown fields are rejected. Limits: the key's 120 a minute, plus 500 booking requests a day per key.
 - It doesn't email the customer, create documents or record payments. The business is emailed
   ("New booking request … via Soqo Stream").
@@ -275,9 +334,10 @@ Response: `201 { "id", "ref": "QR-1A2B3C", "status": "new", "estimate": 1380, "c
     "id": "…", "ref": "QR-1A2B3C", "channel": "api", "status": "new | quoted | dismissed",
     "stage": "new | quoted | quote_accepted | invoiced | part_paid | paid | dismissed | cancelled",
     "source": { "app": "Soqo Stream", "reference": "SQB-7Q2K4M", "url": "https://…" },
-    "name": "…", "email": "…", "items": [], "estimate": 1380, "currency": "FJD",
+    "name": "…", "email": "…", "estimate": 1380, "currency": "FJD",
+    "items": [{ "serviceId": "svc-gear-…", "name": "Sony FX6 Camera Kit", "unit": "Day", "rate": 300, "quantity": 3, "gear": { "source": "packer_tools", "externalId": "abc123" } }],
     "details": [{ "label": "Event or job date", "value": "2027-03-28" }],
-    "eventDate": "2027-03-28", "startTime": "10:00", "location": "…",
+    "eventDate": "2027-03-28", "endDate": "2027-03-30", "startTime": "10:00", "location": "…",
     "createdAt": "…", "updatedAt": "…",
     "quote": { "id": "…", "number": "QT-2027-0012", "status": "draft | sent | accepted | cancelled", "total": 1380, "currency": "FJD", "onlineUrl": "https://frilensa.com/?doc=…" },
     "invoices": [{ "id": "…", "number": "INV-2027-0031", "kind": "deposit | invoice", "status": "sent | partial | paid | cancelled", "total": 1380, "currency": "FJD", "amountPaid": 690, "balance": 690, "dueDate": "2027-03-14", "onlineUrl": "…" }]
@@ -308,12 +368,21 @@ user adds an https endpoint, chooses events, and copies the signing secret (`whs
 | --- | --- |
 | `booking_request.created` | A booking request arrives on any channel |
 | `booking_request.stage_changed` | Its `stage` changes (quoted, quote accepted, invoiced, part paid, paid, dismissed, cancelled) |
+| `document.accepted` | A quote made through the API with `source` is accepted (online by the client, or marked by the user) |
+| `document.part_paid` | An invoice made with `source`, or made from such a quote (deposit or final), is part paid |
+| `document.paid` | Such an invoice is paid in full |
+
+Document events carry `{ "previousStatus": null | "accepted" | "part_paid", "document": { …same as GET /api/v1/documents/{id}, with "source" and, for invoices made from a sourced quote, "fromQuoteId" } }`.
+Documents the user makes without an app don't fire them.
 
 Each delivery is a `POST` with a JSON body:
 
 ```json
 { "id": "<delivery id>", "event": "booking_request.stage_changed", "createdAt": "…", "previousStage": "quoted", "bookingRequest": { "…": "same as GET /api/v1/booking-requests/{id}" } }
 ```
+
+Booking request items and document lines include `gear` (`{ source, externalId }` or `null`), so a gear app
+knows what to hold or release.
 
 Headers: `Frilensa-Event`, `Frilensa-Delivery` (unique per delivery; use it to ignore repeats),
 `Frilensa-Timestamp`, and `Frilensa-Signature: t=<timestamp>,v1=<hex>`, where `v1` is
@@ -381,6 +450,8 @@ their request ("We've got your booking request"); API requests never do.
 
 - Keys: `server/apiKeys.ts` (collection `api_keys`, server-only; document id is the SHA-256 of the key).
 - OAuth: `server/oauth.ts` (collections `oauth_clients`, `oauth_codes`, `oauth_grants`, `oauth_tokens`, server-only) and the consent page `src/components/OAuthConsent.tsx`.
+- Gear: `server/gearSync.ts` (`synced_gear`, and `gear_settings` for automatic services, server-only) and `src/lib/gearSync.ts` (`planGearServices`, `unavailableClash`).
+- Document webhooks: `syncDocumentEvents` in `server/webhooks.ts` (last reported status in the server-only `webhook_doc_states`).
 - Bookings: `server/bookings.ts` (requests in the server-only `quote_requests` collection), `server/bookingPage.ts` (hosted page, slugs in `booking_slugs`), `server/webhooks.ts` (`webhooks`, `webhook_deliveries`), `public/embed/booking.js` (widget) and `src/lib/bookings.ts` (questions, checking, stages).
 - Operations: `server/apiService.ts`, shared by `server/apiV1.ts` (REST) and `server/mcp.ts` (MCP).
 - Workspace reads and transactional writes: `server/workspace.ts`.

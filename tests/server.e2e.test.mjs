@@ -373,6 +373,8 @@ try {
     const camera = { name: 'FX6 Camera Kit', brand: 'Sony', model: 'ILME-FX6', category: 'cameras', serialNumber: 'S123', quantity: 2, dayRate: 450, weekRate: 1800,
       condition: 'excellent', status: 'available', kit: [{ name: '24-70mm lens', quantity: 1 }, 'V-mount batteries'], unavailable: [{ from: '2026-12-01', to: '2026-12-03', reason: 'Booked' }, { from: 'bad', to: 'x' }],
       externalUrl: 'https://packer.tools/gear/abc', updatedAt: '2026-11-10T00:00:00Z', source: 'packer_tools' };
+    // This check covers turning gear into services by hand, so automatic services are off (see the Packer Tools checks).
+    assert.equal((await fetch(`${API}/api/gear/settings`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ source: 'packer_tools', autoServices: false }) })).status, 200);
     assert.equal((await fetch(`${API}/api/v1/gear/abc`, { method: 'PUT', headers: keyAuth(aliceReadKey), body: JSON.stringify(camera) })).status, 403, 'read-only key changed gear');
     const put1 = await j(await fetch(`${API}/api/v1/gear/abc`, { method: 'PUT', headers: keyAuth(aliceKey), body: JSON.stringify(camera) }));
     assert.equal(put1.status, 200, JSON.stringify(put1.body)); assert.equal(put1.body.added, 1);
@@ -1391,6 +1393,8 @@ try {
     await put(`team_invites/zinv`, { ownerUid: z.uid, email: 'x@y.fj' });
     await put(`account_access/${z.uid}`, { via: 'open' });
     await put(`subscriptions/${z.uid}`, { uid: z.uid, plan: 'pro', status: 'active', method: 'admin', paidUntil: '' });
+    await put(`gear_settings/${z.uid}`, { uid: z.uid, autoServices: { packer_tools: false } });
+    await put(`webhook_doc_states/${z.uid}`, { uid: z.uid, states: { d1: 'paid' } });
     await put(`ai_usage/${z.uid}_2026-11`, { uid: z.uid, month: '2026-11', scans: 2 });
     await put(`app_activity/${z.uid}_2026-11-08`, { uid: z.uid, date: '2026-11-08', screens: { billing: 2 } });
     await put(`marketplace_bookings/zhold`, { id: 'zhold', listingId: 'zl', ownerUid: z.uid, kind: 'block', from: '2026-12-01', to: '2026-12-01', quantity: 1, status: 'confirmed' });
@@ -1409,6 +1413,8 @@ try {
     assert.equal(await get(`account_access/${z.uid}`), null);
     assert.equal(await get(`marketplace_bookings/zhold`), null, 'rental calendar left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
+    assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');
+    assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
     assert.equal(await get(`ai_usage/${z.uid}_2026-11`), null, 'AI usage left behind');
     assert.equal(await get(`app_activity/${z.uid}_2026-11-08`), null, 'usage stats left behind');
     const signIn = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: z.email, password: 'secret123', returnSecureToken: true }) })).json();
@@ -1696,6 +1702,182 @@ try {
     assert.equal((await j(await fetch(`${API}/api/public/marketplace/listings?kind=gear`))).status, 200);
   });
 
+  // ---------- Packer Tools as the gear app, Frilensa as the billing back end ----------
+  {
+    const T = await user('tui.crew@packer.fj');
+    await put(`account_access/${T.uid}`, { email: T.email, via: 'open' });
+    await put(`consultants/${T.uid}`, { consultantEmail: T.email, userProfile: { email: T.email, defaultCurrency: 'FJD', defaultVatRate: 12.5 }, businesses: [{ id: 'tb1', name: 'Tui Crew Hire', isPrimary: true }], activeBusinessId: 'tb1', clients: [{ id: 'tc1', name: 'Reef Films', email: 'prod@reef.fj' }], documents: [], services: [{ id: 'own1', name: 'Crew day', rate: 800, unit: 'Day', description: '' }], projects: [] });
+    const tKey = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(T), body: JSON.stringify({ name: 'Packer Tools' }) }))).body.key;
+    const tRead = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(T), body: JSON.stringify({ name: 'PT read', access: 'read' }) }))).body.key;
+    const services = async () => (await get(`consultants/${T.uid}`)).services;
+    const fx6 = { externalId: 'g1', name: 'FX6 Camera Kit', brand: 'Sony', dayRate: 300, weekRate: 1200, kit: ['24-70mm lens'], unavailable: [{ from: '2027-02-10', to: '2027-02-12', reason: 'Booked' }], updatedAt: '2026-11-20T00:00:00Z' };
+    const light = { externalId: 'g2', name: 'Aputure 600d', dayRate: 100, updatedAt: '2026-11-20T00:00:00Z' };
+    let dayId, weekId;
+
+    await check('gear sync keeps a service for each Packer Tools item (day and week), outside the plan limit', async () => {
+      const r = await j(await fetch(`${API}/api/v1/gear/batch`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ source: 'packer_tools', items: [fx6, light] }) }));
+      assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.services.created, 3);
+      const s = await services();
+      const day = s.find(x => x.gear?.externalId === 'g1' && x.gear.period === 'day'), week = s.find(x => x.gear?.externalId === 'g1' && x.gear.period === 'week');
+      assert.ok(day && week, JSON.stringify(s)); dayId = day.id; weekId = week.id;
+      assert.equal(day.rate, 300); assert.equal(day.unit, 'Day'); assert.equal(week.rate, 1200); assert.equal(week.unit, 'Week'); assert.match(day.description, /Kit: 24-70mm lens/);
+      assert.ok(s.some(x => x.id === 'own1' && x.rate === 800), "the user's own service untouched");
+      const g = (await j(await fetch(`${API}/api/gear`, { headers: auth(T) }))).body.gear.find(x => x.externalId === 'g1');
+      assert.equal(g.links.serviceId, dayId);
+      // Same again: nothing new
+      assert.equal((await j(await fetch(`${API}/api/v1/gear/g1`, { method: 'PUT', headers: keyAuth(tKey), body: JSON.stringify(fx6) }))).body.services.created, 0);
+      assert.equal((await services()).filter(x => x.gear).length, 3);
+    });
+    await check('gear changes update the service; a service the user edited is left alone and shows as changed', async () => {
+      await fetch(`${API}/api/v1/gear/g2`, { method: 'PUT', headers: keyAuth(tKey), body: JSON.stringify({ ...light, dayRate: 120, updatedAt: '2026-11-21T00:00:00Z' }) });
+      assert.equal((await services()).find(x => x.gear?.externalId === 'g2').rate, 120);
+      // The user renames the FX6 day service in the app
+      const ws = await get(`consultants/${T.uid}`);
+      await put(`consultants/${T.uid}`, { ...ws, services: ws.services.map(x => x.id === dayId ? { ...x, name: 'FX6 with operator' } : x) });
+      const r = await j(await fetch(`${API}/api/v1/gear/g1`, { method: 'PUT', headers: keyAuth(tKey), body: JSON.stringify({ ...fx6, dayRate: 350, weekRate: 1400, updatedAt: '2026-11-22T00:00:00Z' }) }));
+      assert.deepEqual(r.body.services.edited, ['g1']);
+      const s = await services();
+      assert.equal(s.find(x => x.id === dayId).name, 'FX6 with operator'); assert.equal(s.find(x => x.id === dayId).rate, 300, 'edited service overwritten');
+      assert.equal(s.find(x => x.id === weekId).rate, 1400, 'the unedited week service follows');
+      const g = (await j(await fetch(`${API}/api/gear`, { headers: auth(T) }))).body.gear.find(x => x.externalId === 'g1');
+      assert.ok(g.updatedAt > g.links.linkedVersion, 'not flagged as changed');
+    });
+    await check('the setting turns it off and on (on makes the services)', async () => {
+      assert.equal((await fetch(`${API}/api/gear/settings`, { method: 'PUT', headers: auth(T), body: JSON.stringify({ source: 'packer_tools', autoServices: false }) })).status, 200);
+      await fetch(`${API}/api/v1/gear/g3`, { method: 'PUT', headers: keyAuth(tKey), body: JSON.stringify({ name: 'Tripod', dayRate: 20 }) });
+      assert.ok(!(await services()).some(x => x.gear?.externalId === 'g3'), 'made a service while off');
+      const on = await j(await fetch(`${API}/api/gear/settings`, { method: 'PUT', headers: auth(T), body: JSON.stringify({ source: 'packer_tools', autoServices: true }) }));
+      assert.equal(on.body.autoServices.packer_tools, true); assert.equal(on.body.services.created, 1);
+      assert.equal((await fetch(`${API}/api/gear/settings`, { method: 'PUT', headers: auth(T), body: '{}' })).status, 400);
+      assert.equal((await fetch(`${API}/api/gear/settings`, { method: 'PUT', body: '{}' })).status, 401);
+    });
+    await check('gear removed in Packer Tools makes its service inactive, never deleted', async () => {
+      assert.equal((await fetch(`${API}/api/v1/gear/g3?source=packer_tools`, { method: 'DELETE', headers: keyAuth(tKey) })).status, 200);
+      const svc = (await services()).find(x => x.gear?.externalId === 'g3');
+      assert.ok(svc); assert.equal(svc.isActive, false);
+    });
+
+    let quoteId;
+    await check('draft documents: source, gear lines, appUrl, and one per app + reference + type', async () => {
+      const body = { type: 'quote', clientId: 'tc1', items: [{ gear: { source: 'packer_tools', externalId: 'g2' }, quantity: 3 }, { serviceId: weekId, quantity: 1 }, { name: 'Delivery', quantity: 1, rate: 50 }], source: { app: 'Packer Tools', reference: 'RENT-1001', url: 'https://packer.tools/rentals/1001' } };
+      const a = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify(body) }));
+      assert.equal(a.status, 201, JSON.stringify(a.body)); assert.equal(a.body.created, true);
+      const d = a.body.document; quoteId = d.id;
+      assert.equal(d.status, 'draft'); assert.equal(d.onlineUrl, null);
+      assert.deepEqual(d.source, { app: 'Packer Tools', reference: 'RENT-1001', url: 'https://packer.tools/rentals/1001' });
+      assert.equal(d.appUrl, `https://frilensa.example/?tab=billing&open=${encodeURIComponent(d.id)}`);
+      assert.equal(d.items[0].name, 'Aputure 600d'); assert.equal(d.items[0].rate, 120); assert.deepEqual(d.items[0].gear, { source: 'packer_tools', externalId: 'g2' });
+      assert.equal(d.items[1].rate, 1400); assert.deepEqual(d.items[1].gear, { source: 'packer_tools', externalId: 'g1' });
+      assert.equal(d.items[2].gear, undefined); assert.equal(d.subtotal, 360 + 1400 + 50);
+      const again = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify(body) }));
+      assert.equal(again.status, 200); assert.equal(again.body.created, false); assert.equal(again.body.document.id, d.id);
+      assert.equal((await get(`consultants/${T.uid}`)).documents.filter(x => x.source?.reference === 'RENT-1001').length, 1, 'duplicate made');
+      const inv = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ ...body, type: 'invoice' }) }));
+      assert.equal(inv.status, 201, 'an invoice with the same reference is a different document');
+      const list = await j(await fetch(`${API}/api/v1/documents?sourceApp=Packer%20Tools&sourceReference=RENT-1001`, { headers: keyAuth(tRead) }));
+      assert.equal(list.body.total, 2); assert.ok(list.body.documents.every(x => x.source.reference === 'RENT-1001'));
+      assert.equal((await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ ...body, source: { app: 'PT', reference: 'R2', url: 'http://packer.tools/x' } }) })).status, 400, 'http source url');
+      assert.equal((await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ type: 'quote', clientId: 'tc1', items: [{ serviceId: 'nope', quantity: 1 }] }) })).status, 404);
+      assert.equal((await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ type: 'quote', clientId: 'tc1', items: [{ name: 'x', quantity: 1 }] }) })).status, 400, 'no rate and no service');
+      assert.equal((await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(tRead), body: JSON.stringify(body) })).status, 403, 'read-only key made a draft');
+    });
+    await check("another user's documents and references are separate", async () => {
+      const bobDocs = await j(await fetch(`${API}/api/v1/documents?sourceReference=RENT-1001`, { headers: keyAuth(bobKey) }));
+      assert.equal(bobDocs.body.total, 0);
+      assert.equal((await fetch(`${API}/api/v1/documents/${quoteId}`, { headers: keyAuth(bobKey) })).status, 404);
+      // Bob has no gear services, so a gear line fails for him rather than using Tui's
+      assert.equal((await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(bobKey), body: JSON.stringify({ type: 'quote', clientId: 'x', items: [{ gear: { source: 'packer_tools', externalId: 'g2' }, quantity: 1 }] }) })).status, 404);
+    });
+    await check('MCP creates the same draft once and returns the gear links', async () => {
+      const args = { type: 'quote', clientId: 'tc1', items: [{ gear: { source: 'packer_tools', externalId: 'g2' }, quantity: 1 }], source: { app: 'Packer Tools', reference: 'RENT-MCP' } };
+      const a = await mcp(tKey, 'tools/call', { name: 'create_draft_document', arguments: args });
+      const first = JSON.parse(a.body.result.content[0].text);
+      assert.equal(first.created, true); assert.deepEqual(first.document.items[0].gear, { source: 'packer_tools', externalId: 'g2' });
+      const b = JSON.parse((await mcp(tKey, 'tools/call', { name: 'create_draft_document', arguments: args })).body.result.content[0].text);
+      assert.equal(b.created, false); assert.equal(b.document.id, first.document.id);
+    });
+    await check('booking requests: gear links echoed, rentals over several days, and dates the gear is booked refused', async () => {
+      const req = (extra = {}) => fetch(`${API}/api/v1/booking-requests`, { method: 'POST', headers: keyAuth(tKey), body: JSON.stringify({ businessId: 'tb1', name: 'Mere', email: 'mere@reef.fj', items: [{ serviceId: weekId, quantity: 1 }, { serviceId: 'own1', quantity: 1 }], eventDate: '2027-02-08', endDate: '2027-02-09', ...extra }) }).then(j);
+      const ok = await req({ source: { app: 'Packer Tools', reference: 'BR-1' } });
+      assert.equal(ok.status, 201, JSON.stringify(ok.body));
+      const view = (await j(await fetch(`${API}/api/v1/booking-requests/${ok.body.id}`, { headers: keyAuth(tRead) }))).body.bookingRequest;
+      assert.equal(view.endDate, '2027-02-09');
+      assert.deepEqual(view.items.find(i => i.serviceId === weekId).gear, { source: 'packer_tools', externalId: 'g1' });
+      assert.equal(view.items.find(i => i.serviceId === 'own1').gear, null);
+      const clash = await req({ endDate: '2027-02-11' });
+      assert.equal(clash.status, 409); assert.match(clash.body.error, /Sony FX6 Camera Kit is unavailable from 2027-02-10 to 2027-02-12 \(Booked\)/);
+      assert.equal((await req({ eventDate: '2027-02-12', endDate: '2027-02-10' })).status, 400, 'end before start');
+      assert.equal((await req({ eventDate: '2027-02-13', endDate: '2027-02-14', items: [{ serviceId: 'own1', quantity: 1 }] })).status, 201);
+      const form = (await j(await fetch(`${API}/api/v1/booking-form?businessId=tb1`, { headers: keyAuth(tRead) }))).body;
+      const svc = form.services.find(x => x.id === weekId);
+      assert.deepEqual(svc.gear, { source: 'packer_tools', externalId: 'g1' }); assert.deepEqual(svc.unavailable, [{ from: '2027-02-10', to: '2027-02-12' }]);
+      assert.ok(!('gear' in form.services.find(x => x.id === 'own1')));
+    });
+    await check('document.accepted and document.paid webhooks for documents an app made', async () => {
+      const h = await j(await fetch(`${API}/api/webhooks`, { method: 'POST', headers: auth(T), body: JSON.stringify({ url: HOOK_URL, events: ['document.accepted', 'document.part_paid', 'document.paid'] }) }));
+      assert.equal(h.status, 200, JSON.stringify(h.body));
+      const now = () => new Date(Date.now() + 1000).toISOString();
+      const ws = await get(`consultants/${T.uid}`);
+      const quote = ws.documents.find(x => x.id === quoteId);
+      const own = { id: 'tdoc-own', type: 'invoice', status: 'paid', documentNumber: 'INV-OWN', clientId: 'tc1', businessId: 'tb1', items: [], total: 10, updatedAt: now() };
+      await put(`consultants/${T.uid}`, { ...ws, documents: [{ ...quote, status: 'accepted', updatedAt: now() }, own, ...ws.documents.filter(x => x.id !== quoteId)] });
+      await fetch(`${API}/api/events/document-changed`, { method: 'POST', headers: auth(T), body: '{}' });
+      const hit = JSON.parse((await waitHook(b => b.event === 'document.accepted' && b.document?.id === quoteId)).body);
+      assert.equal(hit.previousStatus, null); assert.equal(hit.document.source.reference, 'RENT-1001'); assert.deepEqual(hit.document.items[0].gear, { source: 'packer_tools', externalId: 'g2' });
+      // Its invoices: part paid, then paid (deposit and final invoices are found through the quote)
+      const ws2 = await get(`consultants/${T.uid}`);
+      const inv = { id: 'tinv1', type: 'invoice', status: 'partial', partiallyPaidAmount: 500, documentNumber: 'INV-T-1', clientId: 'tc1', businessId: 'tb1', items: [], total: 1000, sourceQuoteId: quoteId, updatedAt: now() };
+      await put(`consultants/${T.uid}`, { ...ws2, documents: [inv, ...ws2.documents] });
+      await fetch(`${API}/api/events/document-changed`, { method: 'POST', headers: auth(T), body: '{}' });
+      const part = JSON.parse((await waitHook(b => b.event === 'document.part_paid' && b.document?.id === 'tinv1')).body);
+      assert.equal(part.document.source.reference, 'RENT-1001'); assert.equal(part.document.fromQuoteId, quoteId);
+      const ws3 = await get(`consultants/${T.uid}`);
+      await put(`consultants/${T.uid}`, { ...ws3, documents: ws3.documents.map(x => x.id === 'tinv1' ? { ...x, status: 'paid', updatedAt: now() } : x) });
+      await fetch(`${API}/api/events/document-changed`, { method: 'POST', headers: auth(T), body: '{}' });
+      const paid = JSON.parse((await waitHook(b => b.event === 'document.paid' && b.document?.id === 'tinv1')).body);
+      assert.equal(paid.previousStatus, 'part_paid');
+      await new Promise(r => setTimeout(r, 300));
+      assert.ok(!hookHits.some(x => JSON.parse(x.body).document?.id === 'tdoc-own'), "the user's own invoice fired a document event");
+      const before = hookHits.length;
+      await fetch(`${API}/api/events/document-changed`, { method: 'POST', headers: auth(T), body: '{}' });
+      await new Promise(r => setTimeout(r, 400));
+      assert.equal(hookHits.slice(before).filter(x => JSON.parse(x.body).event?.startsWith('document.')).length, 0, 'fired again with nothing new');
+      await fetch(`${API}/api/webhooks/${h.body.webhook.id}`, { method: 'DELETE', headers: auth(T) });
+    });
+    await check('a key or token still cannot send, mark paid, or see portal tokens and PINs', async () => {
+      const tryWrite = [
+        ['POST', `/api/v1/documents/${quoteId}/send`], ['PATCH', `/api/v1/documents/${quoteId}`], ['POST', `/api/v1/documents/${quoteId}/payments`],
+        ['POST', `/api/v1/documents/${quoteId}/email`], ['DELETE', `/api/v1/documents/${quoteId}`]
+      ];
+      for (const [method, path] of tryWrite) assert.equal((await fetch(`${API}${path}`, { method, headers: keyAuth(tKey), body: '{}' })).status, 404, `${method} ${path}`);
+      const all = JSON.stringify((await j(await fetch(`${API}/api/v1/documents`, { headers: keyAuth(tKey) }))).body);
+      assert.ok(!/shareToken|accessToken|portalPin|pinHash/.test(all), 'portal secrets in the API');
+      const tools = (await mcp(tKey, 'tools/list')).body.result.tools.map(t => t.name);
+      assert.ok(!tools.some(n => /send|pay|email|portal/.test(n)), tools.join(','));
+    });
+    await check('OAuth: an account that may not sign up is sent back to the app with a reason', async () => {
+      const setMode = mode => fetch(`${API}/api/admin/access/mode`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ mode }) });
+      const reg = await j(await fetch(`${API}/oauth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_name: 'Packer Tools', redirect_uris: ['https://packer.tools/api/frilensa/callback'] }) }));
+      assert.equal(reg.status, 201); assert.equal(reg.body.client_name, 'Packer Tools');
+      const consent = await j(await fetch(`${API}/api/oauth/client?${new URLSearchParams({ client_id: reg.body.client_id, redirect_uri: 'https://packer.tools/api/frilensa/callback' })}`));
+      assert.equal(consent.body.clientName, 'Packer Tools'); assert.equal(consent.body.redirectHost, 'packer.tools');
+      const go = async who => j(await fetch(`${API}/api/oauth/approve`, { method: 'POST', headers: auth(who), body: JSON.stringify({ response_type: 'code', client_id: reg.body.client_id, redirect_uri: 'https://packer.tools/api/frilensa/callback', state: 'pt1', code_challenge: pkce().challenge, code_challenge_method: 'S256', scope: 'read draft', resource: `${API}/api/v1`, decision: 'allow' }) }));
+      const stranger = await user('no.invite@crew.fj');
+      try {
+        assert.equal((await setMode('invite_only')).status, 200);
+        let r = await go(stranger);
+        let url = new URL(r.body.redirectTo);
+        assert.equal(url.searchParams.get('error'), 'access_denied'); assert.equal(url.searchParams.get('error_description'), 'signup_invite_only'); assert.equal(url.searchParams.get('code'), null);
+        assert.equal(url.searchParams.get('state'), 'pt1');
+        r = await go(T); assert.ok(new URL(r.body.redirectTo).searchParams.get('code'), 'an approved account was refused');
+        assert.equal((await setMode('disabled')).status, 200);
+        r = await go(stranger); url = new URL(r.body.redirectTo);
+        assert.equal(url.searchParams.get('error_description'), 'signup_closed');
+      } finally { await setMode('open'); }
+      const r = await go(stranger); assert.ok(new URL(r.body.redirectTo).searchParams.get('code'), 'open sign-ups: allowed');
+    });
+  }
+
   // ---------- Paid plans (last: switching billing on changes limits for everyone) ----------
   await check('paid plans: early access, then paying by transfer or PayPal, limits, renewals and expiry', async () => {
     const E = await user('erin.pays@studio.fj'), F = await user('finn.free@studio.fj');
@@ -1725,6 +1907,14 @@ try {
     assert.equal(portal.status, 402); assert.equal(portal.body.upgrade, true); assert.match(portal.body.error, /client portal is not part of/i);
     b = await bill(E); assert.equal(b.plan, 'free'); assert.equal(b.billing.enabled, true); assert.equal(b.billing.paypalClientId, PP_ID);
     assert.equal((await bill(F)).plan, 'free');
+    // The API says which limit was hit and what upgrading changes (free: 3 clients)
+    {
+      const fKey = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(F), body: JSON.stringify({ name: 'Packer Tools' }) }))).body.key;
+      for (const n of [1, 2, 3]) assert.equal((await fetch(`${API}/api/v1/clients`, { method: 'POST', headers: keyAuth(fKey), body: JSON.stringify({ name: `Client ${n}` }) })).status, 200);
+      const over = await j(await fetch(`${API}/api/v1/clients`, { method: 'POST', headers: keyAuth(fKey), body: JSON.stringify({ name: 'Client 4' }) }));
+      assert.equal(over.status, 402); assert.equal(over.body.limit, 'clients'); assert.equal(over.body.max, 3); assert.equal(over.body.used, 3); assert.equal(over.body.plan, 'free');
+      assert.equal(over.body.upgrade.plan, 'pro'); assert.match(over.body.error, /includes 3 clients.*Upgrade to add more\. .* includes \d+ clients, and everything you've made stays as it is\./);
+    }
     assert.equal((await bpost(E, '/early-access', { plan: 'pro' })).status, 400);
     assert.equal((await fetch(`${API}/api/directory/listing`, { method: 'PUT', headers: auth(F), body: JSON.stringify({ businessId: 'fb1', name: 'Finn Films' }) })).status, 403, 'free plan listed in a paid-only directory');
 

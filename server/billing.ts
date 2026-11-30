@@ -10,7 +10,7 @@ import { notifyEmail, later } from "./notify";
 import { formatMoney } from "../src/lib/payNow";
 import {
   featureProblem, receiptNumber, vatIncluded, type FeatureKey, type PlanReceipt,
-  addDays, daysLeft, effectivePlan, isPaidPlan, limitProblem, paypalCharge, periodEnd, planPrice,
+  addDays, daysLeft, effectivePlan, isPaidPlan, limitDetails, limitProblem, paypalCharge, periodEnd, planPrice,
   type BillingCycle, type BillingSettings, type LimitKind, type PayMethod, type Subscription
 } from "../src/lib/billing";
 import type { PlanTier } from "../src/types";
@@ -156,6 +156,13 @@ export async function useAiScan(uid: string) {
   if (problem) return problem;
   await ref.set({ uid, month: month(), scans: used + 1 }, { merge: true });
   return null;
+}
+
+/** serverLimitProblem with the details for an API 402 (limit, max, used, upgrade). */
+export async function serverLimitDetails(uid: string, kind: Exclude<LimitKind, "aiScans">, used: number) {
+  const { billing, plans } = await settings();
+  if (!billing.enabled) return null;
+  return limitDetails(plans as any, await planFor(uid), kind, used);
 }
 
 /** Whether one more of something fits the user's plan (server-created items, e.g. through the API). */

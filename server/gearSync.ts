@@ -2,7 +2,8 @@ import crypto from "crypto";
 import express, { type NextFunction, type Response } from "express";
 import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import type { ApiRequest } from "./apiKeys";
-import { MAX_BATCH, MAX_SYNCED_GEAR, cleanGearItem, sourceName, sourceSlug, type SyncedGear } from "../src/lib/gearSync";
+import { MAX_BATCH, MAX_SYNCED_GEAR, autoServicesOn, cleanGearItem, planGearServices, sourceName, sourceSlug, type SyncedGear } from "../src/lib/gearSync";
+import { updateWorkspace, WorkspaceMissing } from "./workspace";
 
 // Gear synced from another app (Packer Tools and others). See src/lib/gearSync.ts and docs/API.md.
 // Server-only collection synced_gear: one document per user, source app and item.
@@ -11,6 +12,46 @@ import { MAX_BATCH, MAX_SYNCED_GEAR, cleanGearItem, sourceName, sourceSlug, type
 //   - The user sees the copy in the app (/api/gear) and records what they made from each item.
 
 const GEAR = "synced_gear";
+/** Server-only gear_settings/{uid}: { autoServices: { [source]: boolean } }. Deleted with the account. */
+const SETTINGS = "gear_settings";
+
+export async function gearSettings(uid: string): Promise<Record<string, boolean>> {
+  return ((await getAdminDb().collection(SETTINGS).doc(uid).get()).data()?.autoServices || {}) as Record<string, boolean>;
+}
+
+/**
+ * Keeps a service for each of these synced items when the user has it on (lib/gearSync.ts planGearServices),
+ * and records the service on the item. Only services Frilensa made and the user hasn't edited are changed.
+ */
+export async function applyGearServices(uid: string, source: string, items: SyncedGear[]) {
+  const none = { created: 0, updated: 0, edited: [] as string[] };
+  if (!items.length || !autoServicesOn(await gearSettings(uid), source)) return none;
+  let plan: ReturnType<typeof planGearServices>;
+  try {
+    plan = await updateWorkspace(uid, (raw, data) => {
+      const p = planGearServices(items, data.services || [], data.activeBusinessId || data.businesses[0]?.id);
+      if (!p.services.length) return { set: {}, result: p };
+      const changed = new Map(p.services.map(x => [x.id, x]));
+      const kept = (raw.services || []).map((x: any) => changed.get(x.id) || x);
+      const added = p.services.filter(x => !(raw.services || []).some((y: any) => y.id === x.id));
+      return { set: { services: [...added, ...kept] }, result: p };
+    });
+  } catch (err) {
+    if (err instanceof WorkspaceMissing) return none;
+    throw err;
+  }
+  const db = getAdminDb();
+  const batch = db.batch();
+  let writes = 0;
+  for (const g of items) {
+    const serviceId = plan.linked[g.externalId];
+    if (!serviceId || plan.edited.includes(g.externalId)) continue;
+    batch.update(db.collection(GEAR).doc(g.id), { links: { ...g.links, serviceId, linkedVersion: g.updatedAt } });
+    writes++;
+  }
+  if (writes) await batch.commit();
+  return { created: plan.created, updated: plan.services.length - plan.created, edited: plan.edited };
+}
 
 export class GearError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -20,6 +61,14 @@ const docId = (uid: string, source: string, externalId: string) =>
   `${uid}_${source}_${crypto.createHash("sha256").update(externalId).digest("hex").slice(0, 32)}`;
 
 const view = (g: SyncedGear & { uid?: string }) => { const { uid: _uid, ...rest } = g; return rest; };
+
+/** The synced items behind these gear links (missing ones left out). */
+export async function syncedGearFor(uid: string, links: { source: string; externalId: string }[]): Promise<SyncedGear[]> {
+  if (!links.length) return [];
+  const db = getAdminDb();
+  const snaps = await db.getAll(...links.map(l => db.collection(GEAR).doc(docId(uid, l.source, l.externalId))));
+  return snaps.filter(x => x.exists).map(x => x.data() as SyncedGear);
+}
 
 async function countFor(uid: string) {
   return (await getAdminDb().collection(GEAR).where("uid", "==", uid).count().get()).data().count;
@@ -43,15 +92,18 @@ export async function upsertGear(uid: string, source: unknown, sourceLabel: unkn
   }
   const now = new Date().toISOString();
   const batch = db.batch();
+  const written: SyncedGear[] = [];
   ok.forEach((x, i) => {
     const prev = snaps[i].data() as (SyncedGear & { uid: string }) | undefined;
     const item: SyncedGear & { uid: string } = {
       ...x.c, id: refs[i].id, uid, source: slug, sourceName: label, removed: false, syncedAt: now, links: prev?.links || {}
     };
     batch.set(refs[i], item);
+    written.push(item);
   });
   await batch.commit();
-  return { added: adding, updated: ok.length - adding, errors };
+  const services = await applyGearServices(uid, slug, written);
+  return { added: adding, updated: ok.length - adding, errors, services };
 }
 
 const handleApi = (fn: (req: ApiRequest) => Promise<unknown>) => async (req: ApiRequest, res: Response, next: NextFunction) => {
@@ -91,7 +143,10 @@ export function addGearApiRoutes(router: express.Router, read: any[], draft: any
     const ref = getAdminDb().collection(GEAR).doc(docId(uid(req), sourceSlug(req.query.source), String(req.params.externalId).slice(0, 120)));
     const snap = await ref.get();
     if (!snap.exists) throw new GearError(404, "No synced item with that id.");
-    await ref.update({ removed: true, syncedAt: new Date().toISOString() });
+    const syncedAt = new Date().toISOString();
+    await ref.update({ removed: true, syncedAt });
+    // Its services become inactive (unless the user edited them).
+    await applyGearServices(uid(req), sourceSlug(req.query.source), [{ ...(snap.data() as SyncedGear), removed: true, syncedAt }]);
     return { ok: true };
   }));
 }
@@ -111,7 +166,22 @@ export function createGearRouter() {
 
   router.get("/", wrap(async (req, res) => {
     const snap = await getAdminDb().collection(GEAR).where("uid", "==", req.user!.uid).get();
-    res.json({ gear: snap.docs.map(d => view(d.data() as SyncedGear)).sort((a, b) => a.name.localeCompare(b.name)) });
+    res.json({ gear: snap.docs.map(d => view(d.data() as SyncedGear)).sort((a, b) => a.name.localeCompare(b.name)), autoServices: await gearSettings(req.user!.uid) });
+  }));
+
+  // Keep a service for each synced item (per app). Turning it on makes the services now.
+  router.put("/settings", wrap(async (req, res) => {
+    const uid = req.user!.uid;
+    const source = sourceSlug(req.body?.source);
+    if (typeof req.body?.autoServices !== "boolean") throw new GearError(400, "Send { source, autoServices: true | false }.");
+    const autoServices = { ...(await gearSettings(uid)), [source]: req.body.autoServices };
+    await getAdminDb().collection(SETTINGS).doc(uid).set({ uid, autoServices }, { merge: true });
+    let services = { created: 0, updated: 0, edited: [] as string[] };
+    if (req.body.autoServices) {
+      const snap = await getAdminDb().collection(GEAR).where("uid", "==", uid).where("source", "==", source).get();
+      services = await applyGearServices(uid, source, snap.docs.map(d => d.data() as SyncedGear));
+    }
+    res.json({ autoServices, services });
   }));
 
   // What the user made from an item, so changes in the other app can be offered as updates.

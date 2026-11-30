@@ -16,7 +16,7 @@ export function handle(fn: Handler) {
     try {
       res.json(await fn(req));
     } catch (err: any) {
-      if (err instanceof api.ApiError) return res.status(err.status).json({ error: err.message });
+      if (err instanceof api.ApiError) return res.status(err.status).json(api.errorBody(err));
       if (err instanceof WorkspaceMissing) return res.status(404).json({ error: err.message });
       next(err);
     }
@@ -48,7 +48,18 @@ export function createApiV1Router() {
   router.post("/clients", ...draft, handle(req => api.createClient(uid(req), req.apiKey!.name, req.body)));
   router.get("/documents", ...read, handle(req => api.listDocuments(uid(req), query(req))));
   router.get("/documents/:id", ...read, handle(req => api.getDocument(uid(req), String(req.params.id))));
-  router.post("/documents", ...draft, handle(req => api.createDraftDocument(uid(req), req.apiKey!.name, req.body)));
+  // With source: 201 when created, 200 with the existing document when this app + reference + type was sent before.
+  // Without source: 200, as before.
+  router.post("/documents", ...draft, async (req: ApiRequest, res: Response, next: NextFunction) => {
+    try {
+      const r = await api.createDraftDocument(uid(req), req.apiKey!.name, req.body);
+      res.status(req.body?.source && r.created ? 201 : 200).json(r);
+    } catch (err: any) {
+      if (err instanceof api.ApiError) return res.status(err.status).json(api.errorBody(err));
+      if (err instanceof WorkspaceMissing) return res.status(404).json({ error: err.message });
+      next(err);
+    }
+  });
   router.get("/expenses", ...read, handle(req => api.listExpenses(uid(req), query(req))));
   router.post("/expenses", ...draft, handle(req => api.addExpense(uid(req), req.apiKey!.name, req.body)));
   router.get("/projects", ...read, handle(req => api.listProjects(uid(req))));
@@ -65,7 +76,7 @@ export function createApiV1Router() {
       const r = await bookings.createBookingRequest(uid(req), req.apiKey!, req.body);
       res.status(r.created ? 201 : 200).json(r.body);
     } catch (err: any) {
-      if (err instanceof api.ApiError) return res.status(err.status).json({ error: err.message });
+      if (err instanceof api.ApiError) return res.status(err.status).json(api.errorBody(err));
       if (err instanceof WorkspaceMissing) return res.status(404).json({ error: err.message });
       next(err);
     }

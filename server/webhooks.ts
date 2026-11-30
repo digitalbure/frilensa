@@ -13,7 +13,10 @@ import type { CRMData } from "../src/types";
 // for 24 hours. Endpoints (secret encrypted) live in the server-only `webhooks` collection,
 // deliveries in `webhook_deliveries`.
 
-export const WEBHOOK_EVENTS = ["booking_request.created", "booking_request.stage_changed"] as const;
+export const WEBHOOK_EVENTS = ["booking_request.created", "booking_request.stage_changed", "document.accepted", "document.part_paid", "document.paid"] as const;
+const DOCUMENT_EVENTS: WebhookEvent[] = ["document.accepted", "document.part_paid", "document.paid"];
+/** Server-only webhook_doc_states/{uid}: { states: { [documentId]: last status reported } }. Deleted with the account. */
+const DOC_STATES = "webhook_doc_states";
 export type WebhookEvent = typeof WEBHOOK_EVENTS[number];
 const HOOKS = "webhooks";
 const DELIVERIES = "webhook_deliveries";
@@ -162,6 +165,11 @@ export function startWebhookRetries() {
  * after an endpoint is added records stages without firing.
  */
 export async function syncBookingStages(uid: string, data?: CRMData) {
+  const [stages, docs] = await Promise.all([syncStages(uid, data), syncDocumentEvents(uid, data)]);
+  return stages + docs;
+}
+
+async function syncStages(uid: string, data?: CRMData) {
   try {
     const db = getAdminDb();
     const hooks = (await db.collection(HOOKS).where("uid", "==", uid).limit(MAX_HOOKS).get()).docs.map(d => d.data() as Hook)
@@ -185,6 +193,52 @@ export async function syncBookingStages(uid: string, data?: CRMData) {
     return fired;
   } catch (err: any) {
     console.warn("[webhooks] Stage sync failed:", err?.message || err);
+    return 0;
+  }
+}
+
+/**
+ * Documents an app made (with `source`), and invoices made from such a quote: fires document.accepted when the
+ * quote is accepted, and document.part_paid / document.paid as its invoices are paid. Same triggers as the
+ * booking stages. The first check after an endpoint is added records documents changed before it without firing.
+ */
+export async function syncDocumentEvents(uid: string, data?: CRMData) {
+  try {
+    const db = getAdminDb();
+    const hooks = (await db.collection(HOOKS).where("uid", "==", uid).limit(MAX_HOOKS).get()).docs.map(d => d.data() as Hook)
+      .filter(h => h.active !== false && h.events.some(e => DOCUMENT_EVENTS.includes(e)));
+    if (!hooks.length) return 0;
+    const ws = data || (await readWorkspace(uid))?.data;
+    if (!ws) return 0;
+    const { documentView } = await import("./apiService");
+    const sourced = new Map(ws.documents.filter(d => d.source?.app).map(d => [d.id, d]));
+    const watched = ws.documents.filter(d => sourced.has(d.id) || (d.type === "invoice" && d.sourceQuoteId && sourced.has(d.sourceQuoteId)));
+    if (!watched.length) return 0;
+    const ref = db.collection(DOC_STATES).doc(uid);
+    const states: Record<string, string> = (await ref.get()).data()?.states || {};
+    const firstHook = hooks.map(h => h.createdAt).sort()[0] || "";
+    const today = new Date().toISOString().slice(0, 10);
+    let fired = 0, changed = false;
+    for (const d of watched) {
+      const state = d.type === "quote" ? (d.status === "accepted" ? "accepted" : "") : d.type === "invoice" ? (d.status === "paid" ? "paid" : d.status === "partial" ? "part_paid" : "") : "";
+      const seen = d.id in states;
+      const before = states[d.id] ?? "";
+      if (state === before) continue;
+      states[d.id] = state; changed = true;
+      if (!state) continue;
+      // Already accepted or paid before any endpoint wanted these events: record it without firing.
+      if (!seen && (d.updatedAt || "") < firstHook) continue;
+      const event = `document.${state}` as WebhookEvent;
+      const origin = d.source ? d : sourced.get(d.sourceQuoteId || "");
+      const payload = { previousStatus: before || null, document: { ...documentView(d, ws, today), source: d.source || origin?.source || null, ...(d.source ? {} : { fromQuoteId: origin?.id || null }) } };
+      const wanting = hooks.filter(h => h.events.includes(event));
+      await Promise.all(wanting.map(h => queue(h, event, payload)));
+      if (wanting.length) fired++;
+    }
+    if (changed) await ref.set({ uid, states }, { merge: false });
+    return fired;
+  } catch (err: any) {
+    console.warn("[webhooks] Document events failed:", err?.message || err);
     return 0;
   }
 }
