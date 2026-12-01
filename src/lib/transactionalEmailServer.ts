@@ -593,3 +593,99 @@ export async function sendViaSendGrid(options: {
     };
   }
 }
+
+// ---------- Provider choice: Resend (preferred, as Packer Tools uses) or SendGrid ----------
+// RESEND_API_KEY wins when set; otherwise SENDGRID_API_KEY. The sender is EMAIL_FROM (falling back to the older
+// SENDGRID_FROM_EMAIL), and its domain must be verified with the provider (Resend: Domains; SendGrid: Sender
+// Authentication). EMAIL_FROM_NAME (or SENDGRID_FROM_NAME) is the default sender name.
+
+export type EmailProvider = 'resend' | 'sendgrid';
+export const PROVIDER_NAMES: Record<EmailProvider, string> = { resend: 'Resend', sendgrid: 'SendGrid' };
+
+export function emailProvider(): EmailProvider | null {
+  if (process.env.RESEND_API_KEY?.trim()) return 'resend';
+  if (process.env.SENDGRID_API_KEY?.trim()) return 'sendgrid';
+  return null;
+}
+export const emailConfigured = () => emailProvider() !== null;
+export const emailFrom = (fallback: string) => process.env.EMAIL_FROM?.trim() || process.env.SENDGRID_FROM_EMAIL?.trim() || fallback;
+export const emailFromName = (fallback: string) => process.env.EMAIL_FROM_NAME?.trim() || process.env.SENDGRID_FROM_NAME?.trim() || fallback;
+export const NOT_SET_UP = "Email isn't set up on the server yet (RESEND_API_KEY).";
+
+type SendOptions = Omit<Parameters<typeof sendViaSendGrid>[0], 'apiKey'>;
+
+/** Sends through the configured provider. Never throws: { success, messageId?, error? }. */
+export async function sendEmail(options: SendOptions): Promise<{ success: boolean; messageId?: string; error?: string; provider?: EmailProvider }> {
+  const provider = emailProvider();
+  if (provider === 'resend') return { ...(await sendViaResend({ ...options, apiKey: process.env.RESEND_API_KEY!.trim() })), provider };
+  if (provider === 'sendgrid') return { ...(await sendViaSendGrid({ ...options, apiKey: process.env.SENDGRID_API_KEY!.trim() })), provider };
+  return { success: false, error: NOT_SET_UP };
+}
+
+/** Resend's REST API (https://resend.com/docs/api-reference/emails/send-email). */
+export async function sendViaResend(options: Parameters<typeof sendViaSendGrid>[0]): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const { apiKey, fromEmail, fromName = 'Frilensa', toEmail, toName, replyToEmail, replyToName, ccEmail, subject, htmlContent, textContent, pdfAttachmentBase64, pdfFilename = 'document.pdf' } = options;
+  const name = (n?: string) => String(n || '').replace(/[\r\n<>"]/g, '').trim();
+  const addr = (email: string, n?: string) => name(n) ? `"${name(n)}" <${email}>` : email;
+  const payload: any = {
+    from: addr(fromEmail, fromName),
+    to: [addr(toEmail, toName)],
+    subject,
+    html: htmlContent,
+    text: textContent || 'Please find your document attached.'
+  };
+  if (ccEmail && ccEmail.includes('@')) payload.cc = [ccEmail];
+  if (replyToEmail && replyToEmail.includes('@')) payload.reply_to = [addr(replyToEmail, replyToName || fromName)];
+  if (pdfAttachmentBase64) {
+    payload.attachments = [{ filename: pdfFilename, content: pdfAttachmentBase64.includes(',') ? pdfAttachmentBase64.split(',')[1] : pdfAttachmentBase64 }];
+  }
+  try {
+    // RESEND_API_URL lets tests point at a local fake.
+    const response = await fetch(process.env.RESEND_API_URL || 'https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const body = await response.text();
+    if (response.ok) {
+      let id = '';
+      try { id = JSON.parse(body)?.id || ''; } catch {}
+      return { success: true, messageId: id || `resend-${Date.now()}` };
+    }
+    console.error('[Resend Error]', response.status, body);
+    return { success: false, error: `Resend API returned status ${response.status}: ${body}` };
+  } catch (err: any) {
+    console.error('[Resend Network Error]', err);
+    return { success: false, error: err.message || 'Failed to connect to Resend' };
+  }
+}
+
+/**
+ * A plain explanation of why the email provider refused an email (from sendEmail's `error`), naming the sender
+ * address when that's the problem. The raw reply stays in the server log.
+ */
+export function explainEmailError(error: string | undefined, fromEmail: string): string {
+  const raw = String(error || '');
+  if (raw === NOT_SET_UP) return `${NOT_SET_UP} Download the PDF and send it yourself for now.`;
+  const provider = /^Resend/.test(raw) ? 'Resend' : /^SendGrid/.test(raw) ? 'SendGrid' : 'the email service';
+  const status = Number(raw.match(/status (\d{3})/)?.[1] || 0);
+  let detail = '';
+  try { const j = JSON.parse(raw.slice(raw.indexOf('{'))); detail = j?.errors?.[0]?.message || j?.message || ''; } catch {}
+  const domain = fromEmail.split('@')[1] || 'your domain';
+  if (provider === 'Resend' && /domain is not verified|not verified/i.test(detail)) {
+    return `Resend hasn't verified ${domain}, so it won't send from ${fromEmail}. In Resend, open Domains, add ${domain} and add the DNS records it shows, then try again.`;
+  }
+  if (status === 401 || /api key is invalid|invalid api key|authorization grant is invalid/i.test(detail)) {
+    return `${provider} refused the API key. Check ${provider === 'Resend' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY'} on the server: it may be wrong, revoked, or missing the permission to send.`;
+  }
+  if (status === 403 && /sender identity|from address/i.test(detail)) {
+    return `SendGrid hasn't verified the sender ${fromEmail}. In SendGrid, authenticate ${domain} (Settings → Sender Authentication) or verify this single sender, or set EMAIL_FROM to an address you have verified.`;
+  }
+  if (status === 403) return `${provider} refused to send (${detail || 'forbidden'}). Check the API key's permissions and the account's status.`;
+  if (status === 429) return `${provider} is limiting sends right now (too many emails, or the plan's daily limit). Try again later.`;
+  if (status) return `${provider} refused the email (status ${status}${detail ? `: ${detail}` : ''}).`;
+  return `Couldn't reach ${provider}${raw ? ` (${raw.slice(0, 200)})` : ''}. Try again in a minute.`;
+}
+
+/** Older name, kept for callers. */
+export const explainSendGridError = explainEmailError;

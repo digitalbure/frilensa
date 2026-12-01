@@ -7,7 +7,7 @@ import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { sendDocumentEmail, sendgridConfigured } from "./documentEmail";
 import { appUrl, render } from "./notify";
-import { sendViaSendGrid } from "../src/lib/transactionalEmailServer";
+import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
 import { runDueRetainers, todayIn } from "../src/lib/retainers";
 import { planReminders, reminderMessage, type PlannedReminder } from "../src/lib/reminders";
 import { toData, loadWorkspace, writeWorkspace, readWorkspace } from "./workspace";
@@ -96,8 +96,7 @@ async function patchDocuments(uid: string, patches: Map<string, (doc: any) => Re
 }
 
 async function sendReminder(plan: PlannedReminder, consultantEmail: string, ccMe: boolean) {
-  const apiKey = process.env.SENDGRID_API_KEY?.trim();
-  if (!apiKey) return { success: false, error: "SendGrid isn't configured." };
+  if (!emailConfigured()) return { success: false, error: "Email isn't set up on the server." };
   const msg = reminderMessage(plan);
   const business = plan.business;
   const token = /^[A-Za-z0-9_-]{16,64}$/.test(plan.document.shareToken || "") ? plan.document.shareToken : "";
@@ -110,10 +109,9 @@ async function sendReminder(plan: PlannedReminder, consultantEmail: string, ccMe
     footer: `Sent by ${business?.name || "your supplier"} using Frilensa. Reply to this email to contact them.`
   });
   const replyTo = isEmail(business?.email) ? business!.email : isEmail(consultantEmail) ? consultantEmail : undefined;
-  return sendViaSendGrid({
-    apiKey,
-    fromEmail: process.env.SENDGRID_FROM_EMAIL?.trim() || "invoices@frilensa.com",
-    fromName: business?.name || process.env.SENDGRID_FROM_NAME?.trim() || "Frilensa Invoicing",
+  return sendEmail({
+    fromEmail: emailFrom("invoices@frilensa.com"),
+    fromName: business?.name || emailFromName("Frilensa Invoicing"),
     toEmail: plan.client.email.trim(),
     toName: plan.client.name,
     replyToEmail: replyTo,

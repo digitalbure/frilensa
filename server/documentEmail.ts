@@ -1,4 +1,4 @@
-import { generateDocumentEmailHtml, sendViaSendGrid, type SendDocumentEmailPayload } from "../src/lib/transactionalEmailServer";
+import { explainEmailError, emailConfigured, emailFrom, emailFromName, generateDocumentEmailHtml, sendEmail, type SendDocumentEmailPayload } from "../src/lib/transactionalEmailServer";
 import { escapeHtml, isEmail } from "./security";
 
 // Sends a quote, invoice or receipt to a client. Used by POST /api/email/send-document and the daily job.
@@ -13,8 +13,9 @@ export interface DocumentEmailResult {
   timestamp?: string;
 }
 
+/** Whether email can be sent (Resend or SendGrid; name kept for callers). */
 export function sendgridConfigured() {
-  return Boolean(process.env.SENDGRID_API_KEY?.trim());
+  return emailConfigured();
 }
 
 export async function sendDocumentEmail(payload: SendDocumentEmailPayload): Promise<DocumentEmailResult> {
@@ -22,9 +23,8 @@ export async function sendDocumentEmail(payload: SendDocumentEmailPayload): Prom
   if (!document || !business || !isEmail(recipientEmail)) {
     return { ok: false, status: 400, error: "Enter a valid recipient email address and try again." };
   }
-  const apiKey = process.env.SENDGRID_API_KEY?.trim();
-  if (!apiKey) {
-    return { ok: false, status: 503, error: "Email delivery isn't set up yet. Add SENDGRID_API_KEY and SENDGRID_FROM_EMAIL to the server environment, or download the PDF and send it yourself." };
+  if (!emailConfigured()) {
+    return { ok: false, status: 503, error: "Email delivery isn't set up yet. Add RESEND_API_KEY to the server environment, or download the PDF and send it yourself." };
   }
 
   // HTML is rendered from an escaped copy so user-entered text can't inject markup.
@@ -37,11 +37,11 @@ export async function sendDocumentEmail(payload: SendDocumentEmailPayload): Prom
   const { html } = generateDocumentEmailHtml({ ...escapeDeep(htmlFields), onlinePortalUrl: undefined } as SendDocumentEmailPayload);
 
   console.log(`[SendGrid] Dispatching ${document.type} #${document.documentNumber} to ${recipientEmail}...`);
-  const result = await sendViaSendGrid({
-    apiKey,
-    // The From address must be a SendGrid-verified sender; replies go to the business.
-    fromEmail: process.env.SENDGRID_FROM_EMAIL?.trim() || "invoices@frilensa.com",
-    fromName: process.env.SENDGRID_FROM_NAME?.trim() || business.name || "Frilensa Invoicing",
+  // The From address must be a SendGrid-verified sender; replies go to the business.
+  const fromEmail = emailFrom("invoices@frilensa.com");
+  const result = await sendEmail({
+    fromEmail,
+    fromName: business.name || emailFromName("Frilensa Invoicing"),
     toEmail: recipientEmail,
     toName: client?.name,
     replyToEmail: isEmail(consultantEmail) ? consultantEmail : (isEmail(business.email) ? business.email : undefined),
@@ -55,7 +55,7 @@ export async function sendDocumentEmail(payload: SendDocumentEmailPayload): Prom
   });
   if (!result.success) {
     console.warn(`[SendGrid] Dispatch failed: ${result.error}`);
-    return { ok: false, status: 502, error: `Couldn't send the email: ${result.error}` };
+    return { ok: false, status: 502, error: `Couldn't send the email. ${explainEmailError(result.error, fromEmail)}` };
   }
   return { ok: true, messageId: result.messageId || `msg-${Date.now()}`, subject, html, timestamp: new Date().toISOString() };
 }

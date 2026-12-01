@@ -197,6 +197,31 @@ if gcloud secrets describe frilensa-paypal-client-id --project "$RUN_PROJECT" >/
   BILLING_ENV=("FRILENSA_PAYPAL_CLIENT_ID@=frilensa-paypal-client-id" "FRILENSA_PAYPAL_SECRET@=frilensa-paypal-secret" "FRILENSA_PAYPAL_ENV${FRILENSA_PAYPAL_ENV:+:}=${FRILENSA_PAYPAL_ENV:-live}")
 fi
 
+# Email (invoices, reminders, notifications) goes through Resend, like Packer Tools. The API key is kept in
+# Secret Manager (secret "frilensa-resend-api-key"). Run with SETUP_EMAIL=1 to add or replace it. The sender
+# defaults to noreply@frilensa.com; set EMAIL_FROM=... (and EMAIL_FROM_NAME=...) to change it. The sender's
+# domain must be verified in Resend (Domains), or Resend refuses every email.
+EMAIL_ENV=()
+if [[ "${SETUP_EMAIL:-}" == "1" ]]; then
+  echo "Resend API key: from resend.com > API Keys (Sending access is enough). It starts with re_."
+  read -rsp "Paste it here and press Enter (it won't be shown), or just press Enter to keep it as is: " V; echo
+  if [[ -n "$V" ]]; then
+    if gcloud secrets describe frilensa-resend-api-key --project "$RUN_PROJECT" >/dev/null 2>&1; then
+      printf '%s' "$V" | gcloud secrets versions add frilensa-resend-api-key --project "$RUN_PROJECT" --data-file=- >/dev/null
+    else
+      printf '%s' "$V" | gcloud secrets create frilensa-resend-api-key --project "$RUN_PROJECT" --replication-policy=automatic --data-file=- >/dev/null
+    fi
+    echo "Saved the key as secret frilensa-resend-api-key."
+  fi
+  unset V
+fi
+if gcloud secrets describe frilensa-resend-api-key --project "$RUN_PROJECT" >/dev/null 2>&1; then
+  gcloud secrets add-iam-policy-binding frilensa-resend-api-key --project "$RUN_PROJECT" --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
+  EMAIL_ENV=("RESEND_API_KEY@=frilensa-resend-api-key")
+fi
+[[ -n "${EMAIL_FROM:-}" ]] && EMAIL_ENV+=("EMAIL_FROM:=$EMAIL_FROM")
+[[ -n "${EMAIL_FROM_NAME:-}" ]] && EMAIL_ENV+=("EMAIL_FROM_NAME:=$EMAIL_FROM_NAME")
+
 confirm "Build v$VERSION and deploy it? (A new Cloud Run revision is created; the current one stays available for rollback.)"
 
 # Build the container with Cloud Build into Artifact Registry. (AI Studio's source-deploy
@@ -226,7 +251,7 @@ JOBS_SECRET="${JOBS_SECRET:-$(openssl rand -hex 32)}"
 # Update the service from its own current configuration with only the image (and missing env vars) changed.
 # PAYMENT_SECRETS_KEY encrypts saved PayPal keys. It is created once and never changed: a new key would disconnect every PayPal account.
 python3 scripts/prepare_service.py "$WORK/current.json" "$IMAGE" "$WORK/next.json" \
-  "PORTAL_SESSION_SECRET=$(openssl rand -hex 32)" "APP_URL:=${APP_URL:-https://frilensa.com}" "JOBS_SECRET=$JOBS_SECRET" "FILES_BUCKET:=$FILES_BUCKET" "PAYMENT_SECRETS_KEY=$(openssl rand -hex 32)" ${ADMIN_EMAILS:+"ADMIN_EMAILS:=$ADMIN_EMAILS"} "${ASSISTANT_ENV[@]}" "${BILLING_ENV[@]}"
+  "PORTAL_SESSION_SECRET=$(openssl rand -hex 32)" "APP_URL:=${APP_URL:-https://frilensa.com}" "JOBS_SECRET=$JOBS_SECRET" "FILES_BUCKET:=$FILES_BUCKET" "PAYMENT_SECRETS_KEY=$(openssl rand -hex 32)" ${ADMIN_EMAILS:+"ADMIN_EMAILS:=$ADMIN_EMAILS"} "${ASSISTANT_ENV[@]}" "${BILLING_ENV[@]}" "${EMAIL_ENV[@]}"
 gcloud run services replace "$WORK/next.json" --project "$RUN_PROJECT" --region "$REGION"
 
 # --- 3. Health check ---

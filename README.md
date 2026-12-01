@@ -31,7 +31,7 @@ Sign up with email and password (a verification email is sent) or with Google.
 | `GOOGLE_APPLICATION_CREDENTIALS` | Client portal and portal links when running locally (Firebase Admin). Automatic on Cloud Run. |
 | `PORTAL_SESSION_SECRET` | Client portal sessions that survive restarts. Set this in production. |
 | `GEMINI_API_KEY` | AI features (optional) |
-| `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Emailing documents to clients (optional; without it, download the PDF and send it yourself) |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | Email to clients and users through Resend (optional; without it, download the PDF and send it yourself). The sender's domain must be verified in Resend. `SENDGRID_API_KEY` still works when there's no Resend key. |
 | `VITE_ADMIN_EMAILS` | Who can open the platform admin panel (build time) |
 
 ### Deploying to frilensa.com

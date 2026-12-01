@@ -5,7 +5,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import zlib from "zlib";
 import { parseBankStatement } from "./src/lib/bankStatementParser";
-import { sendViaSendGrid, SendDocumentEmailPayload } from "./src/lib/transactionalEmailServer";
+import { sendEmail, emailConfigured, emailProvider, emailFrom, emailFromName, explainEmailError, PROVIDER_NAMES, SendDocumentEmailPayload } from "./src/lib/transactionalEmailServer";
 import { sendDocumentEmail } from "./server/documentEmail";
 import { requireUser, rateLimit, escapeHtml, isEmail } from "./server/security";
 import { createPortalRouter } from "./server/portal";
@@ -1141,9 +1141,8 @@ For each section, provide:
       if (!isEmail(recipientEmail)) {
         return res.status(400).json({ error: "Enter a valid recipient email address." });
       }
-      const sendgridKey = process.env.SENDGRID_API_KEY?.trim();
-      if (!sendgridKey) {
-        return res.status(503).json({ error: "Email delivery isn't set up yet. Add SENDGRID_API_KEY and SENDGRID_FROM_EMAIL to the server environment." });
+      if (!emailConfigured()) {
+        return res.status(503).json({ error: "Email delivery isn't set up yet. Add RESEND_API_KEY to the server environment." });
       }
 
       const timestamp = new Date().toLocaleString("en-US", {
@@ -1226,17 +1225,17 @@ For each section, provide:
 </html>
       `;
 
-      const sgResult = await sendViaSendGrid({
-        apiKey: sendgridKey,
-        fromEmail: process.env.SENDGRID_FROM_EMAIL?.trim() || "noreply@frilensa.com",
-        fromName: process.env.SENDGRID_FROM_NAME?.trim() || "Frilensa",
+      const transcriptFrom = emailFrom("noreply@frilensa.com");
+      const sgResult = await sendEmail({
+        fromEmail: transcriptFrom,
+        fromName: emailFromName("Frilensa"),
         toEmail: recipientEmail,
         subject: String(emailSubject).slice(0, 200),
         htmlContent,
         textContent: messages.map((m: any) => `${m.sender === 'user' ? 'You' : 'Advisor'}: ${m.text || ''}`).join("\n\n")
       });
       if (!sgResult.success) {
-        return res.status(502).json({ error: `Couldn't send the email: ${sgResult.error}` });
+        return res.status(502).json({ error: `Couldn't send the email. ${explainEmailError(sgResult.error, transcriptFrom)}` });
       }
 
       return res.json({
@@ -1256,28 +1255,20 @@ For each section, provide:
 
   // GET /api/email/config - Check email provider status
   app.get("/api/email/config", (req, res) => {
-    const hasSendGrid = Boolean(process.env.SENDGRID_API_KEY && process.env.SENDGRID_API_KEY.trim() !== "");
-    const fromEmail = process.env.SENDGRID_FROM_EMAIL || null;
-    const fromName = process.env.SENDGRID_FROM_NAME || null;
-
+    // `sendgridConfigured` (kept for older app builds) means "email is set up", whichever provider sends it.
+    const provider = emailProvider();
+    const name = provider ? PROVIDER_NAMES[provider] : null;
     res.json({
-      sendgridConfigured: hasSendGrid,
-      sendgridFromEmail: fromEmail,
-      sendgridFromName: fromName,
+      sendgridConfigured: Boolean(provider),
+      sendgridFromEmail: provider ? emailFrom("noreply@frilensa.com") : null,
+      sendgridFromName: provider ? emailFromName("Frilensa") : null,
+      provider,
+      providerName: name,
       firebaseExtensionReady: false,
       supportedProviders: [
-        {
-          id: 'sendgrid',
-          name: 'Twilio SendGrid API',
-          active: hasSendGrid,
-          description: hasSendGrid ? 'Connected. Emails are sent through SendGrid.' : 'Needs SENDGRID_API_KEY in the server environment'
-        },
-        {
-          id: 'preview_mode',
-          name: 'Preview only',
-          active: !hasSendGrid,
-          description: hasSendGrid ? 'Not used while SendGrid is configured' : 'Emails are not sent until SendGrid is set up'
-        }
+        { id: 'resend', name: 'Resend', active: provider === 'resend', description: provider === 'resend' ? 'Connected. Emails are sent through Resend.' : 'Set RESEND_API_KEY on the server' },
+        { id: 'sendgrid', name: 'SendGrid', active: provider === 'sendgrid', description: provider === 'sendgrid' ? 'Connected. Emails are sent through SendGrid.' : 'Used only when RESEND_API_KEY isn\'t set' },
+        { id: 'preview_mode', name: 'Preview only', active: !provider, description: provider ? `Not used while ${name} is set up` : 'Emails are not sent until RESEND_API_KEY is set' }
       ]
     });
   });
@@ -1315,9 +1306,9 @@ For each section, provide:
         return res.status(400).json({ error: "Enter a valid recipient email address." });
       }
 
-      const apiKey = process.env.SENDGRID_API_KEY?.trim();
-      const fromEmail = process.env.SENDGRID_FROM_EMAIL?.trim() || "billing@frilensa.com";
-      const fromName = process.env.SENDGRID_FROM_NAME?.trim() || businessName;
+      const provider = emailProvider();
+      const fromEmail = emailFrom("noreply@frilensa.com");
+      const fromName = emailFromName(businessName);
 
       const subject = `Test email from ${businessName} (Frilensa)`;
       const html = `
@@ -1329,7 +1320,7 @@ For each section, provide:
     <p>This test email shows that Frilensa can send invoices and receipts for <strong>${businessName}</strong>.</p>
     <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 12px 16px; color: #166534; font-size: 13px;">
       &bull; <strong>Status:</strong> Sent<br/>
-      &bull; <strong>Provider:</strong> ${apiKey ? 'SendGrid' : 'Preview only (not sent)'}<br/>
+      &bull; <strong>Provider:</strong> ${provider ? PROVIDER_NAMES[provider] : 'Preview only (not sent)'}<br/>
       &bull; <strong>Time:</strong> ${new Date().toLocaleString('en-US', { timeZone: 'Pacific/Fiji' })} (Fiji Time)
     </div>
     <p style="font-size: 12px; color: #64748b; margin-top: 20px;">
@@ -1339,9 +1330,8 @@ For each section, provide:
 </body>
 </html>`;
 
-      if (apiKey) {
-        const sgResult = await sendViaSendGrid({
-          apiKey,
+      if (provider) {
+        const sgResult = await sendEmail({
           fromEmail,
           fromName,
           toEmail: recipientEmail,
@@ -1353,15 +1343,19 @@ For each section, provide:
         if (sgResult.success) {
           return res.json({
             success: true,
-            provider: 'sendgrid',
-            message: `Test email sent to ${recipientEmail}`,
+            provider,
+            message: `Test email sent to ${recipientEmail} from ${fromEmail}. If it isn't in the inbox within a few minutes, check spam.`,
             messageId: sgResult.messageId
           });
         } else {
+          // Say why in words the user can act on (the raw SendGrid reply is in the server log).
+          const message = explainEmailError(sgResult.error, fromEmail);
           return res.json({
             success: false,
-            error: sgResult.error,
-            provider: 'sendgrid'
+            error: message,
+            message,
+            fromEmail,
+            provider
           });
         }
       }
@@ -1370,7 +1364,7 @@ For each section, provide:
         success: false,
         provider: 'simulated',
         error: 'Email sending isn\'t set up.',
-        message: `No email was sent. Add SENDGRID_API_KEY and SENDGRID_FROM_EMAIL to the server environment to deliver email.`,
+        message: `No email was sent: email isn't set up on the server yet. Add RESEND_API_KEY (and EMAIL_FROM) to deliver email.`,
         previewHtml: html
       });
 

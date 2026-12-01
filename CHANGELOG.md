@@ -18,6 +18,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.29.0] - 2026-12-01
+
+### Added
+- Frilensa can now send email through **Resend**, the same email service Packer Tools uses. Once it's set up, invoices, quotes, receipts, reminders and notifications all go through it. SendGrid still works for anyone who hasn't switched.
+
+### Changed
+- Emails you send to clients (documents and reminders) now come from your business's name.
+
+### Fixed
+- **Send test email** showed an empty red box when sending failed. It now says why, in plain words: for example, that the sending domain isn't verified yet or the API key was refused. It also says which address the test came from. Sending a document by email gives the same kind of explanation when it fails.
+
 ## [4.28.0] - 2026-11-30
 
 ### Added

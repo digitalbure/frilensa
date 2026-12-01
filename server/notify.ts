@@ -1,6 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { getAdminDb, escapeHtml, isEmail } from "./security";
-import { sendViaSendGrid } from "../src/lib/transactionalEmailServer";
+import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
 
 // Email notifications for things that happen while the consultant isn't looking at the app:
 // payments reported, quotes accepted, client messages, directory bookings.
@@ -46,13 +46,11 @@ ${n.actionLabel ? `<p style="margin:20px 0 0"><a href="${escapeHtml(appUrl(n.act
 }
 
 async function deliver(key: string, to: string, n: Notice) {
-  const apiKey = process.env.SENDGRID_API_KEY?.trim();
-  if (!apiKey || !isEmail(to) || !allowSend(key)) return;
+  if (!emailConfigured() || !isEmail(to) || !allowSend(key)) return;
   const { html, text } = render(n);
-  const result = await sendViaSendGrid({
-    apiKey,
-    fromEmail: process.env.SENDGRID_FROM_EMAIL?.trim() || "noreply@frilensa.com",
-    fromName: (n.fromName || "").replace(/[\r\n<>"]/g, "").slice(0, 80) || process.env.SENDGRID_FROM_NAME?.trim() || "Frilensa",
+  const result = await sendEmail({
+    fromEmail: emailFrom("noreply@frilensa.com"),
+    fromName: (n.fromName || "").replace(/[\r\n<>"]/g, "").slice(0, 80) || emailFromName("Frilensa"),
     ...(n.replyTo && isEmail(n.replyTo) ? { replyToEmail: n.replyTo.trim(), replyToName: n.fromName } : {}),
     toEmail: to,
     subject: n.subject.slice(0, 200),

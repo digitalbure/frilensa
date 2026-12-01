@@ -19,6 +19,9 @@ export interface EmailServiceConfig {
   sendgridConfigured: boolean;
   sendgridFromEmail: string | null;
   sendgridFromName: string | null;
+  /** Which service sends (Resend or SendGrid); sendgridConfigured means email is set up with either. */
+  provider?: 'resend' | 'sendgrid' | null;
+  providerName?: string | null;
   firebaseExtensionReady: boolean;
   supportedProviders: Array<{
     id: string;
@@ -43,7 +46,7 @@ export interface EmailSendResult {
 }
 
 /**
- * Fetch current status of transactional email providers (SendGrid & Firebase Extension)
+ * Fetch current status of transactional email (Resend or SendGrid)
  */
 export async function getEmailServiceConfig(): Promise<EmailServiceConfig> {
   try {
@@ -63,9 +66,9 @@ export async function getEmailServiceConfig(): Promise<EmailServiceConfig> {
     supportedProviders: [
       {
         id: 'sendgrid',
-        name: 'Twilio SendGrid API',
+        name: 'Resend',
         active: false,
-        description: 'Needs SENDGRID_API_KEY in the server environment'
+        description: 'Needs RESEND_API_KEY in the server environment'
       },
       {
         id: 'firebase_extension',
@@ -77,7 +80,7 @@ export async function getEmailServiceConfig(): Promise<EmailServiceConfig> {
         id: 'preview_mode',
         name: 'Preview only',
         active: true,
-        description: 'Emails are not sent until SendGrid is set up'
+        description: 'Emails are not sent until email is set up on the server'
       }
     ]
   };
@@ -200,11 +203,12 @@ export async function sendTestEmail(recipientEmail: string, businessName?: strin
       body: JSON.stringify({ recipientEmail, businessName })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || "Couldn't send the test email.");
+      throw new Error(data.error || (res.status === 429 ? 'Too many test emails. Try again in an hour.' : `Couldn't send the test email (error ${res.status}).`));
     }
-    return data;
+    // A failed send explains itself in `message` (or `error`, from older servers); never show an empty box.
+    return { ...data, message: data.message || data.error || (data.success ? 'Test email sent.' : "Couldn't send the test email.") };
   } catch (err: any) {
     return {
       success: false,

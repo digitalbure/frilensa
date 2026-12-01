@@ -2540,27 +2540,27 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
 
         {/* Provider statuses */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          {/* SendGrid Provider */}
+          {/* Email provider (Resend, or SendGrid) */}
           <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200/80 space-y-1">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-bold text-zinc-800">
                 <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
-                <span>SendGrid</span>
+                <span>{emailConfig?.providerName || 'Email (Resend)'}</span>
               </div>
               {emailConfig?.sendgridConfigured ? (
                 <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                   Connected
                 </span>
               ) : (
-                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Set SENDGRID_API_KEY on the server to send email">
+                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Set RESEND_API_KEY on the server to send email">
                   Not set up
                 </span>
               )}
             </div>
             <p className="text-[10px] text-zinc-500">
               {emailConfig?.sendgridConfigured
-                ? `Sends from ${emailConfig.sendgridFromEmail || 'billing@frilensa.com'}`
-                : 'Set SENDGRID_API_KEY on the server to send email.'}
+                ? `Sends from ${emailConfig.sendgridFromEmail || 'noreply@frilensa.com'}`
+                : 'Set RESEND_API_KEY on the server to send email.'}
             </p>
           </div>
 

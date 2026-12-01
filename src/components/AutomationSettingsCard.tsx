@@ -112,7 +112,7 @@ export default function AutomationSettingsCard({ data, onUpdateData, onManualClo
       {status && wantsEmail && !status.emailConfigured && (
         <p className="flex items-start gap-1.5 text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          Email delivery isn't set up on the server yet (SendGrid), so invoices will be created but nothing will be emailed.
+          Email delivery isn't set up on the server yet, so invoices will be created but nothing will be emailed.
         </p>
       )}
       {status && !status.scheduleConfigured && (

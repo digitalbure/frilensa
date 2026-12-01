@@ -25,7 +25,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Statuses (draft, sent, partial, paid, overdue, cancelled) with a quick switcher; cancellation with automatic credit note.
 - ✅ Partial payments and payment logging with FX and bank-fee deductions, plus payment attachments.
 - ✅ PDF export and print, with branding, bank details and a QR code.
-- ⚠️ Email to client via SendGrid: works once `SENDGRID_API_KEY` is set; otherwise it says it can't send.
+- ⚠️ Email to clients and users via Resend (`RESEND_API_KEY`, sender `EMAIL_FROM` on a domain verified in Resend; SendGrid still works when there's no Resend key): otherwise it says it can't send. Failures say why (unverified domain, bad key, limits). *(4.29.0)*
 - ✅ "View online" links, share links and PDF QR codes open a public page for that one document (`/?doc=…`): view, download the PDF, accept a quote or report a payment. *(3.1.0)*
 - ✅ Retainers and recurring invoices: auto-generate retainers are invoiced every morning on their due date; optionally emailed to the client. *(3.4.0)*
 - ✅ Overdue reminders (3, 10 and 21 days after the due date), switched on in Settings. *(3.4.0)*
