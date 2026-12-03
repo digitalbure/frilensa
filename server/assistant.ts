@@ -2,6 +2,8 @@ import { moduleSettings } from "./platformConfig";
 import { getAdminDb } from "./security";
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { assertAiBudget, metered } from "./aiMeter";
+import { fromAnthropicUsage } from "../src/lib/aiCost";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -209,10 +211,10 @@ export async function runAssistant(uid: string, body: any) {
   let reply = "";
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const res = await anthropic().messages.create({
+    const res: any = await metered({ provider: "anthropic", model: MODEL(), feature: "assistant", uid }, () => anthropic().messages.create({
       model: MODEL(), max_tokens: 2000, system, messages,
       tools, ...(round === MAX_TOOL_ROUNDS ? { tool_choice: { type: "none" } } : {})
-    } as any);
+    } as any), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));
     const text = res.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").trim();
     const uses = res.content.filter((c: any) => c.type === "tool_use") as any[];
     if (res.stop_reason !== "tool_use" || uses.length === 0) { reply = text; break; }
@@ -247,16 +249,16 @@ export async function runAssistant(uid: string, body: any) {
 }
 
 /** Picks up to 2 lasting facts from an exchange for the assistant's memory. Never throws. */
-async function extractMemories(message: string, reply: string): Promise<string[]> {
+async function extractMemories(message: string, reply: string, uid?: string): Promise<string[]> {
   if (!message || message.length < 25) return [];
   try {
-    const res = await anthropic().messages.create({
+    const res: any = await metered({ provider: "anthropic", model: MEMORY_MODEL(), feature: "assistant_memory", uid }, () => anthropic().messages.create({
       model: MEMORY_MODEL(), max_tokens: 300,
       messages: [{ role: "user", content: `From this exchange, pick up to 2 lasting facts about the user's business or preferences worth remembering for future chats (e.g. "Prefers M-PAiSA for payments under $300"). Ignore questions, one-off figures and anything the assistant said that the user didn't confirm. Reply with only a JSON array of short strings, or [] if there are none.
 
 User: ${message.slice(0, 1000)}
 Assistant: ${reply.slice(0, 1000)}` }]
-    });
+    }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));
     const text = res.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
     const parsed = JSON.parse((text.match(/\[[\s\S]*\]/) || ["[]"])[0]);
     return Array.isArray(parsed) ? parsed.filter((s: unknown) => typeof s === "string" && s.length > 10 && s.length < 200).slice(0, 2) : [];
@@ -284,8 +286,9 @@ export function createAssistantRouter() {
         if (used >= cap) return res.status(429).json({ error: `You've used this month's ${cap} assistant messages. They reset at the start of next month.` });
         await ref.set({ uid: req.user!.uid, month, assistantMessages: used + 1 }, { merge: true });
       }
+      await assertAiBudget();
       const result = await runAssistant(req.user!.uid, req.body);
-      const newMemories = req.body?.skipMemory ? [] : await extractMemories(String(req.body?.message || ""), result.reply);
+      const newMemories = req.body?.skipMemory ? [] : await extractMemories(String(req.body?.message || ""), result.reply, req.user!.uid);
       res.json({ ...result, newMemories });
     } catch (err) {
       next(err);
@@ -305,6 +308,7 @@ export function createAssistantRouter() {
   router.get("/status", (_req, res) => res.json({ configured: assistantConfigured(), helpArticles: HELP_ARTICLES.length }));
 
   router.use((err: any, _req: any, res: Response, _next: NextFunction) => {
+    if (err?.name === "AiPausedError") return res.status(429).json({ error: err.message, paused: true });
     if (err instanceof api.ApiError) return res.status(err.status).json({ error: err.message });
     if (err instanceof WorkspaceMissing) return res.status(404).json({ error: err.message });
     const status = err?.status === 429 || err?.status === 529 ? 503 : 500;

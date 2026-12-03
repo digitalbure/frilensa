@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getAdminDb } from "./security";
+import { assertAiBudget, metered } from "./aiMeter";
+import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { fijiDay } from "../src/lib/marketingSchedule";
 import { DEFAULT_IDEA_SETTINGS, IDEA_COUNT, IDEA_SCHEMA, batchId, cleanIdea, cleanIdeaSettings, ideaId, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions, type Idea, type IdeaSettings } from "../src/lib/marketingIdeas";
 import type { BrandKit } from "../src/lib/marketingBrain";
@@ -47,11 +49,11 @@ function parseIdeas(content: any[]): any[] {
   throw new IdeaError(502, "Claude's reply couldn't be read. Try again.");
 }
 
-async function ask(kit: BrandKit, user: string, search: boolean) {
+async function ask(kit: BrandKit, user: string, search: boolean, feature: string) {
   const messages: any[] = [{ role: "user", content: user }];
   const found = new Set<string>();
   for (let turn = 0; turn < 4; turn++) {
-    const response: any = await anthropic().beta.messages.create({
+    const response: any = await metered({ provider: "anthropic", model: MODEL(), feature }, () => anthropic().beta.messages.create({
       model: MODEL(),
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
@@ -60,7 +62,7 @@ async function ask(kit: BrandKit, user: string, search: boolean) {
       system: [{ type: "text", text: ideaSystemPrompt(kit, search), cache_control: { type: "ephemeral" } }],
       ...(search ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FJ", timezone: "Pacific/Fiji" } }] } : {}),
       messages
-    } as any);
+    } as any), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));
     for (const u of urlsIn(response.content)) found.add(u);
     if (response.stop_reason === "refusal") throw new IdeaError(422, "Claude declined to suggest ideas for this request. Change the note and try again.");
     if (response.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: response.content }); continue; }
@@ -71,8 +73,10 @@ async function ask(kit: BrandKit, user: string, search: boolean) {
 }
 
 /** Asks Claude for a round of ideas, checks them, saves them as new, and returns them. */
-export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?: string; useNews: boolean; count?: number; now?: Date }): Promise<{ ideas: Idea[]; searched: boolean }> {
+export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?: string; useNews: boolean; count?: number; now?: Date; feature?: string }): Promise<{ ideas: Idea[]; searched: boolean }> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new IdeaError(503, "Ideas need the Claude API key on the server (the same key the assistant uses).");
+  await assertAiBudget();
+  const feature = opts.feature || "marketing_ideas";
   const now = opts.now || new Date();
   const today = fijiDay(now);
   const db = getAdminDb();
@@ -87,12 +91,12 @@ export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?
     throw err;
   };
   let result, searched = opts.useNews;
-  try { result = await ask(kit, prompt, opts.useNews); }
+  try { result = await ask(kit, prompt, opts.useNews, feature); }
   catch (err) {
     // The web search tool may not be switched on for the account: fall back to ideas without news, and say so.
     if (opts.useNews && (err instanceof Anthropic.BadRequestError || err instanceof Anthropic.PermissionDeniedError)) {
       searched = false;
-      try { result = await ask(kit, prompt, false); } catch (e2) { wrap(e2); }
+      try { result = await ask(kit, prompt, false, feature); } catch (e2) { wrap(e2); }
     } else wrap(err);
   }
   const batch = batchId(now);
@@ -111,7 +115,7 @@ export async function runAutoSuggest(kit: () => Promise<BrandKit>, now = new Dat
   const today = fijiDay(now);
   if (settings.lastAutoRun && (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${settings.lastAutoRun}T00:00:00Z`)) / 86_400_000 < 7) return { ideasSuggested: 0 };
   try {
-    const { ideas } = await generateIdeas(await kit(), { focus: settings.focus, useNews: settings.useNews, now });
+    const { ideas } = await generateIdeas(await kit(), { focus: settings.focus, useNews: settings.useNews, now, feature: "marketing_auto_suggest" });
     await saveIdeaSettings({ lastAutoRun: today }, "auto-suggest");
     return { ideasSuggested: ideas.length };
   } catch (err: any) {

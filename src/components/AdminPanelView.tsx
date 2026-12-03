@@ -25,6 +25,7 @@ import AdminMarketplaceView from './marketplace/AdminMarketplaceView';
 import AdminBillingView from './AdminBillingView';
 import AdminModulesView from './AdminModulesView';
 import AdminAnalyticsView from './AdminAnalyticsView';
+import AdminAiUsageView from './AdminAiUsageView';
 import { auth } from '../lib/firebase';
 import { refreshBilling, useBilling } from '../lib/billingClient';
 import { cleanPlatformConfig, savePlatformConfig, usePlatformConfig, type PlatformConfig } from '../lib/platformConfig';
@@ -96,7 +97,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   const [newFeeDesc, setNewFeeDesc] = useState('');
   
   // Navigation Tabs within Admin Panel
-  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics' | 'marketing'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics' | 'marketing' | 'ai'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
@@ -1088,6 +1089,11 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
     { id: 'errors', label: 'Errors', icon: Bug, group: 'Health', description: 'Crashes reported by the app', keywords: 'errors crashes bugs', render: () => (
 <>
 <AdminErrorsView showToast={showToast} />
+</>
+    ) },
+    { id: 'ai', label: 'AI usage', icon: Cpu, group: 'Health', description: 'AI tokens, costs and budget', keywords: 'ai tokens cost usage claude gemini budget spend resources monitor', render: () => (
+<>
+<AdminAiUsageView showToast={showToast} />
 </>
     ) },
     { id: 'analytics', label: 'Analytics', icon: ChartIcon, group: 'Health', description: 'Usage, sign-ups and revenue over time', keywords: 'analytics usage reports export', render: () => (

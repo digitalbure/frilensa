@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.38.0] - 2026-12-03
+
+### Added
+- **AI usage** in the Super Admin panel (Health → AI usage): what Frilensa's AI uses and costs. See spend this month and where it is heading, calls, tokens (in, out and cached), web searches, failed calls and average response time, with a cost-per-day chart and breakdowns by feature (assistant, receipt scanning, categorising, project scopes, marketing drafts and ideas) and by model. The heaviest users this month are listed too.
+- **Budget**: set a monthly AI budget. Admins are emailed when spend reaches 80% and 100%, and you can choose to pause AI features once it is used up (receipt scanning then falls back to its basic reader) until you raise the budget or the month ends.
+- **Editable prices**: costs are estimates from a price table you can adjust to match your Anthropic and Google bills. A model with no price is called out so its cost is never silently zero.
+
+### Security
+- Usage records hold names and counts only (feature, model, tokens, time), never what anyone typed or what the AI replied, and are removed with the account.
+
 ## [4.37.0] - 2026-12-03
 
 ### Added

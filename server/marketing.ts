@@ -12,6 +12,8 @@ import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
 import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
+import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
+import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
@@ -37,7 +39,7 @@ class MarketingError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) =>
-  h(req, res).catch(err => err instanceof MarketingError || err instanceof IdeaError ? res.status(err.status).json({ error: err.message }) : next(err));
+  h(req, res).catch(err => err instanceof MarketingError || err instanceof IdeaError || err instanceof AiPausedError ? res.status(err.status).json({ error: err.message }) : next(err));
 
 /** A file shipped next to the server (the Dockerfile copies the docs in), or "" when it isn't there. */
 function readDoc(relative: string) {
@@ -146,7 +148,8 @@ export function createAdminMarketingRouter() {
     if (!ns.length) return res.json({ drafts, remaining: 0, written: 0 });
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
 
-    const response = await anthropic().beta.messages.create({
+    await assertAiBudget();
+    const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_drafts" }, () => anthropic().beta.messages.create({
       model: DRAFT_MODEL(),
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
@@ -154,7 +157,7 @@ export function createAdminMarketingRouter() {
       output_config: { effort: "medium", format: { type: "json_schema", schema: DRAFT_SCHEMA as any } },
       system: [{ type: "text", text: draftSystemPrompt(kit), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: draftUserPrompt(campaign, ns, note) }]
-    }).catch((err: unknown) => {
+    }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
       if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
       if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
       if (err instanceof Anthropic.BadRequestError) throw new MarketingError(502, `Claude couldn't take this request: ${err.message}`);

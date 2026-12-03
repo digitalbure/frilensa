@@ -152,7 +152,7 @@ const fakeClaude = http.createServer((req, res) => {
       const idea = (over) => ({ title: 'Idea', type: 'season', boldness: 'safe', why: 'Because it is timely.', hook: 'A good hook.', postIdeas: ['one', 'two', 'three'], visualIdea: 'A picture', goal: 'seasonal', audienceId: 'x', channels: ['facebook'], suggestedStart: '', weeks: 2, sourceTitle: '', sourceUrl: '', sourceDate: '', risk: '', ...over });
       const ideas = [idea({ title: 'Christmas close-out' }), idea({ title: 'El Niño water saving', type: 'trend', boldness: 'outrageous', sourceTitle: 'El Niño update', sourceUrl: 'https://news.example.com/elnino', sourceDate: '2026-12-01' }), idea({ title: 'New tax rule', type: 'compliance', sourceUrl: 'https://invented.example.com/rule' })];
       const blocks = searching ? [{ type: 'server_tool_use', id: 'srv1', name: 'web_search', input: { query: 'Fiji small business news' } }, { type: 'web_search_tool_result', tool_use_id: 'srv1', content: [{ type: 'web_search_result', url: 'https://news.example.com/elnino', title: 'El Niño update', page_age: 'December 1, 2026' }] }] : [];
-      out = reply([...blocks, { type: 'text', text: JSON.stringify({ ideas }) }]);
+      out = reply([...blocks, { type: 'text', text: JSON.stringify({ ideas }) }]); out.usage = { input_tokens: 5000, output_tokens: 5000, cache_read_input_tokens: 0, server_tool_use: { web_search_requests: searching ? 2 : 0 } };
     } else if (r.output_config?.format) {
       // Marketing Brain drafts: one entry per numbered post in the request; post 2 carries problems to flag.
       const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
@@ -1545,6 +1545,43 @@ try {
     assert.equal((await get(`marketing_schedule/${slug}__${n6}`)).status, 'cancelled');
     assert.equal((await j(await mk(A, '/social/facebook', 'DELETE'))).body.facebook, null);
     assert.equal(((await get('platform/marketing_social')).facebook || null), null);
+  });
+  await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
+    const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const mk = (path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await fetch(`${API}/api/admin/ai-usage`)).status, 401); assert.equal((await ai(B)).status, 403); assert.equal((await ai(B, '/settings', 'PUT', { monthlyBudgetUsd: 5 })).status, 403);
+    const report = async (until) => { for (let i = 0; i < 40; i++) { const r = (await j(await ai(A, '?days=7'))).body; if (!until || until(r)) return r; await new Promise(x => setTimeout(x, 150)); } return (await j(await ai(A, '?days=7'))).body; };
+
+    // Calls made earlier (the assistant, drafts, ideas) are already counted by feature and model, with no content
+    const r0 = await report(r => r.report.byFeature.some(f => f.name === 'assistant') && r.report.byFeature.some(f => f.name === 'marketing_drafts'));
+    const feats = r0.report.byFeature.map(f => f.name);
+    for (const f of ['assistant', 'marketing_drafts', 'marketing_ideas']) assert.ok(feats.includes(f), `${f} not counted: ${feats}`);
+    assert.ok(r0.report.byModel.some(m => m.name === 'test')); assert.ok(r0.report.total.calls >= 5 && r0.report.total.inTokens > 0);
+    assert.ok(r0.unpriced.includes('test'), 'an unpriced model was not called out'); assert.equal(r0.report.days.length, 7);
+    assert.ok(!JSON.stringify(r0).includes('wedding'), 'what someone typed leaked into the usage report');
+    assert.ok(r0.users.some(u => u.email === C.email), 'the assistant user is listed'); assert.deepEqual(r0.settings, { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {} });
+
+    // Price the model: spend shows up from then on, search counts included
+    assert.equal((await ai(A, '/settings', 'PUT', { prices: { test: { in: 1000, out: 1000, cacheRead: 0, cacheWrite: 0 } } })).status, 200);
+    const base = r0.report.month.costMicro;
+    assert.equal((await mk('/ideas/generate', 'POST', {})).status, 200);
+    const r1 = await report(r => r.report.month.costMicro >= base + 10_000_000);
+    assert.ok(r1.report.month.costMicro >= base + 10_000_000, `the priced call cost ${r1.report.month.costMicro - base}`); assert.ok(r1.report.total.searches >= 2); assert.ok(!r1.unpriced.includes('test'));
+
+    // A budget: crossing it emails the admins once, and (when chosen) pauses the AI features until it is raised
+    assert.equal((await j(await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 5, pauseWhenOver: true }))).body.settings.pauseWhenOver, true);
+    const sweep = async () => (await j(await fetch(`${API}/api/jobs/marketing`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }))).body;
+    assert.equal((await sweep()).aiBudgetAlerts, 2, 'no budget alert (80% and 100% were both passed)'); await emailTo(A.email, /AI budget used up/);
+    assert.equal((await sweep()).aiBudgetAlerts, 0, 'the same alert was sent twice');
+    const paused = await j(await mk('/ideas/generate', 'POST', {}));
+    assert.equal(paused.status, 429); assert.match(paused.body.error, /paused/i);
+    const chat = await j(await fetch(`${API}/api/ai/assistant`, { method: 'POST', headers: auth(C), body: JSON.stringify({ message: 'Add a task to send the proofs by Friday please', history: [] }) }));
+    assert.equal(chat.status, 429, JSON.stringify(chat.body)); assert.equal(chat.body.paused, true);
+    // Raising the budget lifts the pause; turning pausing off does too
+    assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 100000 })).status, 200);
+    assert.equal((await mk('/ideas/generate', 'POST', {})).status, 200);
+    // Tidy up: no budget, no price override
+    assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {} })).status, 200);
   });
   await check('branded emails: preview and test for admins, the branded layout, and business logos served for email apps', async () => {
     assert.equal((await fetch(`${API}/api/admin/email-preview`, { headers: auth(B) })).status, 403);

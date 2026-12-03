@@ -6,6 +6,7 @@ import { purgeOldActivity } from "./analytics";
 import { runAnalyticsDaily } from "./analyticsFacts";
 import { runDueMarketingPosts } from "./marketingPosting";
 import { runAutoSuggest } from "./marketingIdeas";
+import { aiBudgetSweep } from "./aiMeter";
 import { currentBrandKit } from "./marketing";
 import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
@@ -235,7 +236,7 @@ export function createJobsRouter() {
     if (!process.env.JOBS_SECRET) return res.status(503).json({ error: "Scheduled jobs aren't configured (JOBS_SECRET is not set)." });
     if (!secretMatches(req.headers["x-job-secret"])) return res.status(401).json({ error: "Not allowed." });
     try {
-      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyBillingSweep()), ...(await purgeOldActivity()), ...(await runAnalyticsDaily().catch(err => { console.error("[jobs] Analytics rollup failed:", err?.message || err); return { analyticsError: true }; })), ...(await runAutoSuggest(currentBrandKit).catch(err => { console.error("[jobs] Auto-suggest failed:", err?.message || err); return { autoSuggestError: true }; })) };
+      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyBillingSweep()), ...(await purgeOldActivity()), ...(await runAnalyticsDaily().catch(err => { console.error("[jobs] Analytics rollup failed:", err?.message || err); return { analyticsError: true }; })), ...(await aiBudgetSweep().catch(err => { console.error("[jobs] AI budget check failed:", err?.message || err); return { aiBudgetError: true }; })), ...(await runAutoSuggest(currentBrandKit).catch(err => { console.error("[jobs] Auto-suggest failed:", err?.message || err); return { autoSuggestError: true }; })) };
       console.log("[jobs] Daily automation finished:", JSON.stringify(summary));
       res.json({ ok: true, ...summary });
     } catch (err: any) {
@@ -248,7 +249,7 @@ export function createJobsRouter() {
     if (!process.env.JOBS_SECRET) return res.status(503).json({ error: "Scheduled jobs aren't configured (JOBS_SECRET is not set)." });
     if (!secretMatches(req.headers["x-job-secret"])) return res.status(401).json({ error: "Not allowed." });
     try {
-      const summary = await runDueMarketingPosts();
+      const summary = { ...(await runDueMarketingPosts()), ...(await aiBudgetSweep().catch(() => ({ aiBudgetAlerts: 0 }))) };
       if (summary.posted || summary.failed || summary.held || summary.lost) console.log("[jobs] Marketing posts:", JSON.stringify(summary));
       res.json({ ok: true, ...summary });
     } catch (err: any) {

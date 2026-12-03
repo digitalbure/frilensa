@@ -26,6 +26,8 @@ import { createPublicBookingRouter, createBookingPageRouter } from "./server/boo
 import { createWebhooksRouter, createEventsRouter, startWebhookRetries } from "./server/webhooks";
 import { createAdminRouter } from "./server/admin";
 import { createAdminMarketingRouter } from "./server/marketing";
+import { createAdminAiUsageRouter, assertAiBudget, metered } from "./server/aiMeter";
+import { fromGeminiUsage } from "./src/lib/aiCost";
 import { createAdminMarketplaceRouter, createMarketplaceRouter, createPublicMarketplaceRouter } from "./server/marketplace";
 import { createAccountRouter } from "./server/account";
 import { createAccountAccessRouter, createAdminAccessRouter, createPublicRegistrationRouter } from "./server/access";
@@ -46,14 +48,16 @@ function modelList(envValue: string | undefined, fallback: string[]) {
 const TEXT_MODELS = modelList(process.env.GEMINI_TEXT_MODELS, ["gemini-flash-latest", "gemini-flash-lite-latest"]);
 const VISION_OCR_MODELS = modelList(process.env.GEMINI_VISION_MODELS, ["gemini-flash-latest", "gemini-flash-lite-latest"]);
 
-async function generateContentWithFallback(ai: GoogleGenAI, models: string[], config: any) {
+async function generateContentWithFallback(ai: GoogleGenAI, models: string[], config: any, meta: { feature: string; uid?: string } = { feature: "other" }) {
+  await assertAiBudget();
   let lastError: any = null;
   for (const model of models) {
     try {
-      const result = await ai.models.generateContent({
+      // Each attempt is recorded (tokens, cost, failures) for Admin → AI usage; never what was sent or returned.
+      const result = await metered({ provider: "gemini", model, feature: meta.feature, uid: meta.uid }, () => ai.models.generateContent({
         ...config,
         model
-      });
+      }), r => fromGeminiUsage((r as any)?.usageMetadata));
       return { response: result, modelUsed: model };
     } catch (err: any) {
       console.warn(`[Gemini Fallback] Model ${model} encountered notice (${err?.status || err?.message?.slice(0, 100)}). Trying fallback...`);
@@ -256,6 +260,7 @@ async function startServer() {
   // Marketplace: photo uploads need more room than other requests.
   app.use("/api/admin/marketplace", express.json({ limit: "3mb" }), createAdminMarketplaceRouter());
   app.use("/api/admin/marketing", express.json({ limit: "40kb" }), createAdminMarketingRouter());
+  app.use("/api/admin/ai-usage", express.json({ limit: "10kb" }), createAdminAiUsageRouter());
   app.use("/api/public/marketplace", createPublicMarketplaceRouter());
   app.use("/api/marketplace", express.json({ limit: "3mb" }), createMarketplaceRouter());
   app.use("/api/public/registration", express.json({ limit: "2kb" }), createPublicRegistrationRouter());
@@ -410,7 +415,7 @@ ${JSON.stringify(transactions)}`;
             }
           }
         }
-      });
+      }, { feature: "bookkeeping_categorize", uid: (req as any).user?.uid });
 
       const text = response.text || "[]";
       const result = JSON.parse(text);
@@ -533,7 +538,7 @@ Extract all billing and purchase details as a JSON object:
             required: ["vendor", "date", "amount", "category"]
           }
         }
-      });
+      }, { feature: "receipt_ocr", uid: (req as any).user?.uid });
 
       const text = response.text || "{}";
       const result = JSON.parse(text);
@@ -683,7 +688,7 @@ Rules:
             required: ["category", "confidence", "reason", "isVatClaimable", "isTaxDeductible"]
           }
         }
-      });
+      }, { feature: "suggest_category", uid: (req as any).user?.uid });
 
       const text = response.text || "{}";
       const result = JSON.parse(text);
@@ -1110,7 +1115,7 @@ For each section, provide:
             required: ["scopeSections"]
           }
         }
-      });
+      }, { feature: "project_scope", uid: (req as any).user?.uid });
 
       const text = response.text || "{}";
       const result = JSON.parse(text);
@@ -1473,6 +1478,7 @@ For each section, provide:
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Unhandled API error:", err?.message || err);
+    if (err?.name === "AiPausedError") return res.status(429).json({ error: err.message, paused: true });
     if (err?.type === "entity.too.large") return res.status(413).json({ error: "That upload is too large." });
     res.status(500).json({ error: "Something went wrong. Please try again." });
   });
