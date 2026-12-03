@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.35.0] - 2026-12-03
+
+### Added
+- **Sign-up funnel** in Admin → Analytics: of the people who signed up in the period, how many verified their email, opened the app, added a client, made a document, issued an invoice and moved to a paid plan, with the share at each step and how many days it typically takes.
+- **Where sign-ups came from**: sign-ups, people who made a document and paying customers for each campaign link from Admin → Marketing (and "Direct" for the rest).
+- **Retention by sign-up week** now looks at the app days each person used over the last 90 days, so the cohort table fills in properly for all eight weeks.
+- A **Sign-up journeys** export for studies (anonymous ids: days from sign-up to each first step, by campaign).
+- A **Rebuild** button in Admin → Analytics that fills in the daily totals and everyone's history from stored usage. Press it once after this update.
+
+### Changed
+- **Analytics stays fast as Frilensa grows.** Each day's usage is now added up once (a daily total), so the report reads a few hundred small records instead of every person's usage for the period. Weekly and monthly active people are counted by the database.
+
 ## [4.34.0] - 2026-12-03
 
 ### Added

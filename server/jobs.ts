@@ -3,6 +3,7 @@ import { dailyWebhookSweep } from "./webhooks";
 import { dailyBillingSweep, serverFeatureProblem } from "./billing";
 import { moduleSettings } from "./platformConfig";
 import { purgeOldActivity } from "./analytics";
+import { runAnalyticsDaily } from "./analyticsFacts";
 import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { sendDocumentEmail, sendgridConfigured } from "./documentEmail";
@@ -231,7 +232,7 @@ export function createJobsRouter() {
     if (!process.env.JOBS_SECRET) return res.status(503).json({ error: "Scheduled jobs aren't configured (JOBS_SECRET is not set)." });
     if (!secretMatches(req.headers["x-job-secret"])) return res.status(401).json({ error: "Not allowed." });
     try {
-      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyBillingSweep()), ...(await purgeOldActivity()) };
+      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyBillingSweep()), ...(await purgeOldActivity()), ...(await runAnalyticsDaily().catch(err => { console.error("[jobs] Analytics rollup failed:", err?.message || err); return { analyticsError: true }; })) };
       console.log("[jobs] Daily automation finished:", JSON.stringify(summary));
       res.json({ ok: true, ...summary });
     } catch (err: any) {

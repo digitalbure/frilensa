@@ -88,7 +88,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Marketing Brain (Admin → Marketing, `docs/MARKETING_BRAIN.md`): a brand kit built live from the app, campaign plans with copy and creative prompts for Claude, Higgsfield, Adobe Express and Canva, campaign links, and sign-ups counted per campaign. *(4.31.0)* Claude drafts each post server-side, checked in code (length, avoid words, claims, quotes, numbers not in the kit), and a person edits, approves or rejects it; nothing is posted. *(4.32.0)*
 - ✅ Settings and the Admin panel use one sectioned layout (`src/components/SectionedLayout.tsx`): a grouped, searchable menu on the left on computers, a tap-in list with back navigation on phones, the open section in the address (`?section=`, `?admin=`). *(4.30.0)*
 - ✅ Admin → Workspaces pages through accounts on the server (`GET /api/admin/workspaces?limit&cursor&sort&q`), and Overview totals use database counts (`GET /api/admin/stats`). *(4.30.0)*
-- ✅ Admin panel (for `ADMIN_EMAILS`, checked on the server): real workspaces and plans, access, branding, modules, billing, directory, marketplace, errors and analytics.
+- ✅ Admin panel (for `ADMIN_EMAILS`, checked on the server): real workspaces and plans, access, branding, modules, billing, directory, marketplace, errors and analytics (usage, sign-up funnel, retention by week, campaign attribution, daily totals and anonymous exports).
 
 ### Platform
 - ✅ Public REST API and MCP server for AI assistants, with personal API keys (read, or read and create drafts). *(3.5.0, see `docs/API.md`)*

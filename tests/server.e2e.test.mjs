@@ -1539,6 +1539,7 @@ try {
     await put(`webhook_doc_states/${z.uid}`, { uid: z.uid, states: { d1: 'paid' } });
     await put(`ai_usage/${z.uid}_2026-11`, { uid: z.uid, month: '2026-11', scans: 2 });
     await put(`app_activity/${z.uid}_2026-11-08`, { uid: z.uid, date: '2026-11-08', screens: { billing: 2 } });
+    await put(`analytics_users/${z.uid}`, { uid: z.uid, created: '2026-11-08', lastSeen: '2026-11-08', activeDates: ['2026-11-08'] });
     await put(`marketplace_bookings/zhold`, { id: 'zhold', listingId: 'zl', ownerUid: z.uid, kind: 'block', from: '2026-12-01', to: '2026-12-01', quantity: 1, status: 'confirmed' });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
@@ -1559,6 +1560,7 @@ try {
     assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
     assert.equal(await get(`ai_usage/${z.uid}_2026-11`), null, 'AI usage left behind');
     assert.equal(await get(`app_activity/${z.uid}_2026-11-08`), null, 'usage stats left behind');
+    assert.equal(await get(`analytics_users/${z.uid}`), null, 'analytics history left behind');
     const signIn = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: z.email, password: 'secret123', returnSecureToken: true }) })).json();
     assert.ok(signIn.error, 'the sign-in still works');
     assert.ok((await get(`consultants/${A.uid}`)), "another user's workspace was touched");
@@ -1792,6 +1794,11 @@ try {
     const r = rep.body;
     assert.ok(r.users.total >= 3); assert.ok(r.engagement.dau >= 1); assert.ok(r.engagement.screens.some(x => x.name === 'billing' && x.count >= 3));
     assert.ok(r.engagement.actions.some(x => x.name === 'invoice_created'));
+    const facts = await get(`analytics_users/${C.uid}`);
+    assert.equal(facts.lastSeen, today, 'last seen follows usage events'); assert.ok(facts.activeDates.includes(today));
+    assert.ok(r.engagement.wau >= 1 && r.engagement.mau >= r.engagement.wau, 'weekly and monthly active come from last seen');
+    assert.equal(r.funnel.steps.length, 7); assert.equal(r.funnel.steps[0].id, 'signed_up'); assert.ok(Array.isArray(r.attribution));
+    assert.equal(typeof r.rollups.days, 'number');
     assert.equal(r.engagement.series.length, 30); assert.equal(r.retention.length, 8);
     assert.ok(r.bookings.total >= 1); assert.ok(r.bookings.byChannel.length >= 1);
     assert.ok(r.workspaces.total >= 2); assert.ok(r.marketplace.listings >= 1);
@@ -1799,7 +1806,19 @@ try {
     // Exports: CSV with anonymous ids, never emails.
     assert.equal((await fetch(`${API}/api/admin/analytics/export/users`, { headers: auth(B) })).status, 403);
     assert.equal((await fetch(`${API}/api/admin/analytics/export/secrets`, { headers: auth(A) })).status, 400);
-    for (const ds of ['users', 'activity', 'documents', 'bookings', 'listings']) {
+    // Rebuild: admins only; writes a rollup per day and a row per person, with sign-up campaign and first steps.
+    assert.equal((await fetch(`${API}/api/admin/analytics/rebuild?days=3`, { method: 'POST', headers: auth(B) })).status, 403);
+    await put(`account_access/${C.uid}`, { via: 'open', approvedAt: `${today}T01:00:00Z`, campaign: 'fiji-launch', campaignSource: 'facebook' });
+    const rb = await j(await fetch(`${API}/api/admin/analytics/rebuild?days=3`, { method: 'POST', headers: auth(A) }));
+    assert.equal(rb.status, 200, JSON.stringify(rb.body)); assert.equal(rb.body.days, 3); assert.ok(rb.body.people >= 3);
+    const rollup = await get(`analytics_daily/${today}`);
+    assert.ok(rollup.active >= 1 && rollup.screens.billing >= 3, 'the day was added up');
+    const row = await get(`analytics_users/${C.uid}`);
+    assert.ok(row.created, 'sign-up day known'); assert.equal(row.campaign, 'fiji-launch'); assert.equal(row.source, 'facebook'); assert.ok(row.firstSeen);
+    const rep2 = (await j(await fetch(`${API}/api/admin/analytics?days=30&fresh=1`, { headers: auth(A) }))).body;
+    assert.ok(rep2.rollups.days >= 1 && rep2.rollups.peopleTracked >= 3);
+    assert.ok(rep2.attribution.every(a => typeof a.signups === 'number'));
+    for (const ds of ['users', 'journeys', 'activity', 'documents', 'bookings', 'listings']) {
       const res = await fetch(`${API}/api/admin/analytics/export/${ds}?days=30`, { headers: auth(A) });
       assert.equal(res.status, 200, ds); assert.match(res.headers.get('content-type'), /text\/csv/);
       const csv = await res.text();

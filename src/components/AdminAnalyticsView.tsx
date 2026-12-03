@@ -17,9 +17,14 @@ interface Report {
   ai: { scans: number; assistantMessages: number; users: number };
   api: { activeKeys: number; keyOwners: number; apiBookings: number; webhooks: number };
   errors: { inRange: number; topScreens: Named };
+  rollups: { days: number; of: number; firstDay: string | null; peopleTracked: number };
+  funnel: { steps: { id: string; name: string; count: number; ofSignups: number | null; ofPrevious: number | null }[]; signups: number; medianDaysToDocument: number | null; medianDaysToPaid: number | null };
+  attribution: { campaign: string; source: string; signups: number; activated: number; paid: number; activationRate: number | null; paidRate: number | null }[];
+  truncated: boolean;
 }
 
 const DATASETS = [
+  { id: 'journeys', name: 'Sign-up journeys', note: 'Days from sign-up to each first step, by campaign' },
   { id: 'users', name: 'Users', note: 'Sign-up and last sign-in dates, plan, verified' },
   { id: 'activity', name: 'App use by day', note: 'Screens and actions per person per day' },
   { id: 'documents', name: 'Documents', note: 'Type, status, currency, totals, month' },
@@ -45,6 +50,8 @@ export default function AdminAnalyticsView() {
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  const [rebuilt, setRebuilt] = useState<string | null>(null);
 
   const load = async (fresh = false) => {
     setBusy(true); setProblem(null);
@@ -56,6 +63,18 @@ export default function AdminAnalyticsView() {
     } catch (err: any) { setProblem(err.message); } finally { setBusy(false); }
   };
   useEffect(() => { load(); }, [days]);
+
+  const rebuild = async () => {
+    if (!window.confirm('Rebuild the daily totals and every person\'s history from stored usage? This can take a minute or two with many accounts. It changes no one\'s data.')) return;
+    setRebuilding(true); setProblem(null); setRebuilt(null);
+    try {
+      const res = await fetch('/api/admin/analytics/rebuild?days=120', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || 'The rebuild did not finish.');
+      setRebuilt(`Rebuilt ${n(body.days)} days and ${n(body.people)} people.`);
+      await load(true);
+    } catch (err: any) { setProblem(err.message); } finally { setRebuilding(false); }
+  };
 
   const download = async (dataset: string) => {
     try {
@@ -107,9 +126,20 @@ export default function AdminAnalyticsView() {
             ))}
           </div>
           <button type="button" onClick={() => load(true)} disabled={busy} aria-label="Refresh" className="p-2 rounded-xl bg-slate-800 text-slate-200 cursor-pointer disabled:opacity-50"><RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} /></button>
+          <button type="button" onClick={rebuild} disabled={rebuilding} className="px-2.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-[11px] font-bold cursor-pointer disabled:opacity-50">{rebuilding ? 'Rebuilding…' : 'Rebuild'}</button>
         </div>
       </div>
       {problem && <p className="text-xs text-rose-300">{problem}</p>}
+      {rebuilt && <p className="text-xs text-emerald-300">{rebuilt}</p>}
+      {report && (report.rollups.days < report.rollups.of || report.rollups.peopleTracked === 0) && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Daily totals cover {n(report.rollups.days)} of the last {n(report.rollups.of)} days{report.rollups.firstDay ? `, from ${report.rollups.firstDay}` : ''}, and {n(report.rollups.peopleTracked)} people have a history. They fill in each day by themselves. To fill in the past now, rebuild.
+          </span>
+          <button type="button" onClick={rebuild} disabled={rebuilding} className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold cursor-pointer disabled:opacity-50">{rebuilding ? 'Rebuilding…' : 'Rebuild history'}</button>
+        </div>
+      )}
+      {report?.truncated && <p className="text-[11px] text-amber-300">Funnel and campaigns use the first 30,000 people in this period.</p>}
 
       {report && (
         <>
@@ -151,6 +181,33 @@ export default function AdminAnalyticsView() {
           </div>
 
           <section className={card}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className={h}>Sign-up funnel</h3>
+                <p className="text-[11px] text-slate-400">The {n(report.funnel.signups)} people who signed up in this period, and how far they got. Each bar is the share of sign-ups who reached that step.</p>
+              </div>
+              <div className="text-[11px] text-slate-400 text-right">
+                {report.funnel.medianDaysToDocument !== null && <p>Half make a document within <b className="text-slate-200">{report.funnel.medianDaysToDocument}</b> day{report.funnel.medianDaysToDocument === 1 ? '' : 's'}</p>}
+                {report.funnel.medianDaysToPaid !== null && <p>Half pay within <b className="text-slate-200">{report.funnel.medianDaysToPaid}</b> day{report.funnel.medianDaysToPaid === 1 ? '' : 's'}</p>}
+              </div>
+            </div>
+            {report.funnel.signups === 0 ? <p className="text-xs text-slate-500">No sign-ups in this period.</p> : (
+              <div className="space-y-1.5">
+                {report.funnel.steps.map(s => (
+                  <div key={s.id} className="text-xs">
+                    <div className="flex justify-between gap-2 text-slate-300">
+                      <span>{s.name}</span>
+                      <span className="font-mono">{n(s.count)}{s.ofSignups !== null && s.id !== 'signed_up' ? <span className="text-slate-500"> · {s.ofSignups}%{s.ofPrevious !== null ? ` (${s.ofPrevious}% of the step before)` : ''}</span> : null}</span>
+                    </div>
+                    <div className="h-2 rounded bg-slate-800 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${Math.max(1, s.ofSignups ?? 0)}%` }} /></div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] text-slate-500">Milestones are noted the first time they're seen, so older accounts show the day the history was last rebuilt for steps they had already reached.</p>
+          </section>
+
+          <section className={card}>
             <h3 className={h}>Retention</h3>
             <p className="text-[11px] text-slate-400">People who signed up each week, and the share who used the app 1 to 4 weeks later.</p>
             <div className="overflow-x-auto">
@@ -161,6 +218,27 @@ export default function AdminAnalyticsView() {
                     <tr key={c.week} className="border-t border-slate-800">
                       <td className="py-1 font-mono">{c.week}</td><td className="text-right font-mono">{c.size}</td>
                       {c.weeks.map((v, i) => <td key={i} className="text-right font-mono" style={v !== null && c.size ? { background: `rgba(56,189,248,${v / 150})` } : undefined}>{v === null ? '' : `${v}%`}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className={card}>
+            <h3 className={h}>Where sign-ups came from</h3>
+            <p className="text-[11px] text-slate-400">By campaign link (Admin → Marketing), for people who signed up in this period. "Direct" means no campaign link.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-slate-300">
+                <thead><tr className="text-[10px] uppercase text-slate-500"><th className="text-left py-1">Campaign</th><th className="text-left">Source</th><th className="text-right">Sign-ups</th><th className="text-right">Made a document</th><th className="text-right">Paying</th></tr></thead>
+                <tbody>
+                  {report.attribution.length === 0 && <tr><td colSpan={5} className="py-2 text-slate-500">No sign-ups in this period.</td></tr>}
+                  {report.attribution.map(r => (
+                    <tr key={`${r.campaign}|${r.source}`} className="border-t border-slate-800">
+                      <td className="py-1 font-mono">{r.campaign === 'direct' ? 'Direct' : r.campaign}</td><td>{r.source ? label(r.source) : ''}</td>
+                      <td className="text-right font-mono">{n(r.signups)}</td>
+                      <td className="text-right font-mono">{n(r.activated)}{r.activationRate !== null ? <span className="text-slate-500"> · {r.activationRate}%</span> : null}</td>
+                      <td className="text-right font-mono">{n(r.paid)}{r.paidRate !== null ? <span className="text-slate-500"> · {r.paidRate}%</span> : null}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -253,7 +331,7 @@ export default function AdminAnalyticsView() {
           <section className={card}>
             <h3 className={h}>Exports for studies</h3>
             <p className="text-[11px] text-slate-400">CSV files for the selected period with anonymous ids instead of people: no names, emails, client details or anything typed. The same person has the same id in every file, so files can be joined.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {DATASETS.map(d => (
                 <button key={d.id} type="button" onClick={() => download(d.id)} className="text-left rounded-xl bg-slate-950 border border-slate-800 p-3 hover:border-sky-500/40 cursor-pointer">
                   <span className="flex items-center gap-1.5 text-xs font-bold text-slate-100"><Download className="w-3.5 h-3.5 text-sky-400" /> {d.name}</span>

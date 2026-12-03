@@ -1,11 +1,12 @@
 import express, { type Response, type NextFunction } from "express";
 import crypto from "crypto";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAuth } from "firebase-admin/auth";
-import { getAdminApp, getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
+import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { requireAdmin } from "./admin";
 import { listWorkspaceSummaries } from "./workspace";
 import { plansFor } from "./billing";
+import { ACTIVITY, FACTS, DAILY, allAccounts, buildRollup, factsFrom, noteSeen, purgeOldRollups, rebuildAnalytics, trimActiveDays } from "./analyticsFacts";
+import { addDays, buildAttribution, buildCohorts, buildFunnel, fijiDate, sumRollups, weekStart, type DayRollup, type UserFacts } from "../src/lib/analyticsEngine";
 
 // Analytics for platform admins (Admin → Analytics), and the app's usage events behind them.
 // - The app sends which screens and actions people use (names only, never what they typed). They're kept as
@@ -14,12 +15,10 @@ import { plansFor } from "./billing";
 // - Reports read the server-only collections directly (accounts, flat documents, booking requests,
 //   marketplace, plans, AI use, API keys, errors). Exports for studies use anonymous ids.
 
-export const ACTIVITY = "app_activity";
+export { ACTIVITY };
 const KEEP_DAYS = 400;
 const NAME = /^[a-z][a-z0-9_]{1,39}$/;
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) => h(req, res).catch(next);
-const fijiDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Fiji", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-const addDays = (date: string, n: number) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const inc = (m: Record<string, number>, k: string, by = 1) => { m[k] = (m[k] || 0) + by; };
 const top = (m: Record<string, number>, n = 10) => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name, count]) => ({ name, count }));
@@ -59,7 +58,7 @@ export function createAnalyticsRouter() {
     // Create the day's document first, then add the counts (dotted paths need an existing document).
     // Device and version keep their last known values when a batch doesn't say.
     await ref.set({ uid, date, ...(device ? { device } : {}), ...(version ? { version } : {}), updatedAt: new Date().toISOString(), events: FieldValue.increment(n) }, { merge: true });
-    await ref.update(updates);
+    await Promise.all([ref.update(updates), noteSeen(uid, date)]);
     res.json({ ok: true, recorded: n });
   }));
   return router;
@@ -70,28 +69,10 @@ export async function purgeOldActivity() {
   const cutoff = addDays(fijiDate(), -KEEP_DAYS);
   const snap = await getAdminDb().collection(ACTIVITY).where("date", "<", cutoff).limit(2000).get();
   await Promise.all(snap.docs.map(d => d.ref.delete()));
-  return { activityPurged: snap.size };
+  return { activityPurged: snap.size, analyticsTrimmed: await trimActiveDays(), rollupsPurged: await purgeOldRollups(KEEP_DAYS) };
 }
 
 // ---------- Reports ----------
-
-interface Account { uid: string; email: string; created: string; lastSignIn: string; verified: boolean; provider: string; disabled: boolean }
-
-async function allAccounts(max = 20000): Promise<Account[]> {
-  const out: Account[] = [];
-  let token: string | undefined;
-  do {
-    const page = await getAuth(getAdminApp()).listUsers(1000, token);
-    for (const u of page.users) out.push({
-      uid: u.uid, email: u.email || "",
-      created: u.metadata.creationTime ? new Date(u.metadata.creationTime).toISOString() : "",
-      lastSignIn: u.metadata.lastSignInTime ? new Date(u.metadata.lastSignInTime).toISOString() : "",
-      verified: !!u.emailVerified, provider: u.providerData[0]?.providerId || "password", disabled: !!u.disabled
-    });
-    token = page.pageToken;
-  } while (token && out.length < max);
-  return out;
-}
 
 /** Everything in a date range, from a collection with an ISO date or timestamp field. */
 async function inRange(collection: string, field: string, from: string, to: string, limit = 20000) {
@@ -112,9 +93,13 @@ export async function buildReport(days: number) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   const months = [...new Set(dates.map(d => d.slice(0, 7)))];
 
-  const [accounts, activity, docs, requests, listings, mktRequests, holds, subs, payments, keys, hooks, errors, dirListings, dirBookings, summaries] = await Promise.all([
+  const [accounts, rollupDocs, peopleSnap, todayLive, wauCount, mauCount, docs, requests, listings, mktRequests, holds, subs, payments, keys, hooks, errors, dirListings, dirBookings, summaries] = await Promise.all([
     allAccounts(),
-    inRange(ACTIVITY, "date", addDays(from, -35), today),
+    db.collection(DAILY).where("date", ">=", from).where("date", "<=", today).limit(400).get().then(s => s.docs.map(d => d.data() as DayRollup)),
+    db.collection(FACTS).where("created", ">=", addDays(weekStart(today), -7 * 7) < from ? addDays(weekStart(today), -7 * 7) : from).limit(30000).get(),
+    buildRollup(today, false),
+    db.collection(FACTS).where("lastSeen", ">=", addDays(today, -6)).count().get().then(c => c.data().count),
+    db.collection(FACTS).where("lastSeen", ">=", addDays(today, -29)).count().get().then(c => c.data().count),
     inRange("documents", "issueDate", from, today),
     inRange("quote_requests", "createdAt", from, today),
     db.collection("marketplace_listings").limit(5000).get().then(s => s.docs.map(d => d.data())),
@@ -138,37 +123,20 @@ export async function buildReport(days: number) {
   const providers: Record<string, number> = {};
   live.forEach(a => inc(providers, a.provider === "google.com" ? "Google" : a.provider === "password" ? "Email and password" : a.provider));
 
-  // Engagement
-  const byDate = new Map<string, Set<string>>();
-  const screens: Record<string, number> = {}, actions: Record<string, number> = {}, devices: Record<string, number> = {}, versions: Record<string, number> = {};
-  const activeDaysByUser: Record<string, Set<string>> = {};
-  for (const a of activity as any[]) {
-    if (!byDate.has(a.date)) byDate.set(a.date, new Set());
-    byDate.get(a.date)!.add(a.uid);
-    (activeDaysByUser[a.uid] ||= new Set()).add(a.date);
-    if (a.date < from) continue;
-    Object.entries(a.screens || {}).forEach(([k, v]) => inc(screens, k, Number(v) || 0));
-    Object.entries(a.actions || {}).forEach(([k, v]) => inc(actions, k, Number(v) || 0));
-    inc(devices, a.device || "unknown");
-    if (a.version) inc(versions, a.version);
-  }
-  const uniqueBetween = (a: string, b: string) => { const s = new Set<string>(); for (const [d, u] of byDate) if (d >= a && d <= b) u.forEach(x => s.add(x)); return s.size; };
-  const activeSeries = dates.map(d => ({ date: d, active: byDate.get(d)?.size || 0, signups: signupsByDay[d] || 0 }));
+  // Engagement, from the daily rollups (today is read live, as the job hasn't run yet)
+  const rollups = new Map<string, DayRollup>(rollupDocs.map(r => [r.date, r]));
+  rollups.set(today, todayLive);
+  const inPeriod = dates.map(d => rollups.get(d)).filter(Boolean) as DayRollup[];
+  const total = sumRollups(inPeriod);
+  const activeSeries = dates.map(d => ({ date: d, active: rollups.get(d)?.active || 0, signups: signupsByDay[d] || 0 }));
+  const firstRollup = inPeriod.length ? inPeriod.reduce((m, r) => r.date < m ? r.date : m, today) : null;
 
-  // Retention: people who signed up in each of the last 8 weeks, and whether they came back in later weeks.
-  const created = new Map(accounts.map(a => [a.uid, a.created ? fijiDate(new Date(a.created)) : ""]));
-  const cohorts = Array.from({ length: 8 }, (_, i) => {
-    const start = addDays(today, -7 * (8 - i)), end = addDays(start, 6);
-    const members = accounts.filter(a => { const c = created.get(a.uid) || ""; return c >= start && c <= end; });
-    const weeks = [1, 2, 3, 4].map(w => {
-      const ws = addDays(start, 7 * w);
-      if (ws > today) return null;
-      const we = addDays(ws, 6);
-      const back = members.filter(m => [...(activeDaysByUser[m.uid] || [])].some(d => d >= ws && d <= we)).length;
-      return members.length ? Math.round(back / members.length * 100) : 0;
-    });
-    return { week: start, size: members.length, weeks };
-  });
+  // People: funnel, cohorts and campaigns come from each person's facts row.
+  const people: UserFacts[] = peopleSnap.docs.map(d => factsFrom(d.id, d.data())).filter(f => f.created);
+  const signedUp = people.filter(f => f.created >= from && f.created <= today);
+  const funnel = buildFunnel(signedUp);
+  const attribution = buildAttribution(signedUp);
+  const cohorts = buildCohorts(people, today);
 
   // Workspaces and plans
   const plans = await plansFor(summaries.map(s => s.uid));
@@ -243,11 +211,13 @@ export async function buildReport(days: number) {
       providers: top(providers)
     },
     engagement: {
-      dau: byDate.get(today)?.size || 0, wau: uniqueBetween(addDays(today, -6), today), mau: uniqueBetween(addDays(today, -29), today),
-      activeInRange: uniqueBetween(from, today), series: activeSeries,
-      screens: top(screens, 20), actions: top(actions, 30), devices: top(devices), versions: top(versions, 5),
-      trackingSince: activity.length ? (activity as any[]).reduce((m, a) => a.date < m ? a.date : m, today) : null
+      dau: todayLive.active, wau: Math.max(wauCount, todayLive.active), mau: Math.max(mauCount, todayLive.active),
+      activeInRange: new Set(people.filter(f => f.lastSeen >= from).map(f => f.uid)).size, series: activeSeries,
+      screens: top(total.screens, 20), actions: top(total.actions, 30), devices: top(total.devices), versions: top(total.versions, 5),
+      trackingSince: firstRollup
     },
+    rollups: { days: inPeriod.length, of: days, firstDay: firstRollup, peopleTracked: people.length },
+    funnel, attribution, truncated: peopleSnap.size >= 30000,
     retention: cohorts,
     workspaces: { total: summaries.length, withDocuments: withDocs, avgClients: avg("clients"), avgDocuments: avg("documents"), avgProjects: avg("projects"), plans: planCount, createdDocsInRange: docOwners.size },
     documents: { byType, invoiceStatus: byStatus, money, invoicedByMonth, quotes: quotes.length, quotesWon, quoteWinRate: quotes.length ? Math.round(quotesWon / quotes.length * 100) : null },
@@ -267,7 +237,7 @@ export async function buildReport(days: number) {
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const toCsv = (rows: Record<string, unknown>[], columns: string[]) => [columns.join(","), ...rows.map(r => columns.map(c => csvCell(r[c])).join(","))].join("\n");
 
-export const DATASETS = ["users", "activity", "documents", "bookings", "listings"] as const;
+export const DATASETS = ["users", "journeys", "activity", "documents", "bookings", "listings"] as const;
 
 /** One anonymised dataset as CSV: no names, emails or free text; people appear as anonymous ids. */
 export async function exportDataset(dataset: string, days: number): Promise<{ csv: string; rows: number }> {
@@ -278,6 +248,13 @@ export async function exportDataset(dataset: string, days: number): Promise<{ cs
     const plans = await plansFor(accounts.map(a => a.uid));
     const rows = accounts.map(a => ({ user: anonId(a.uid), signed_up: a.created.slice(0, 10), last_sign_in: a.lastSignIn.slice(0, 10), verified: a.verified, sign_in_with: a.provider, plan: plans.get(a.uid) || "free", disabled: a.disabled }));
     return { csv: toCsv(rows, ["user", "signed_up", "last_sign_in", "verified", "sign_in_with", "plan", "disabled"]), rows: rows.length };
+  }
+  if (dataset === "journeys") {
+    // Days from sign-up to each first step, per anonymous person: what the funnel and campaign tables are made of.
+    const snap = await getAdminDb().collection(FACTS).where("created", ">=", from).limit(50000).get();
+    const gap = (from: string, to: string) => from && to ? Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)) : "";
+    const rows = snap.docs.map(d => factsFrom(d.id, d.data())).map(f => ({ user: anonId(f.uid), signed_up: f.created, campaign: f.campaign || "direct", campaign_source: f.source, verified: f.verified, days_to_open: gap(f.created, f.firstSeen), days_to_client: gap(f.created, f.clientAt), days_to_document: gap(f.created, f.documentAt), days_to_invoice: gap(f.created, f.invoiceAt), days_to_paid: gap(f.created, f.paidAt), active_days_90: f.activeDates.length, last_seen: f.lastSeen }));
+    return { csv: toCsv(rows, ["user", "signed_up", "campaign", "campaign_source", "verified", "days_to_open", "days_to_client", "days_to_document", "days_to_invoice", "days_to_paid", "active_days_90", "last_seen"]), rows: rows.length };
   }
   if (dataset === "activity") {
     const rows = (await inRange(ACTIVITY, "date", from, today, 50000)).map((a: any) => ({ user: anonId(a.uid), date: a.date, device: a.device, app_version: a.version, events: a.events, screens: a.screens || {}, actions: a.actions || {} }));
@@ -307,6 +284,12 @@ export function createAdminAnalyticsRouter() {
   router.get("/", wrap(async (req, res) => {
     if (req.query.fresh === "1") reportCache.delete(String(daysOf(req.query.days)));
     res.json(await buildReport(daysOf(req.query.days)));
+  }));
+  // Rebuilds the daily rollups and every person's row from what is stored (first run, or after a repair).
+  router.post("/rebuild", rateLimit({ name: "analytics-rebuild", max: 3, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    const result = await rebuildAnalytics(daysOf(req.body?.days ?? req.query.days ?? 120));
+    reportCache.clear();
+    res.json({ ok: true, ...result });
   }));
   router.get("/export/:dataset", wrap(async (req, res) => {
     const dataset = String(req.params.dataset);

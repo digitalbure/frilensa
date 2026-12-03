@@ -45,7 +45,7 @@ const OWNED: [collection: string, field: string][] = [
   ["app_activity", "uid"]
 ];
 /** Documents keyed by the user's id. */
-const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states"];
+const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states", "analytics_users"];
 
 async function deleteQuery(q: Query) {
   let removed = 0;
