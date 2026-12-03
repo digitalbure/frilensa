@@ -864,7 +864,8 @@ export default function App() {
             </ModuleGuard>
           )}
 
-          {activeTab === 'settings' && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full"><TeamCard /></div>}
+          {/* In someone else's books, Settings shows only team access (the rest is the owner's). */}
+          {activeTab === 'settings' && sharedBooks && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full"><TeamCard /></div>}
           {activeTab === 'settings' && !sharedBooks && (
             <SettingsView 
               data={crmData} 

@@ -1,4 +1,4 @@
-import { FieldValue, type Transaction, type DocumentReference } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, type Transaction, type DocumentReference } from "firebase-admin/firestore";
 import { getAdminDb } from "./security";
 import { normalizeWorkspace } from "../src/lib/normalizeWorkspace";
 import { buildFlatDocumentRow, flatDocumentId, sanitizeForFirestore } from "../src/lib/flatDocuments";
@@ -139,13 +139,57 @@ export async function readPlans(uids: string[]): Promise<Map<string, string>> {
 }
 
 /** One line per workspace for the admin panel: owner, plan, business names and how much is in it. */
+const SUMMARY_FIELDS = ["userProfile", "consultantEmail", "updatedAt", ORDER_FIELD, "platformSettings", "businesses", "clients", "documents", "projects"];
+
 export async function listWorkspaceSummaries(limit = 500): Promise<WorkspaceSummary[]> {
+  const heads = await getAdminDb().collection("consultants").select(...SUMMARY_FIELDS).limit(limit).get();
+  return summarize(heads.docs);
+}
+
+/**
+ * One page of workspaces for the admin panel, so it works the same with ten accounts or millions: newest
+ * activity first (`sort: "recent"`) or by id (`sort: "id"`, which also lists workspaces that have never been
+ * saved with a date), optionally only those whose email starts with `q`. `cursor` is the `next` of the page before.
+ */
+export async function listWorkspacePage(opts: { limit: number; cursor?: string; sort?: "recent" | "id"; q?: string }) {
   const db = getAdminDb();
-  const lists = ["businesses", "clients", "documents", "projects"] as const;
-  const heads = await db.collection("consultants")
-    .select("userProfile", "consultantEmail", "updatedAt", ORDER_FIELD, "platformSettings", ...lists)
-    .limit(limit).get();
-  const live = heads.docs.filter(d => !d.id.includes("@")); // email-keyed copies are left by older versions
+  const col = db.collection("consultants");
+  const q = (opts.q || "").trim().toLowerCase();
+  let query: FirebaseFirestore.Query;
+  if (q && q.includes("@") && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(q)) {
+    query = col.where("consultantEmail", "==", q);
+  } else if (q) {
+    query = col.orderBy("consultantEmail").startAt(q).endAt(`${q}\uf8ff`);
+  } else if (opts.sort === "id") {
+    query = col.orderBy(FieldPath.documentId());
+  } else {
+    query = col.orderBy("updatedAt", "desc");
+  }
+  if (opts.cursor) {
+    const after = await col.doc(opts.cursor.slice(0, 200)).get();
+    if (after.exists) query = query.startAfter(after);
+  }
+  const snap = await query.select(...SUMMARY_FIELDS).limit(opts.limit + 1).get();
+  const docs = snap.docs.slice(0, opts.limit);
+  return { workspaces: await summarize(docs.filter(d => !d.id.includes("@"))), next: snap.docs.length > opts.limit ? docs[docs.length - 1].id : null };
+}
+
+/** Platform-wide totals, counted by the database (each count costs about one read per 1,000 records). */
+export async function workspaceStats(since: { monthAgo: string; weekAgo: string }) {
+  const db = getAdminDb();
+  const n = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
+  const [workspaces, activeMonth, signupsWeek, paid, documents] = await Promise.all([
+    n(db.collection("consultants")),
+    n(db.collection("consultants").where("updatedAt", ">=", since.monthAgo)),
+    n(db.collection("account_access").where("approvedAt", ">=", since.weekAgo)),
+    n(db.collection("subscriptions").where("plan", "in", ["pro", "premium"])),
+    n(db.collection("documents"))
+  ]);
+  return { workspaces, activeMonth, signupsWeek, paid, documents };
+}
+
+async function summarize(docs: FirebaseFirestore.QueryDocumentSnapshot[]): Promise<WorkspaceSummary[]> {
+  const live = docs.filter(d => !d.id.includes("@")); // email-keyed copies are left by older versions
   return Promise.all(live.map(async d => {
     const h = d.data() as any;
     const count = (list: string) => Math.max(h[ORDER_FIELD]?.[list]?.length || 0, Array.isArray(h[list]) ? h[list].length : 0);

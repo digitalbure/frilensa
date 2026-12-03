@@ -1243,7 +1243,14 @@ try {
   });
   await check('admins see every real workspace and can change its plan', async () => {
     assert.equal((await fetch(`${API}/api/admin/workspaces`, { headers: auth(B) })).status, 403);
-    const list = (await j(await fetch(`${API}/api/admin/workspaces`, { headers: auth(A) }))).body.workspaces;
+    // Every account, a page at a time (small pages here, to walk several).
+    const list = []; let cursor = null, pages = 0;
+    do {
+      const page = (await j(await fetch(`${API}/api/admin/workspaces?sort=id&limit=1${cursor ? `&cursor=${cursor}` : ''}`, { headers: auth(A) }))).body;
+      assert.ok(page.workspaces.length <= 1); list.push(...page.workspaces); cursor = page.next; pages++;
+    } while (cursor && pages < 100);
+    assert.ok(pages > 1, `should take several pages (${pages} pages, ${list.length} workspaces: ${list.map(w => w.uid.slice(0, 6)).join(',')})`);
+    assert.equal(new Set(list.map(w => w.uid)).size, list.length, 'a workspace listed twice across pages');
     const bob = list.find(w => w.uid === B.uid);
     assert.ok(bob, 'Bob missing'); assert.equal(bob.email, B.email);
     assert.ok(bob.documents >= 1 && bob.clients >= 1, `counts ${bob.documents}/${bob.clients}`);
@@ -1254,6 +1261,18 @@ try {
     assert.equal((await fetch(`${API}/api/admin/workspaces/nobody-here`, { method: 'PATCH', headers: auth(A), body: JSON.stringify({ plan: 'pro' }) })).status, 404);
     assert.equal((await fetch(`${API}/api/admin/workspaces/${B.uid}`, { method: 'PATCH', headers: auth(A), body: JSON.stringify({ plan: 'premium' }) })).status, 200);
     assert.equal((await get(`consultants/${B.uid}`)).platformSettings.activePlan, 'premium');
+    // Search by the start of an email, or the whole email
+    const prefix = B.email.slice(0, 5);
+    const found = (await j(await fetch(`${API}/api/admin/workspaces?q=${encodeURIComponent(prefix.toUpperCase())}`, { headers: auth(A) }))).body.workspaces;
+    assert.ok(found.some(w => w.uid === B.uid), 'prefix search missed Bob'); assert.ok(found.every(w => w.email.toLowerCase().startsWith(prefix)), 'prefix search matched others');
+    assert.deepEqual((await j(await fetch(`${API}/api/admin/workspaces?q=${encodeURIComponent(B.email)}`, { headers: auth(A) }))).body.workspaces.map(w => w.uid), [B.uid]);
+    assert.equal((await j(await fetch(`${API}/api/admin/workspaces?q=nobody-at-all@nowhere.fj`, { headers: auth(A) }))).body.workspaces.length, 0);
+    // Totals counted by the database
+    assert.equal((await fetch(`${API}/api/admin/stats`, { headers: auth(B) })).status, 403);
+    const stats = (await j(await fetch(`${API}/api/admin/stats`, { headers: auth(A) }))).body.stats;
+    assert.ok(stats.workspaces >= list.length, `workspaces ${stats.workspaces} < ${list.length}`);
+    for (const k of ['activeMonth', 'signupsWeek', 'paid', 'documents']) assert.equal(typeof stats[k], 'number', k);
+    assert.ok(stats.documents >= 1 && stats.paid >= 1);
   });
   await check('app branding: anyone reads it, only admins change it', async () => {
     const pub = await j(await fetch(`${API}/api/public/branding`));

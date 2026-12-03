@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.30.0] - 2026-12-03
+
+### Changed
+- **Settings is organised into sections.** On a computer, a menu on the left lists every setting, grouped under Account, Business, Getting paid, Connections, Data and Help, with a search box. On a phone you get a tidy list to tap into, with a back button (your phone's back gesture works too). Team and accountant access now lives in Settings with everything else. Each section has its own link, so a reload keeps you where you were.
+- **The Admin panel is a full-screen console** with the same menu: Overview, Workspaces, Sign-up and invites, Billing and approvals, Plans and limits, Taxes and fees, Modules, Branding, Directory, Marketplace, Errors and Analytics. On phones it's the same tap-in list.
+- **Admin → Workspaces handles any number of accounts.** It loads 50 at a time, most recently active first (or every account), with "Load more", and searches by email on the server. Before, it read every account at once and stopped at 500.
+- **Admin → Overview totals are counted by the database**: workspaces, active this month, new this week, paid plans and documents, with shortcuts to finding an account, approving payments, reviewing listings and checking errors. Before, they were worked out from the first 500 accounts.
+
 ## [4.29.1] - 2026-12-03
 
 ### Security

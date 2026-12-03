@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { allowFeature } from '../lib/billingClient';
 import PlanCard from './PlanCard';
+import SectionedLayout, { type LayoutSection } from './SectionedLayout';
+import TeamCard from './TeamCard';
+import { trackScreen } from '../lib/analytics';
 import { motion } from 'motion/react';
 import { 
   Settings, User, ShieldCheck, Percent, HelpCircle, LogOut, RefreshCw, 
@@ -9,7 +12,8 @@ import {
   Building, Sliders, Trash2, Globe, Map, Plus, CheckCircle, Info, Heart,
   Briefcase, Building2, Waves, Smartphone, Wifi, CheckCircle2, Wand2, Image as ImageIcon,
   Cloud, MessageCircle, Share2, AtSign, X, ExternalLink, Hash, Link2,
-  Clock, Timer, Lock, DollarSign, Coins, ArrowRightLeft, Calculator, Mail, Send
+  Clock, Timer, Lock, DollarSign, Coins, ArrowRightLeft, Calculator, Mail, Send,
+  Users, Gauge, CreditCard, KeyRound, Webhook, Hash as HashIcon
 } from 'lucide-react';
 import { CRMData, UserProfile, Business, FeeConfig, TaxConfig, BusinessSocial, SocialPlatform } from '../types';
 import { INITIAL_CRM_DATA } from '../data/mockData';
@@ -700,36 +704,10 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
   };
 
 
-  return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto pb-24 font-sans select-none">
-      
-      {/* Header */}
-      <div>
-        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-medium block">Frilensa</span>
-        <h2 className="text-xl md:text-2xl font-display font-semibold text-zinc-900 tracking-tight flex items-center gap-1.5 mt-0.5">
-          <Settings className="w-5 h-5 text-zinc-400" /> Settings
-        </h2>
-      </div>
-
-      {statusMessage && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-3.5 rounded-xl text-xs flex items-center border ${
-            statusMessage.type === 'success' 
-              ? 'bg-zinc-50 border-zinc-200 text-zinc-800' 
-              : 'bg-red-50 border-red-100 text-red-800'
-          }`}
-        >
-          {statusMessage.type === 'success' ? (
-            <Check className="w-4 h-4 text-zinc-900 shrink-0 mr-2" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mr-2" />
-          )}
-          {statusMessage.text}
-        </motion.div>
-      )}
-
+  const modules = useModules();
+  const sections: (LayoutSection & { hidden?: boolean })[] = [
+      { id: 'profile', label: 'Profile and tax', icon: User, group: 'Account', description: 'Your name, contact details, TIN, VAT and currency', keywords: 'vat tin tax currency email phone notifications inactivity logout timeout', render: () => (
+<>
       {/* Main configuration settings form */}
       <form onSubmit={handleSaveProfile} className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Your profile and tax</span>
@@ -887,14 +865,6 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           </label>
         </div>
 
-        <AutomationSettingsCard data={data} onUpdateData={onUpdateData} onManualCloudSync={onManualCloudSync} />
-
-        <ModuleGuard id="payNow"><PayNowSettingsCard data={data} onUpdateData={onUpdateData} /></ModuleGuard>
-
-        <ModuleGuard id="api"><ApiKeysCard /></ModuleGuard>
-
-        <ModuleGuard id="webhooks"><WebhooksCard /></ModuleGuard>
-
         {/* Inactivity Auto-Logout Security Configuration */}
         <div className="p-3.5 rounded-xl border border-zinc-200/90 bg-zinc-50/70 space-y-2.5">
           <div className="flex items-center justify-between">
@@ -948,7 +918,21 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           Save settings
         </button>
       </form>
-
+</>
+      ) },
+      { id: 'team', label: 'Team and accountant', icon: Users, group: 'Account', description: 'Give your accountant or team access to your books', keywords: 'members invite accountant viewer editor share', render: () => (
+<>
+<TeamCard />
+</>
+      ) },
+      { id: 'plan', label: 'Plan and usage', icon: Gauge, group: 'Account', description: 'Your plan, renewal and what you have used', keywords: 'subscription billing upgrade limits pro premium', render: () => (
+<>
+      {/* Plan, renewal and what you've used */}
+      <PlanCard data={data} />
+</>
+      ) },
+      { id: 'businesses', label: 'Businesses and branding', icon: Building2, group: 'Business', description: 'Business details, logo, colours, socials, currencies and exchange rates', keywords: 'logo brand colour color socials currency exchange rate custom fields bank details', render: () => (
+<>
       {/* Multiple Business Profiles & Custom Fields Manager */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
@@ -1841,67 +1825,10 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           )}
         </form>
       </div>
-
-      {/* South Pacific Regional SaaS Expansion strategy */}
-      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-3 text-xs text-zinc-600">
-        <div className="flex items-center gap-1.5 pb-2 border-b border-zinc-100">
-          <Globe className="w-4 h-4 text-zinc-500" />
-          <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Countries</span>
-        </div>
-
-        <p className="text-[10px] text-zinc-400 leading-normal">
-          Frilensa is built for <strong>Fiji (FJD)</strong>. Other Pacific countries are planned. Tap one to see its tax notes.
-        </p>
-
-        <div className="grid grid-cols-5 gap-1.5 text-center">
-          {[
-            { code: 'FJ', name: 'Fiji', badge: 'Active', color: 'bg-emerald-50 text-emerald-800 border-emerald-100' },
-            { code: 'WS', name: 'Samoa', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
-            { code: 'TO', name: 'Tonga', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
-            { code: 'VU', name: 'Vanuatu', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
-            { code: 'SB', name: 'Solomon', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' }
-          ].map(region => (
-            <button
-              key={region.code}
-              type="button"
-              onClick={() => {
-                setSelectedRegion(region.code as any);
-                triggerStatus(`Showing ${region.name}`, 'success');
-              }}
-              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
-                selectedRegion === region.code
-                  ? 'bg-zinc-900 border-zinc-900 text-white shadow-sm font-extrabold'
-                  : 'bg-zinc-50 text-zinc-500 border-zinc-100 hover:bg-zinc-100'
-              }`}
-            >
-              <span className="block text-xs font-bold">{region.code}</span>
-              <span className="text-[7.5px] font-medium block truncate mt-0.5">{region.name}</span>
-            </button>
-          ))}
-        </div>
-
-        {selectedRegion === 'FJ' && (
-          <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-2.5 text-[9.5px] text-emerald-850 space-y-1">
-            <span className="font-extrabold text-[8px] uppercase tracking-wider block">Fiji:</span>
-            <p className="leading-tight text-emerald-800">
-              Invoices include {data.userProfile.defaultVatRate ?? 12.5}% VAT and your TIN. Clients can pay by <strong>M-PAiSA</strong> or <strong>MyCash</strong> using the details you add above.
-            </p>
-          </div>
-        )}
-
-        {selectedRegion !== 'FJ' && (
-          <div className="bg-sky-50/50 border border-sky-100 rounded-lg p-2.5 text-[9.5px] text-sky-850 space-y-1">
-            <span className="font-extrabold text-[8px] uppercase tracking-wider block">Planned:</span>
-            <p className="leading-tight text-sky-800">
-              {selectedRegion === 'WS' && 'Samoa (WST): VAT is 15%. Not available yet.'}
-              {selectedRegion === 'TO' && 'Tonga (TOP): consumption tax is 15%. Not available yet.'}
-              {selectedRegion === 'VU' && 'Vanuatu (VUV): VAT is 15%. Not available yet.'}
-              {selectedRegion === 'SB' && 'Solomon Islands (SBD): GST is 10%. Not available yet.'}
-            </p>
-          </div>
-        )}
-      </div>
-
+</>
+      ) },
+      { id: 'documents', label: 'Document numbers', icon: HashIcon, group: 'Business', description: 'Prefixes and numbering for invoices, quotes and receipts', keywords: 'invoice quote receipt prefix numbering', render: () => (
+<>
       {/* Document Prefix & Numbering Section */}
       <form onSubmit={handleSaveNumberingSettings} className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex justify-between items-center">
@@ -2045,7 +1972,10 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           Save numbering
         </button>
       </form>
-
+</>
+      ) },
+      { id: 'fees', label: 'Fees and taxes', icon: Percent, group: 'Business', description: 'Surcharges and fees you add to documents', keywords: 'surcharge fee tax levy', render: () => (
+<>
       {/* Business Custom Surcharges & Fees Manager */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
@@ -2280,240 +2210,21 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           </div>
         </div>
       </div>
-
-      {/* Google Cloud Firestore Synchronization Card */}
-      <div className="bg-white rounded-xl p-5 border border-sky-100 shadow-xs space-y-3.5 text-xs text-zinc-600">
-        <div className="flex items-center justify-between pb-2 border-b border-sky-50">
-          <div className="flex items-center gap-1.5 text-sky-700">
-            <Cloud className="w-4 h-4 text-sky-600" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-800">Cloud sync</span>
-          </div>
-          <span className={`text-[8px] font-extrabold px-2 py-0.5 rounded-full border uppercase tracking-wider flex items-center gap-1 ${online ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-            {online ? 'Online' : 'Offline'}
-          </span>
-        </div>
-
-        <p className="text-[10px] text-zinc-500 leading-normal">
-          Your data syncs automatically, so it's the same on your phone and computer.
-        </p>
-
-        <div className="bg-sky-50/60 p-3 rounded-xl border border-sky-100 space-y-2 text-[10px] font-mono">
-          <div className="flex justify-between items-center text-slate-700">
-            <span className="text-slate-500">Project:</span>
-            <span className="font-bold text-sky-900 truncate max-w-[200px]" title={firebaseConfig.projectId}>
-              {firebaseConfig.projectId}
-            </span>
-          </div>
-          <div className="flex justify-between items-center text-slate-700">
-            <span className="text-slate-500">Database:</span>
-            <span className="font-bold text-sky-800 truncate max-w-[200px]" title={firebaseConfig.firestoreDatabaseId || '(default)'}>
-              {firebaseConfig.firestoreDatabaseId ? 'Frilensa' : 'Default'}
-            </span>
-          </div>
-          <div className="flex justify-between items-center text-slate-700">
-            <span className="text-slate-500">Account:</span>
-            <span className="font-bold text-slate-800">
-              {data.userProfile?.email || ''}
-            </span>
-          </div>
-          <div className="flex justify-between items-center text-slate-700">
-            <span className="text-slate-500">Current business:</span>
-            <span className="font-bold text-slate-800 truncate max-w-[180px]">
-              {data.businesses?.find(b => b.id === data.activeBusinessId)?.name || '—'}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={async () => {
-            if (!onManualCloudSync) return;
-            triggerStatus('Syncing…', 'success');
-            await onManualCloudSync();
-            triggerStatus('Sync finished. Any problem is shown in the banner at the top of the page.', 'success');
-          }}
-          className="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Sync now
-        </button>
-      </div>
-
-      <DeleteAccountCard onDownloadBackup={handleDownloadBackupFile} />
-
-      {/* Database & App Management backups */}
-      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
-        <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest flex items-center gap-1">
-          <Code className="w-3.5 h-3.5 text-zinc-400" /> Backups
-        </span>
-
-        <p className="text-[10px] text-zinc-400 leading-normal">
-          Frilensa keeps an automatic backup on this device as well as syncing to the cloud. You can also download your own copy.
-        </p>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadBackupFile}
-            className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
-            title="Download a backup file"
-          >
-            <Download className="w-3.5 h-3.5 text-zinc-400" /> Download backup
-          </button>
-          
-          <label className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all cursor-pointer">
-            <Upload className="w-3.5 h-3.5 text-zinc-400" /> Import backup
-            <input 
-              type="file" 
-              accept=".json" 
-              className="hidden" 
-              onChange={handleFileUpload} 
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleExportData}
-            className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
-          >
-            <Share2 className="w-3.5 h-3.5 text-zinc-400" /> Copy backup
-          </button>
-          <button
-            type="button"
-            onClick={handleRestoreAutoBackup}
-            className="bg-sky-50 hover:bg-sky-100 text-sky-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-sky-600" /> Restore auto-backup
-          </button>
-        </div>
-
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={() => setShowBackupArea(!showBackupArea)}
-            className="text-[10px] text-zinc-500 hover:text-zinc-800 underline underline-offset-2 flex items-center gap-1"
-          >
-            {showBackupArea ? 'Hide' : 'Paste a backup'}
-          </button>
-        </div>
-
-        {showBackupArea && (
-          <motion.div 
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            className="space-y-2 pt-2 border-t border-zinc-100"
-          >
-            <label className="block text-[9px] font-medium text-zinc-400 uppercase tracking-wider">Paste backup (JSON)</label>
-            <textarea
-              value={importJson}
-              onChange={(e) => setImportJson(e.target.value)}
-              placeholder='Paste your backup here'
-              rows={4}
-              className="w-full bg-white border border-zinc-200 rounded-lg py-2 px-3 text-[10px] font-mono text-zinc-800"
-            />
-            <button
-              type="button"
-              onClick={handleImportData}
-              className="w-full bg-zinc-900 hover:bg-zinc-850 text-white font-medium py-2 rounded-lg text-[10px] transition-all cursor-pointer"
-            >
-              Restore
-            </button>
-          </motion.div>
-        )}
-      </div>
-
-      {/* Compliance Information card */}
-      <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-start gap-3 text-xs text-zinc-800">
-        <Sparkles className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <h4 className="font-medium font-sans">Tax note</h4>
-          <p className="text-[10px] leading-relaxed text-zinc-500">
-            The VAT rate is set to {data.userProfile.defaultVatRate ?? 12.5}%. Check your TIN and your clients' TINs are correct before you send tax invoices. FRCS sets the rules for what a tax invoice must show.
-          </p>
-        </div>
-      </div>
-
-      {/* Plan, renewal and what you've used */}
-      <PlanCard data={data} />
-
-      {/* SaaS Platform Admin Portal (platform admins only) */}
-      {onOpenAdminPanel && (
-      <div className="bg-slate-900 text-slate-100 rounded-xl p-5 border border-slate-800 shadow-md space-y-3">
-        <div className="flex items-center gap-1.5 text-sky-400">
-          <ShieldCheck className="w-4 h-4" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Admin</span>
-        </div>
-        <p className="text-[9.5px] text-slate-400 leading-relaxed">
-          Manage accounts, plans and platform tax settings.
-        </p>
-        <button
-          type="button"
-          onClick={onOpenAdminPanel}
-          className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-97"
-        >
-          <span>Open admin panel</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      )}
-
-      {/* Native PWA & Mobile App Experience */}
-      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-3.5 text-xs text-zinc-600">
-        <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-          <div className="flex items-center gap-1.5 text-sky-600">
-            <Smartphone className="w-4 h-4" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-700">Install the app</span>
-          </div>
-          <span className="bg-sky-50 text-sky-700 text-[8px] font-extrabold px-2 py-0.5 rounded-full border border-sky-100 uppercase tracking-wider">
-            Installable
-          </span>
-        </div>
-
-        <p className="text-[10px] text-zinc-400 leading-normal">
-          Add Frilensa to the home screen of your iPhone, iPad or Android phone. It opens full screen like an app, with no App Store download.
-        </p>
-
-        <div className="space-y-2 bg-zinc-50 p-3 rounded-xl border border-zinc-150">
-          <div className="flex items-center justify-between text-[10.5px]">
-            <span className="text-zinc-500 font-medium">Display:</span>
-            <span className="font-bold text-zinc-800 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Full screen when installed
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-[10.5px]">
-            <span className="text-zinc-500 font-medium">Internet:</span>
-            <span className="font-bold text-zinc-800 flex items-center gap-1">
-              <Wifi className="w-3.5 h-3.5 text-sky-500" /> Needs a connection
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-[10.5px]">
-            <span className="text-zinc-500 font-medium">Screen fit:</span>
-            <span className="font-bold text-zinc-800">Works around notches</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            sessionStorage.removeItem('pwa_install_prompt_dismissed');
-            triggerStatus('Reloading to show the install prompt. On iPhone, use Share, then Add to Home Screen.', 'success');
-            // Dispatch a reload or prompt
-            window.location.reload();
-          }}
-          className="w-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5"
-        >
-          <Download className="w-3.5 h-3.5" /> Show install prompt
-        </button>
-      </div>
-
-      {/* Help articles (src/help/articles.ts) */}
-      <HelpCenter />
-
-      {/* App Version & Release Notes (rendered from CHANGELOG.md) */}
-      <ReleaseNotes />
-
+</>
+      ) },
+      { id: 'payments', label: 'Pay now', icon: CreditCard, group: 'Getting paid', description: 'How clients pay your invoices online: PayPal, card, bank, M-PAiSA, MyCash', keywords: 'paypal card m-paisa mycash bank transfer online payment',
+        hidden: !modules.payNow?.enabled, render: () => (
+<>
+<ModuleGuard id="payNow"><PayNowSettingsCard data={data} onUpdateData={onUpdateData} /></ModuleGuard>
+</>
+      ) },
+      { id: 'automation', label: 'Reminders and automation', icon: Clock, group: 'Getting paid', description: 'Payment reminders and recurring invoices', keywords: 'reminders overdue recurring automatic', render: () => (
+<>
+<AutomationSettingsCard data={data} onUpdateData={onUpdateData} onManualCloudSync={onManualCloudSync} />
+</>
+      ) },
+      { id: 'email', label: 'Email', icon: Mail, group: 'Getting paid', description: 'How Frilensa sends email, and a test email', keywords: 'resend sendgrid test email delivery', render: () => (
+<>
       {/* Transactional Email Service & Delivery Provider */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex items-center justify-between">
@@ -2639,7 +2350,362 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           )}
         </div>
       </div>
+</>
+      ) },
+      { id: 'api', label: 'API and AI assistants', icon: KeyRound, group: 'Connections', description: 'API keys and connected apps such as Claude and Packer Tools', keywords: 'api key mcp claude oauth connected apps packer tools',
+        hidden: !modules.api?.enabled, render: () => (
+<>
+<ModuleGuard id="api"><ApiKeysCard /></ModuleGuard>
+</>
+      ) },
+      { id: 'webhooks', label: 'Webhooks', icon: Webhook, group: 'Connections', description: 'Tell other apps when bookings and documents change', keywords: 'webhook events integration',
+        hidden: !modules.webhooks?.enabled, render: () => (
+<>
+<ModuleGuard id="webhooks"><WebhooksCard /></ModuleGuard>
+</>
+      ) },
+      { id: 'data', label: 'Sync and backups', icon: Cloud, group: 'Data', description: 'Cloud sync, backup download and restore', keywords: 'sync backup restore export import download', render: () => (
+<>
+      {/* Google Cloud Firestore Synchronization Card */}
+      <div className="bg-white rounded-xl p-5 border border-sky-100 shadow-xs space-y-3.5 text-xs text-zinc-600">
+        <div className="flex items-center justify-between pb-2 border-b border-sky-50">
+          <div className="flex items-center gap-1.5 text-sky-700">
+            <Cloud className="w-4 h-4 text-sky-600" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-800">Cloud sync</span>
+          </div>
+          <span className={`text-[8px] font-extrabold px-2 py-0.5 rounded-full border uppercase tracking-wider flex items-center gap-1 ${online ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+            {online ? 'Online' : 'Offline'}
+          </span>
+        </div>
 
+        <p className="text-[10px] text-zinc-500 leading-normal">
+          Your data syncs automatically, so it's the same on your phone and computer.
+        </p>
+
+        <div className="bg-sky-50/60 p-3 rounded-xl border border-sky-100 space-y-2 text-[10px] font-mono">
+          <div className="flex justify-between items-center text-slate-700">
+            <span className="text-slate-500">Project:</span>
+            <span className="font-bold text-sky-900 truncate max-w-[200px]" title={firebaseConfig.projectId}>
+              {firebaseConfig.projectId}
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-slate-700">
+            <span className="text-slate-500">Database:</span>
+            <span className="font-bold text-sky-800 truncate max-w-[200px]" title={firebaseConfig.firestoreDatabaseId || '(default)'}>
+              {firebaseConfig.firestoreDatabaseId ? 'Frilensa' : 'Default'}
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-slate-700">
+            <span className="text-slate-500">Account:</span>
+            <span className="font-bold text-slate-800">
+              {data.userProfile?.email || ''}
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-slate-700">
+            <span className="text-slate-500">Current business:</span>
+            <span className="font-bold text-slate-800 truncate max-w-[180px]">
+              {data.businesses?.find(b => b.id === data.activeBusinessId)?.name || '—'}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={async () => {
+            if (!onManualCloudSync) return;
+            triggerStatus('Syncing…', 'success');
+            await onManualCloudSync();
+            triggerStatus('Sync finished. Any problem is shown in the banner at the top of the page.', 'success');
+          }}
+          className="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Sync now
+        </button>
+      </div>
+      {/* Database & App Management backups */}
+      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
+        <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest flex items-center gap-1">
+          <Code className="w-3.5 h-3.5 text-zinc-400" /> Backups
+        </span>
+
+        <p className="text-[10px] text-zinc-400 leading-normal">
+          Frilensa keeps an automatic backup on this device as well as syncing to the cloud. You can also download your own copy.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadBackupFile}
+            className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
+            title="Download a backup file"
+          >
+            <Download className="w-3.5 h-3.5 text-zinc-400" /> Download backup
+          </button>
+          
+          <label className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all cursor-pointer">
+            <Upload className="w-3.5 h-3.5 text-zinc-400" /> Import backup
+            <input 
+              type="file" 
+              accept=".json" 
+              className="hidden" 
+              onChange={handleFileUpload} 
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleExportData}
+            className="bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
+          >
+            <Share2 className="w-3.5 h-3.5 text-zinc-400" /> Copy backup
+          </button>
+          <button
+            type="button"
+            onClick={handleRestoreAutoBackup}
+            className="bg-sky-50 hover:bg-sky-100 text-sky-700 font-medium py-2 rounded-lg text-[10px] flex items-center justify-center gap-1 transition-all"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-600" /> Restore auto-backup
+          </button>
+        </div>
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowBackupArea(!showBackupArea)}
+            className="text-[10px] text-zinc-500 hover:text-zinc-800 underline underline-offset-2 flex items-center gap-1"
+          >
+            {showBackupArea ? 'Hide' : 'Paste a backup'}
+          </button>
+        </div>
+
+        {showBackupArea && (
+          <motion.div 
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            className="space-y-2 pt-2 border-t border-zinc-100"
+          >
+            <label className="block text-[9px] font-medium text-zinc-400 uppercase tracking-wider">Paste backup (JSON)</label>
+            <textarea
+              value={importJson}
+              onChange={(e) => setImportJson(e.target.value)}
+              placeholder='Paste your backup here'
+              rows={4}
+              className="w-full bg-white border border-zinc-200 rounded-lg py-2 px-3 text-[10px] font-mono text-zinc-800"
+            />
+            <button
+              type="button"
+              onClick={handleImportData}
+              className="w-full bg-zinc-900 hover:bg-zinc-850 text-white font-medium py-2 rounded-lg text-[10px] transition-all cursor-pointer"
+            >
+              Restore
+            </button>
+          </motion.div>
+        )}
+      </div>
+</>
+      ) },
+      { id: 'countries', label: 'Countries', icon: Globe, group: 'Data', description: 'Where Frilensa works, and tax notes by country', keywords: 'country fiji pacific samoa tonga', render: () => (
+<>
+      {/* South Pacific Regional SaaS Expansion strategy */}
+      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-3 text-xs text-zinc-600">
+        <div className="flex items-center gap-1.5 pb-2 border-b border-zinc-100">
+          <Globe className="w-4 h-4 text-zinc-500" />
+          <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Countries</span>
+        </div>
+
+        <p className="text-[10px] text-zinc-400 leading-normal">
+          Frilensa is built for <strong>Fiji (FJD)</strong>. Other Pacific countries are planned. Tap one to see its tax notes.
+        </p>
+
+        <div className="grid grid-cols-5 gap-1.5 text-center">
+          {[
+            { code: 'FJ', name: 'Fiji', badge: 'Active', color: 'bg-emerald-50 text-emerald-800 border-emerald-100' },
+            { code: 'WS', name: 'Samoa', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
+            { code: 'TO', name: 'Tonga', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
+            { code: 'VU', name: 'Vanuatu', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' },
+            { code: 'SB', name: 'Solomon', badge: 'Planned', color: 'bg-zinc-50 text-zinc-500 border-zinc-150' }
+          ].map(region => (
+            <button
+              key={region.code}
+              type="button"
+              onClick={() => {
+                setSelectedRegion(region.code as any);
+                triggerStatus(`Showing ${region.name}`, 'success');
+              }}
+              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                selectedRegion === region.code
+                  ? 'bg-zinc-900 border-zinc-900 text-white shadow-sm font-extrabold'
+                  : 'bg-zinc-50 text-zinc-500 border-zinc-100 hover:bg-zinc-100'
+              }`}
+            >
+              <span className="block text-xs font-bold">{region.code}</span>
+              <span className="text-[7.5px] font-medium block truncate mt-0.5">{region.name}</span>
+            </button>
+          ))}
+        </div>
+
+        {selectedRegion === 'FJ' && (
+          <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-2.5 text-[9.5px] text-emerald-850 space-y-1">
+            <span className="font-extrabold text-[8px] uppercase tracking-wider block">Fiji:</span>
+            <p className="leading-tight text-emerald-800">
+              Invoices include {data.userProfile.defaultVatRate ?? 12.5}% VAT and your TIN. Clients can pay by <strong>M-PAiSA</strong> or <strong>MyCash</strong> using the details you add above.
+            </p>
+          </div>
+        )}
+
+        {selectedRegion !== 'FJ' && (
+          <div className="bg-sky-50/50 border border-sky-100 rounded-lg p-2.5 text-[9.5px] text-sky-850 space-y-1">
+            <span className="font-extrabold text-[8px] uppercase tracking-wider block">Planned:</span>
+            <p className="leading-tight text-sky-800">
+              {selectedRegion === 'WS' && 'Samoa (WST): VAT is 15%. Not available yet.'}
+              {selectedRegion === 'TO' && 'Tonga (TOP): consumption tax is 15%. Not available yet.'}
+              {selectedRegion === 'VU' && 'Vanuatu (VUV): VAT is 15%. Not available yet.'}
+              {selectedRegion === 'SB' && 'Solomon Islands (SBD): GST is 10%. Not available yet.'}
+            </p>
+          </div>
+        )}
+      </div>
+      {/* Compliance Information card */}
+      <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-start gap-3 text-xs text-zinc-800">
+        <Sparkles className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <h4 className="font-medium font-sans">Tax note</h4>
+          <p className="text-[10px] leading-relaxed text-zinc-500">
+            The VAT rate is set to {data.userProfile.defaultVatRate ?? 12.5}%. Check your TIN and your clients' TINs are correct before you send tax invoices. FRCS sets the rules for what a tax invoice must show.
+          </p>
+        </div>
+      </div>
+</>
+      ) },
+      { id: 'app', label: 'Install the app', icon: Smartphone, group: 'Help', description: 'Use Frilensa like an app on your phone or computer', keywords: 'pwa install home screen mobile', render: () => (
+<>
+      {/* Native PWA & Mobile App Experience */}
+      <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-3.5 text-xs text-zinc-600">
+        <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+          <div className="flex items-center gap-1.5 text-sky-600">
+            <Smartphone className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-700">Install the app</span>
+          </div>
+          <span className="bg-sky-50 text-sky-700 text-[8px] font-extrabold px-2 py-0.5 rounded-full border border-sky-100 uppercase tracking-wider">
+            Installable
+          </span>
+        </div>
+
+        <p className="text-[10px] text-zinc-400 leading-normal">
+          Add Frilensa to the home screen of your iPhone, iPad or Android phone. It opens full screen like an app, with no App Store download.
+        </p>
+
+        <div className="space-y-2 bg-zinc-50 p-3 rounded-xl border border-zinc-150">
+          <div className="flex items-center justify-between text-[10.5px]">
+            <span className="text-zinc-500 font-medium">Display:</span>
+            <span className="font-bold text-zinc-800 flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Full screen when installed
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10.5px]">
+            <span className="text-zinc-500 font-medium">Internet:</span>
+            <span className="font-bold text-zinc-800 flex items-center gap-1">
+              <Wifi className="w-3.5 h-3.5 text-sky-500" /> Needs a connection
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10.5px]">
+            <span className="text-zinc-500 font-medium">Screen fit:</span>
+            <span className="font-bold text-zinc-800">Works around notches</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            sessionStorage.removeItem('pwa_install_prompt_dismissed');
+            triggerStatus('Reloading to show the install prompt. On iPhone, use Share, then Add to Home Screen.', 'success');
+            // Dispatch a reload or prompt
+            window.location.reload();
+          }}
+          className="w-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5"
+        >
+          <Download className="w-3.5 h-3.5" /> Show install prompt
+        </button>
+      </div>
+</>
+      ) },
+      { id: 'help', label: 'Help', icon: HelpCircle, group: 'Help', description: 'How-to articles', keywords: 'help guide how to faq', render: () => (
+<>
+      {/* Help articles (src/help/articles.ts) */}
+      <HelpCenter />
+</>
+      ) },
+      { id: 'updates', label: 'Release notes', icon: Sparkles, group: 'Help', description: 'What changed in each version', keywords: 'version changelog updates new', render: () => (
+<>
+      {/* App Version & Release Notes (rendered from CHANGELOG.md) */}
+      <ReleaseNotes />
+</>
+      ) },
+      { id: 'account', label: 'Delete account', icon: Trash2, group: 'Danger zone', description: 'Download your data, then delete your account and everything in it', keywords: 'delete close account remove data', render: () => (
+<>
+      <DeleteAccountCard onDownloadBackup={handleDownloadBackupFile} />
+</>
+      ) },
+      { id: 'admin', label: 'Admin panel', icon: ShieldCheck, group: 'Platform', description: 'Manage accounts, plans and platform settings', keywords: 'admin super platform',
+        hidden: !onOpenAdminPanel, render: () => (
+<>
+      {/* SaaS Platform Admin Portal (platform admins only) */}
+      
+      <div className="bg-slate-900 text-slate-100 rounded-xl p-5 border border-slate-800 shadow-md space-y-3">
+        <div className="flex items-center gap-1.5 text-sky-400">
+          <ShieldCheck className="w-4 h-4" />
+          <span className="text-[10px] font-bold uppercase tracking-wider">Admin</span>
+        </div>
+        <p className="text-[9.5px] text-slate-400 leading-relaxed">
+          Manage accounts, plans and platform tax settings.
+        </p>
+        <button
+          type="button"
+          onClick={onOpenAdminPanel}
+          className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold py-2 rounded-lg text-[10.5px] transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-97"
+        >
+          <span>Open admin panel</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+</>
+      ) },
+  ];
+
+  return (
+    <>
+      <SectionedLayout
+        title="Settings"
+        titleIcon={Settings}
+        sections={sections.filter(s => !s.hidden)}
+        onOpen={id => trackScreen(`settings_${id}`)}
+        banner={
+<>
+      {statusMessage && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`p-3.5 rounded-xl text-xs flex items-center border ${
+            statusMessage.type === 'success' 
+              ? 'bg-zinc-50 border-zinc-200 text-zinc-800' 
+              : 'bg-red-50 border-red-100 text-red-800'
+          }`}
+        >
+          {statusMessage.type === 'success' ? (
+            <Check className="w-4 h-4 text-zinc-900 shrink-0 mr-2" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mr-2" />
+          )}
+          {statusMessage.text}
+        </motion.div>
+      )}
+</>
+        }
+        footer={
+<>
       {/* Logout button */}
       <div className="pt-2">
         <button
@@ -2650,12 +2716,13 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           <LogOut className="w-4 h-4 text-zinc-500" /> Sign out
         </button>
       </div>
-
       {/* Credits */}
       <p className="text-center text-[9px] text-zinc-400 font-medium">
         Vinaka vakalevu • Frilensa
       </p>
-
+</>
+        }
+      />
       {/* Brand Designer & Auto-Color Studio Modal */}
       {showBrandDesignerModal && (
         <BrandDesignerModal
@@ -2691,6 +2758,6 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           }}
         />
       )}
-    </div>
+    </>
   );
 }

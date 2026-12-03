@@ -3,7 +3,7 @@ import { readWorkspace } from "./workspace";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { CLIENT_ERRORS } from "./clientErrors";
 import { getAuth } from "firebase-admin/auth";
-import { listWorkspaceSummaries, updateWorkspace, WorkspaceMissing } from "./workspace";
+import { listWorkspacePage, updateWorkspace, workspaceStats, WorkspaceMissing } from "./workspace";
 
 // Platform admin tools for the shared directory: every listing and every directory booking, with
 // edit and delete. Admins are the verified accounts in ADMIN_EMAILS (comma-separated), the same
@@ -29,8 +29,17 @@ export function createAdminRouter() {
   router.use(requireUser, requireAdmin, rateLimit({ name: "admin", max: 120, windowMs: 60_000 }));
 
   // Every workspace with its owner's sign-in details, newest activity first.
-  router.get("/workspaces", wrap(async (_req, res) => {
-    const summaries = await listWorkspaceSummaries();
+  // One page of workspaces (newest activity first, or by id), optionally by email prefix. Works the same with
+  // ten accounts or millions: only the page is read. ?limit=1-100 (50), ?cursor=<next>, ?sort=recent|id, ?q=
+  router.get("/workspaces", wrap(async (req, res) => {
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const page = await listWorkspacePage({
+      limit,
+      cursor: typeof req.query.cursor === "string" ? req.query.cursor : undefined,
+      sort: req.query.sort === "id" ? "id" : "recent",
+      q: typeof req.query.q === "string" ? req.query.q.slice(0, 120) : undefined
+    });
+    const summaries = page.workspaces;
     // Plans as they apply today (paid, early access or lapsed), not the copy kept in each workspace.
     const effective = await (await import("./billing")).plansFor(summaries.map(s => s.uid));
     summaries.forEach(s => { s.plan = effective.get(s.uid) || s.plan; });
@@ -49,8 +58,14 @@ export function createAdminRouter() {
         lastSignInAt: u?.metadata?.lastSignInTime ? new Date(u.metadata.lastSignInTime).toISOString() : "",
         disabled: !!u?.disabled
       };
-    }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    res.json({ workspaces });
+    });
+    res.json({ workspaces, next: page.next });
+  }));
+
+  // Platform totals for the Overview, counted by the database rather than by reading every account.
+  router.get("/stats", wrap(async (_req, res) => {
+    const day = 86_400_000, now = Date.now();
+    res.json({ stats: await workspaceStats({ monthAgo: new Date(now - 30 * day).toISOString(), weekAgo: new Date(now - 7 * day).toISOString() }) });
   }));
 
   // Change a workspace's plan (Free, Pro or Premium).

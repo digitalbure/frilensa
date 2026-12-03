@@ -2,7 +2,10 @@ import AdminDirectoryManager from './AdminDirectoryManager';
 import AdminErrorsView from './AdminErrorsView';
 import AdminBrandingView from './AdminBrandingView';
 import AdminAccessView from './AdminAccessView';
-import AdminWorkspacesView, { type AdminWorkspace } from './AdminWorkspacesView';
+import AdminWorkspacesView from './AdminWorkspacesView';
+import AdminOverview, { type AdminStats } from './AdminOverview';
+import SectionedLayout, { openSection, type LayoutSection } from './SectionedLayout';
+import { LayoutDashboard, BookOpen, Bug, Users as UsersIcon, KeyRound as KeyIcon, Wallet as WalletIcon, Layers as LayersIcon, Percent as PercentIcon, Palette as PaletteIcon, Store as StoreIcon, BarChart3 as ChartIcon } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -92,7 +95,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   const [newFeeDesc, setNewFeeDesc] = useState('');
   
   // Navigation Tabs within Admin Panel
-  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics'>('directory');
+  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
@@ -104,21 +107,14 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   const [newInviteNotes, setNewInviteNotes] = useState('');
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
 
-  // Every real workspace (server: GET /api/admin/workspaces)
-  const [workspaces, setWorkspaces] = useState<AdminWorkspace[] | null>(null);
-  const [workspacesError, setWorkspacesError] = useState<string | null>(null);
-  const loadWorkspaces = () => fetch('/api/admin/workspaces')
+  // Platform totals for the Overview (server: GET /api/admin/stats, counted by the database).
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const loadStats = () => fetch('/api/admin/stats')
     .then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || `Request failed (${r.status})`); return b; })
-    .then(b => { setWorkspaces(b.workspaces); setWorkspacesError(null); })
-    .catch(err => setWorkspacesError(err.message));
-  useEffect(() => { loadWorkspaces(); }, []);
-  const changeWorkspacePlan = async (w: AdminWorkspace, plan: string) => {
-    const r = await fetch(`/api/admin/workspaces/${encodeURIComponent(w.uid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) { showToast(b?.error || 'Could not change the plan.'); return; }
-    setWorkspaces(list => (list || []).map(x => x.uid === w.uid ? { ...x, plan } : x));
-    showToast(`${w.name || w.email} is now on ${plan.charAt(0).toUpperCase() + plan.slice(1)}.`);
-  };
+    .then(b => { setStats(b.stats); setStatsError(null); })
+    .catch(err => setStatsError(err.message));
+  useEffect(() => { loadStats(); }, []);
 
   // Pending M-Paisa / Bank offline payments
   // Manual subscription payments to check. Nothing records these yet, so the list starts empty.
@@ -287,9 +283,6 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
 
 
   // Metrics
-  const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  const activeWorkspacesCount = (workspaces || []).filter(w => new Date(w.lastSignInAt || w.updatedAt || 0).getTime() >= monthAgo).length;
-  const paidWorkspacesCount = (workspaces || []).filter(w => w.plan === 'pro' || w.plan === 'premium').length;
 
   const currentPlanConfig = config.plans[selectedPlanTab];
 
@@ -309,308 +302,33 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
     </div>
   );
 
-  return (
-    <div 
-      className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
-      style={{
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.5rem)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)'
-      }}
-    >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden font-sans text-slate-200">
-        
-        {/* Admin Header */}
-        <div className="bg-slate-950 px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-500/30">
-              <Shield className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-100 tracking-tight">Admin</h2>
-                <span className="text-[9px] bg-sky-500/20 text-sky-300 font-mono font-bold px-2 py-0.5 rounded-full border border-sky-500/30">
-                  Owner only
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-400">Plans, limits, features, and platform taxes and fees</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {saveSuccessMsg && (
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/30 flex items-center gap-1">
-                <CheckCircle className="w-3 h-3" />
-                <span>{saveSuccessMsg}</span>
-              </span>
-            )}
-            <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center transition-all"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Admin Subnav */}
-        <div className="bg-slate-900/60 px-5 py-2 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto shrink-0">
-          <button
-            onClick={() => setActiveTab('branding')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'branding'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Branding</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('auth_access')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'auth_access'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>Sign-ups</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('directory')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'directory'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>Directory</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('analytics')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'analytics'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Analytics</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('modules')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'modules'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>Modules</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('marketplace')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'marketplace'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span>Marketplace</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('errors')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'errors'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>App errors</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('plans')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'plans'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Plans</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('taxes_fees')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'taxes_fees'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Percent className="w-3.5 h-3.5" />
-            <span>Taxes and fees</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('tenants')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'tenants'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Workspaces{workspaces ? ` (${workspaces.length})` : ''}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('billing')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'billing'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>Billing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('overview')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              activeTab === 'overview'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Revenue</span>
-          </button>
-        </div>
-
-        {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-950/40">
-
-          {activeTab === 'errors' && <AdminErrorsView showToast={showToast} />}
-          {activeTab === 'marketplace' && <AdminMarketplaceView showToast={showToast} />}
-          {activeTab === 'analytics' && <AdminAnalyticsView />}
-          {activeTab === 'modules' && (
-            <AdminModulesView
-              modules={config.modules}
-              onOpenTab={setActiveTab}
-              onSave={next => commitConfig({ ...config, modules: next }, { message: 'Module settings saved for everyone.' })}
+  const sections: LayoutSection[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'Overview', description: 'Accounts, activity and what needs attention', keywords: 'dashboard stats totals', render: () => (
+<>
+          <AdminOverview stats={stats} statsError={statsError} onReload={loadStats} />
+</>
+    ) },
+    { id: 'tenants', label: 'Workspaces', icon: UsersIcon, group: 'Accounts', description: 'Find any account by email, see what is in it, change its plan', keywords: 'users accounts tenants search plan', render: () => (
+<>
+          <AdminWorkspacesView showToast={showToast} />
+</>
+    ) },
+    { id: 'auth_access', label: 'Sign-up and invites', icon: KeyIcon, group: 'Accounts', description: 'Who can join: open, invite-only or closed, and invite codes', keywords: 'registration invite codes access sign up', render: () => (
+<>
+<AdminAccessView showToast={showToast} />
+</>
+    ) },
+    { id: 'billing', label: 'Billing and approvals', icon: WalletIcon, group: 'Revenue', description: 'Payments to approve, paid plans and PayPal for plans', keywords: 'payments approve paypal billing revenue', render: () => (
+<>
+            <AdminBillingView
+              billing={config.billing}
+              showToast={showToast}
+              onSave={async next => { commitConfig({ ...config, billing: next }, { message: next.enabled ? 'Billing settings saved. Paid plans are on.' : 'Billing settings saved.' }); }}
             />
-          )}
-
-          {/* ================= TAB: FIJI DIRECTORY & BOOKINGS CONTROL ================= */}
-          {activeTab === 'directory' && (
-            <div className="space-y-5">
-              {publishNotice}
-
-              {/* Directory Status Header Banner */}
-              <div className="bg-gradient-to-r from-sky-950/70 via-slate-900 to-indigo-950/70 border border-sky-500/30 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center text-xl shadow-md border border-sky-500/30 shrink-0">
-                    <Globe className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-slate-100">Business directory</h3>
-                      <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                        config.directory.enabled
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                          : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                      }`}>
-                        {config.directory.enabled ? 'ON' : 'OFF'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Choose who appears in the public directory and mark businesses as verified.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 self-end sm:self-center">
-                  <span className="text-xs font-bold text-slate-300">Public directory:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const newStatus = !config.directory.enabled;
-                      commitConfig({ ...config, directory: { ...config.directory, enabled: newStatus } }, { message: newStatus ? 'Directory turned on for everyone.' : 'Directory turned off for everyone.' });
-                    }}
-                    className={`transition-colors p-1 ${config.directory.enabled ? 'text-emerald-400' : 'text-slate-600'}`}
-                  >
-                    {config.directory.enabled ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Requirement Rule: Non-Paying User Exclusion Control */}
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <ShieldCheck className="w-5 h-5 text-sky-400" />
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-100">Paid plan required to be listed</h4>
-                      <p className="text-xs text-slate-400">
-                        Only show businesses on Pro or Premium in the public directory.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono font-bold text-slate-300">
-                      {config.directory.paidOnly ? 'Pro and Premium only' : 'All plans'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newEnforce = !config.directory.paidOnly;
-                        commitConfig({ ...config, directory: { ...config.directory, paidOnly: newEnforce } }, { message: newEnforce ? 'Free accounts are now hidden from the directory.' : 'Directory is now open to all plans.' });
-                      }}
-                      className={`transition-colors p-1 ${config.directory.paidOnly ? 'text-sky-400' : 'text-slate-600'}`}
-                    >
-                      {config.directory.paidOnly ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
-                  <p className="font-semibold text-slate-200">What this means</p>
-                  <p className="text-[11px] leading-relaxed">
-                    {config.directory.paidOnly ? (
-                      <><strong>Free accounts are hidden</strong> from directory search. Pro and Premium users who set their profile to Public can be found and booked by clients.</>
-                    ) : (
-                      <><strong>Every account can list its business</strong>, whatever its plan.</>
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <AdminDirectoryManager crmData={crmData} onUpdateCrmData={onUpdateCrmData} showToast={showToast} />
-
-            </div>
-          )}
-
-          {/* ================= TAB 0: APP BRANDING & PLATFORM IDENTITY ================= */}
-          {activeTab === 'branding' && <AdminBrandingView showToast={showToast} />}
-
-          {/* ================= TAB: REGISTRATION & OTP ACCESS CONTROL ================= */}
-          {activeTab === 'auth_access' && <AdminAccessView showToast={showToast} />}
-
-          {/* ================= TAB 1: PLANS & FEATURE TOGGLES ================= */}
-          {activeTab === 'plans' && (
+</>
+    ) },
+    { id: 'plans', label: 'Plans and limits', icon: LayersIcon, group: 'Revenue', description: 'What each plan includes and costs', keywords: 'plans pricing limits features pro premium free', render: () => (
+<>
             <div className="space-y-5">
               {publishNotice}
               
@@ -966,10 +684,10 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
               </div>
 
             </div>
-          )}
-
-          {/* ================= TAB 2: STATUTORY TAXES & FEES ================= */}
-          {activeTab === 'taxes_fees' && (
+</>
+    ) },
+    { id: 'taxes_fees', label: 'Taxes and fees', icon: PercentIcon, group: 'Platform', description: 'VAT, withholding, payroll rates and platform fees', keywords: 'vat tax fees withholding fnpf paye', render: () => (
+<>
             <div className="space-y-5">
               {publishNotice}
               
@@ -1250,51 +968,149 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
               </div>
 
             </div>
-          )}
-
-          {/* ================= TAB 3: TENANTS MANAGEMENT ================= */}
-          {activeTab === 'tenants' && (
-            <AdminWorkspacesView workspaces={workspaces} error={workspacesError} onReload={loadWorkspaces} onChangePlan={changeWorkspacePlan} />
-          )}
-
-          {/* ================= TAB 4: BILLING & APPROVALS ================= */}
-          {activeTab === 'billing' && (
-            <AdminBillingView
-              billing={config.billing}
-              showToast={showToast}
-              onSave={async next => { commitConfig({ ...config, billing: next }, { message: next.enabled ? 'Billing settings saved. Paid plans are on.' : 'Billing settings saved.' }); }}
+</>
+    ) },
+    { id: 'modules', label: 'Modules', icon: ToggleLeft, group: 'Platform', description: 'Switch features on or off for everyone', keywords: 'modules features switch', render: () => (
+<>
+            <AdminModulesView
+              modules={config.modules}
+              onOpenTab={(t: any) => openSection('admin', t)}
+              onSave={next => commitConfig({ ...config, modules: next }, { message: 'Module settings saved for everyone.' })}
             />
-          )}
+</>
+    ) },
+    { id: 'branding', label: 'Branding', icon: PaletteIcon, group: 'Platform', description: "Frilensa's name, logo, colours and support contacts", keywords: 'logo brand colour support email', render: () => (
+<>
+<AdminBrandingView showToast={showToast} />
+</>
+    ) },
+    { id: 'directory', label: 'Directory', icon: BookOpen, group: 'Community', description: 'Listings and bookings in the business directory', keywords: 'directory listings bookings', render: () => (
+<>
+            <div className="space-y-5">
+              {publishNotice}
 
-          {/* ================= TAB 5: OVERVIEW ================= */}
-          {activeTab === 'overview' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { label: 'Workspaces', value: workspaces ? workspaces.length : '…', note: 'Accounts on Frilensa' },
-                  { label: 'Active this month', value: workspaces ? activeWorkspacesCount : '…', note: 'Signed in or saved in the last 30 days' },
-                  { label: 'Paid plans', value: workspaces ? paidWorkspacesCount : '…', note: 'On Pro or Premium' },
-                  { label: 'Documents', value: workspaces ? workspaces.reduce((a, w) => a + w.documents, 0) : '…', note: `Quotes, invoices and receipts · ${workspaces ? workspaces.reduce((a, w) => a + w.clients, 0) : '…'} clients` }
-                ].map(c => (
-                  <div key={c.label} className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">{c.label}</span>
-                    <span className="text-xl font-black text-slate-100 font-mono mt-1 block">{c.value}</span>
-                    <span className="text-[9px] text-slate-400 block mt-0.5">{c.note}</span>
+              {/* Directory Status Header Banner */}
+              <div className="bg-gradient-to-r from-sky-950/70 via-slate-900 to-indigo-950/70 border border-sky-500/30 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center text-xl shadow-md border border-sky-500/30 shrink-0">
+                    <Globe className="w-6 h-6" />
                   </div>
-                ))}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-100">Business directory</h3>
+                      <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                        config.directory.enabled
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                      }`}>
+                        {config.directory.enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Choose who appears in the public directory and mark businesses as verified.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 self-end sm:self-center">
+                  <span className="text-xs font-bold text-slate-300">Public directory:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newStatus = !config.directory.enabled;
+                      commitConfig({ ...config, directory: { ...config.directory, enabled: newStatus } }, { message: newStatus ? 'Directory turned on for everyone.' : 'Directory turned off for everyone.' });
+                    }}
+                    className={`transition-colors p-1 ${config.directory.enabled ? 'text-emerald-400' : 'text-slate-600'}`}
+                  >
+                    {config.directory.enabled ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
+                  </button>
+                </div>
               </div>
+
+              {/* Requirement Rule: Non-Paying User Exclusion Control */}
+              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-5 h-5 text-sky-400" />
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-100">Paid plan required to be listed</h4>
+                      <p className="text-xs text-slate-400">
+                        Only show businesses on Pro or Premium in the public directory.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-mono font-bold text-slate-300">
+                      {config.directory.paidOnly ? 'Pro and Premium only' : 'All plans'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newEnforce = !config.directory.paidOnly;
+                        commitConfig({ ...config, directory: { ...config.directory, paidOnly: newEnforce } }, { message: newEnforce ? 'Free accounts are now hidden from the directory.' : 'Directory is now open to all plans.' });
+                      }}
+                      className={`transition-colors p-1 ${config.directory.paidOnly ? 'text-sky-400' : 'text-slate-600'}`}
+                    >
+                      {config.directory.paidOnly ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
+                  <p className="font-semibold text-slate-200">What this means</p>
+                  <p className="text-[11px] leading-relaxed">
+                    {config.directory.paidOnly ? (
+                      <><strong>Free accounts are hidden</strong> from directory search. Pro and Premium users who set their profile to Public can be found and booked by clients.</>
+                    ) : (
+                      <><strong>Every account can list its business</strong>, whatever its plan.</>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <AdminDirectoryManager crmData={crmData} onUpdateCrmData={onUpdateCrmData} showToast={showToast} />
+
             </div>
-          )}
+</>
+    ) },
+    { id: 'marketplace', label: 'Marketplace', icon: StoreIcon, group: 'Community', description: 'Listings to review, brands and managed requests', keywords: 'marketplace listings review brands', render: () => (
+<>
+<AdminMarketplaceView showToast={showToast} />
+</>
+    ) },
+    { id: 'errors', label: 'Errors', icon: Bug, group: 'Health', description: 'Crashes reported by the app', keywords: 'errors crashes bugs', render: () => (
+<>
+<AdminErrorsView showToast={showToast} />
+</>
+    ) },
+    { id: 'analytics', label: 'Analytics', icon: ChartIcon, group: 'Health', description: 'Usage, sign-ups and revenue over time', keywords: 'analytics usage reports export', render: () => (
+<>
+<AdminAnalyticsView />
+</>
+    ) },
+  ];
 
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950 text-slate-200 overflow-y-auto font-sans" role="dialog" aria-modal="true" aria-label="Admin"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div className="sticky top-0 z-20 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2.5 flex items-center gap-3">
+        <div className="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-500/30 shrink-0"><Shield className="w-4 h-4" /></div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-slate-100 leading-tight">Frilensa admin</p>
+          <p className="text-[10px] text-slate-400 truncate">Changes here apply to every account</p>
         </div>
-
-        {/* Footer info bar */}
-        <div className="bg-slate-950 px-5 py-2.5 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-          <span>Frilensa admin</span>
-          <span>Signed in as admin</span>
-        </div>
-
+        {saveSuccessMsg && (
+          <span className="hidden sm:flex text-[10px] bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/30 items-center gap-1">
+            <CheckCircle className="w-3 h-3" /><span>{saveSuccessMsg}</span>
+          </span>
+        )}
+        <button type="button" onClick={() => { try { const u = new URL(window.location.href); u.searchParams.delete('admin'); window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}${u.hash}`); } catch {} onClose(); }} className="px-3 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 shrink-0" aria-label="Close admin">
+          <X className="w-4 h-4" /><span className="hidden sm:inline">Close</span>
+        </button>
       </div>
+      {saveSuccessMsg && <p className="sm:hidden mx-3 mt-2 text-[11px] bg-emerald-500/20 text-emerald-300 px-3 py-2 rounded-lg border border-emerald-500/30">{saveSuccessMsg}</p>}
+      <SectionedLayout dark title="Admin" titleIcon={Shield} param="admin" sections={sections} onOpen={id => setActiveTab(id as any)} />
     </div>
   );
 }
