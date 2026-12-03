@@ -4,8 +4,9 @@ import AdminBrandingView from './AdminBrandingView';
 import AdminAccessView from './AdminAccessView';
 import AdminWorkspacesView from './AdminWorkspacesView';
 import AdminOverview, { type AdminStats } from './AdminOverview';
+import AdminMarketingView from './AdminMarketingView';
 import SectionedLayout, { openSection, type LayoutSection } from './SectionedLayout';
-import { LayoutDashboard, BookOpen, Bug, Users as UsersIcon, KeyRound as KeyIcon, Wallet as WalletIcon, Layers as LayersIcon, Percent as PercentIcon, Palette as PaletteIcon, Store as StoreIcon, BarChart3 as ChartIcon } from 'lucide-react';
+import { Megaphone, LayoutDashboard, BookOpen, Bug, Users as UsersIcon, KeyRound as KeyIcon, Wallet as WalletIcon, Layers as LayersIcon, Percent as PercentIcon, Palette as PaletteIcon, Store as StoreIcon, BarChart3 as ChartIcon } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -95,7 +96,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   const [newFeeDesc, setNewFeeDesc] = useState('');
   
   // Navigation Tabs within Admin Panel
-  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics' | 'marketing'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
@@ -684,6 +685,11 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
               </div>
 
             </div>
+</>
+    ) },
+    { id: 'marketing', label: 'Marketing', icon: Megaphone, group: 'Growth', description: 'The Marketing Brain: campaigns and on-brand prompts for socials, built from the app itself', keywords: 'marketing campaigns social ads prompts brand kit higgsfield', render: () => (
+<>
+          <AdminMarketingView showToast={showToast} />
 </>
     ) },
     { id: 'taxes_fees', label: 'Taxes and fees', icon: PercentIcon, group: 'Platform', description: 'VAT, withholding, payroll rates and platform fees', keywords: 'vat tax fees withholding fnpf paye', render: () => (

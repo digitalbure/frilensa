@@ -94,10 +94,14 @@ export function createAccountAccessRouter() {
       await ref.set({ email, via: adminEmails().includes(email) ? "admin" : "existing", approvedAt: now });
       return res.json({ ok: true, plan: null });
     }
+    // The marketing campaign link that brought them (utm tags remembered by the app), if any. Names only.
+    const slug = (v: unknown, max: number) => typeof v === "string" && /^[a-z0-9_-]{1,80}$/.test(v) ? v.slice(0, max) : "";
+    const campaign = slug(req.body?.campaign?.campaign, 80);
+    const from = campaign ? { campaign, campaignSource: slug(req.body?.campaign?.source, 30) || "other" } : {};
     const mode = await registrationMode();
     if (mode === "disabled") return res.status(403).json({ error: "New sign-ups are closed right now.", mode });
     if (mode === "open") {
-      await ref.set({ email, via: "open", approvedAt: now });
+      await ref.set({ email, via: "open", approvedAt: now, ...from });
       return res.json({ ok: true, plan: null });
     }
     // Invite only: use one place on the invite, in a transaction so two people can't take the last one.
@@ -110,7 +114,7 @@ export function createAccountAccessRouter() {
       const problem = inviteProblem(inv, email);
       if (problem) return { problem };
       tx.update(invRef, { uses: inv!.uses + 1, usedBy: [...(inv!.usedBy || []), { email, uid, at: now }] });
-      tx.set(ref, { email, via: "invite", inviteCode: code, plan: inv!.plan, approvedAt: now });
+      tx.set(ref, { email, via: "invite", inviteCode: code, plan: inv!.plan, approvedAt: now, ...from });
       return { plan: inv!.plan };
     });
     if ("problem" in result) return res.status(403).json({ error: result.problem, mode, needsInvite: true });

@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.31.0] - 2026-12-03
+
+### Added
+- **Marketing Brain** in the Admin panel (Admin → Marketing). It knows Frilensa inside out because it reads the app itself: branding and colours, every finished feature, recent releases, plans and prices, help topics, and platform totals. Plan a campaign by choosing a goal, an audience, the channels (Facebook, Instagram, TikTok, LinkedIn, X) and the dates. You get:
+  - a posting plan;
+  - a prompt that has Claude write every post, on brand;
+  - a prompt for the visuals with Higgsfield, Adobe Express or Canva;
+  - a link for each channel.
+
+  Every prompt carries the rules: only real features and prices, no made-up reviews or numbers, and a person approves every post. Nothing is posted from Frilensa.
+- Set the brand voice, audiences, words to use and avoid, hashtags and visual style in Admin → Marketing → Brand kit, and copy or download the whole kit.
+- Sign-ups that arrive through a campaign's links are counted for that campaign, by channel. Only the campaign's name is kept with the account.
+
 ## [4.30.0] - 2026-12-03
 
 ### Changed

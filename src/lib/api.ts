@@ -333,6 +333,29 @@ export async function removeOAuthConnection(id: string): Promise<void> {
 // ---------- Sign-up mode, invites and account approval (server/access.ts) ----------
 
 const INVITE_KEY = 'frilensa_invite_code';
+const CAMPAIGN_KEY = 'frilensa_campaign';
+
+/**
+ * Remembers the marketing campaign link someone arrived from (?utm_campaign=…&utm_source=…), for 30 days, so
+ * their sign-up is credited to it (Admin → Marketing). First link wins. Only the campaign's name is kept.
+ */
+export function rememberCampaignFromUrl(search = window.location.search) {
+  try {
+    const p = new URLSearchParams(search);
+    const tag = (v: string | null) => (v || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '').slice(0, 80);
+    const campaign = tag(p.get('utm_campaign'));
+    if (!campaign) return;
+    const existing = JSON.parse(localStorage.getItem(CAMPAIGN_KEY) || 'null');
+    if (existing && Date.now() - existing.at < 30 * 86_400_000) return;
+    localStorage.setItem(CAMPAIGN_KEY, JSON.stringify({ campaign, source: tag(p.get('utm_source')).slice(0, 30), at: Date.now() }));
+  } catch (_) {}
+}
+function rememberedCampaign(): { campaign: string; source: string } | undefined {
+  try {
+    const c = JSON.parse(localStorage.getItem(CAMPAIGN_KEY) || 'null');
+    return c && Date.now() - c.at < 30 * 86_400_000 ? { campaign: c.campaign, source: c.source } : undefined;
+  } catch (_) { return undefined; }
+}
 
 export async function fetchRegistrationMode(): Promise<'open' | 'invite_only' | 'disabled'> {
   const r = await fetch('/api/public/registration');
@@ -361,7 +384,7 @@ export class AccessDenied extends Error {
 
 /** Asks the server to approve this account (once); returns the plan an invite gives, if any. */
 export async function registerAccount(inviteCode?: string): Promise<{ plan: string | null }> {
-  const r = await fetch('/api/account/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inviteCode: inviteCode || rememberedInviteCode() }) });
+  const r = await fetch('/api/account/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inviteCode: inviteCode || rememberedInviteCode(), campaign: rememberedCampaign() }) });
   const b = await r.json().catch(() => ({}));
   if (r.status === 403) throw new AccessDenied(b?.error || 'Sign-ups are closed.', !!b?.needsInvite, b?.mode || '');
   if (!r.ok) throw new Error(b?.error || `Could not set up your account (${r.status}).`);

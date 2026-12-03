@@ -1274,6 +1274,44 @@ try {
     for (const k of ['activeMonth', 'signupsWeek', 'paid', 'documents']) assert.equal(typeof stats[k], 'number', k);
     assert.ok(stats.documents >= 1 && stats.paid >= 1);
   });
+  await check('Marketing Brain: admin-only brand kit built from the app, campaigns, and sign-ups credited to campaign links', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await fetch(`${API}/api/admin/marketing/kit`)).status, 401);
+    assert.equal((await mk(B, '/kit')).status, 403, 'a non-admin read the brand kit');
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    assert.equal(kit.kitVersion, 1); assert.equal(kit.app.name, 'Frilensa'); assert.match(kit.app.url, /^https:\/\/frilensa\.example/);
+    assert.ok(kit.features.length > 3, 'features read from docs/FEATURES.md'); assert.ok(kit.releases.length >= 1, 'releases read from CHANGELOG.md');
+    assert.ok(kit.plans.some(p => p.id === 'free')); assert.ok(kit.rules.length >= 7);
+    assert.ok(!JSON.stringify(kit).includes(B.email), "someone's email in the kit");
+    // The voice and audiences the admin sets
+    const saved = await j(await mk(A, '/profile', 'PUT', { profile: { ...kit.profile, voice: 'Short and warm.', hashtags: ['Bula'], audiences: [...kit.profile.audiences, { name: 'Film crews', who: 'Production crews', pain: 'Gear and invoices everywhere', promise: 'One place' }] } }));
+    assert.equal(saved.status, 200); assert.deepEqual(saved.body.profile.hashtags, ['#Bula']);
+    const kit2 = (await j(await mk(A, '/kit'))).body.kit; assert.equal(kit2.profile.voice, 'Short and warm.');
+    const crews = kit2.profile.audiences.find(a => a.name === 'Film crews'); assert.ok(crews);
+    // Plan, then save a campaign
+    const brief = { name: 'Crew launch', goal: 'signups', audienceId: crews.id, channels: ['instagram', 'tiktok', 'nope'], startDate: '2027-01-04', weeks: 2 };
+    assert.equal((await mk(A, '/campaigns/preview', 'POST', { brief: { ...brief, weeks: 40 } })).status, 400);
+    const prev = await j(await mk(A, '/campaigns/preview', 'POST', { brief }));
+    assert.equal(prev.status, 200, JSON.stringify(prev.body)); assert.equal(prev.body.campaign.posts.length, (3 + 2) * 2, 'unknown channel dropped');
+    assert.match(prev.body.campaign.copyPrompt, /Short and warm\./); assert.ok(prev.body.campaign.posts.every(p => p.link.includes('utm_campaign=crew-launch-270104')));
+    assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0, 'preview saved something');
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief })).status, 201);
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief })).status, 409, 'same name and date twice');
+    assert.equal((await mk(B, '/campaigns', 'POST', { brief })).status, 403);
+    // Someone signs up through the Instagram link
+    const fan = await user('crew.fan@packer.fj');
+    const reg = await fetch(`${API}/api/account/register`, { method: 'POST', headers: auth(fan), body: JSON.stringify({ campaign: { campaign: 'crew-launch-270104', source: 'instagram' } }) });
+    assert.equal(reg.status, 200);
+    const odd = await user('odd.tag@packer.fj');
+    await fetch(`${API}/api/account/register`, { method: 'POST', headers: auth(odd), body: JSON.stringify({ campaign: { campaign: '<script>', source: 'x' } }) });
+    assert.equal((await get(`account_access/${odd.uid}`)).campaign, undefined, 'a malformed tag was stored');
+    const list = (await j(await mk(A, '/campaigns'))).body.campaigns;
+    assert.equal(list.length, 1); assert.equal(list[0].signups.total, 1); assert.deepEqual(list[0].signups.byChannel, { instagram: 1, tiktok: 0 });
+    const one = await j(await mk(A, '/campaigns/crew-launch-270104'));
+    assert.equal(one.status, 200); assert.equal(one.body.signups.total, 1); assert.equal(one.body.campaign.posts.length, 10);
+    assert.equal((await mk(A, '/campaigns/crew-launch-270104', 'DELETE')).status, 200);
+    assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0);
+  });
   await check('app branding: anyone reads it, only admins change it', async () => {
     const pub = await j(await fetch(`${API}/api/public/branding`));
     assert.equal(pub.status, 200); assert.equal(pub.body.branding.name, 'Frilensa'); assert.equal(pub.body.branding.logoType, 'default');

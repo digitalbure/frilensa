@@ -84,6 +84,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Backup export/import (JSON) and restore from the device copy; manual cloud sync.
 - ✅ Release notes generated from `CHANGELOG.md`.
 - ✅ Paid plans (`server/billing.ts`): plans and limits kept on the server, paid by PayPal (verified on the server), bank, M-PAiSA or MyCash with admin approval; switched off (early access) until an admin turns billing on in Admin → Billing.
+- ✅ Marketing Brain (Admin → Marketing, `docs/MARKETING_BRAIN.md`): a brand kit built live from the app, campaign plans with copy and creative prompts for Claude, Higgsfield, Adobe Express and Canva, campaign links, and sign-ups counted per campaign. Plans and prompts only; nothing is posted. *(4.31.0)*
 - ✅ Settings and the Admin panel use one sectioned layout (`src/components/SectionedLayout.tsx`): a grouped, searchable menu on the left on computers, a tap-in list with back navigation on phones, the open section in the address (`?section=`, `?admin=`). *(4.30.0)*
 - ✅ Admin → Workspaces pages through accounts on the server (`GET /api/admin/workspaces?limit&cursor&sort&q`), and Overview totals use database counts (`GET /api/admin/stats`). *(4.30.0)*
 - ✅ Admin panel (for `ADMIN_EMAILS`, checked on the server): real workspaces and plans, access, branding, modules, billing, directory, marketplace, errors and analytics.
