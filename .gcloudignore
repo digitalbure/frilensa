@@ -7,4 +7,6 @@ coverage
 .env
 .env.local
 tests
-docs
+# Docs stay out, except the feature list the Marketing Brain reads (server/marketing.ts, Dockerfile).
+docs/*
+!docs/FEATURES.md

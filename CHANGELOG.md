@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.31.1] - 2026-12-03
+
+### Fixed
+- The 4.31.0 update couldn't be installed on the server: the feature list the Marketing Brain reads was left out of what gets uploaded for the build.
+
 ## [4.31.0] - 2026-12-03
 
 ### Added
