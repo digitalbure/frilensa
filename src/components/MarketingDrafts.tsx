@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
 import { CHANNELS, postText, type Campaign, type DraftPost } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
+import type { ScheduledPost } from '../lib/marketingSchedule';
+import ScheduleBox from './MarketingScheduleBox';
 
 // Stage 2 of the Marketing Brain: Claude drafts each post; a person edits, approves or rejects it.
-// Flagged drafts need an explicit "I've checked it" to approve. Nothing is posted from here.
+// Flagged drafts need an explicit "I've checked it" to approve. Approved Facebook posts can be scheduled here
+// (stage 3); nothing goes out unless posting is switched on in the Posting tab.
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api/admin/marketing${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });
@@ -25,6 +28,12 @@ export default function MarketingDrafts({ campaign, initial, showToast }: { camp
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | DraftPost['status']>('all');
+  const [schedule, setSchedule] = useState<Record<number, ScheduledPost>>({});
+  const [postingOn, setPostingOn] = useState(false);
+  useEffect(() => {
+    call<{ items: ScheduledPost[] }>(`/campaigns/${encodeURIComponent(campaign.slug)}/schedule`).then(r => setSchedule(Object.fromEntries(r.items.map(i => [i.n, i])))).catch(() => {});
+    call<{ posting: { enabled: boolean } }>('/social').then(r => setPostingOn(r.posting.enabled)).catch(() => {});
+  }, [campaign.slug]);
   const slug = encodeURIComponent(campaign.slug);
   const total = campaign.posts.length;
   const counts = { draft: 0, approved: 0, rejected: 0, ...Object.fromEntries((['draft', 'approved', 'rejected'] as const).map(s => [s, drafts.filter(d => d.status === s).length])) } as Record<DraftPost['status'], number>;
@@ -71,7 +80,7 @@ export default function MarketingDrafts({ campaign, initial, showToast }: { camp
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-bold text-slate-100 flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-sky-300" /> Drafts</p>
-          <p className="text-xs text-slate-400">Claude writes each post from the brand kit; you check, edit and approve. Flagged posts need a closer look. Nothing is posted from Frilensa.</p>
+          <p className="text-xs text-slate-400">Claude writes each post from the brand kit; you check, edit and approve. Flagged posts need a closer look. Approved Facebook posts can be scheduled; other channels use "Copy post".</p>
         </div>
         {approved.length > 0 && (
           <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(approvedText); showToast(`${approved.length} approved post${approved.length === 1 ? '' : 's'} copied.`); trackAction('marketing_copy_approved'); } catch {} }}
@@ -94,13 +103,13 @@ export default function MarketingDrafts({ campaign, initial, showToast }: { camp
       {problem && <p className="text-xs text-rose-300">{problem}</p>}
 
       <div className="space-y-2.5">
-        {shown.map(d => <React.Fragment key={`${d.n}-${d.updatedAt}`}><DraftCard d={d} campaign={campaign} disabled={!!busy} onSave={save} onRedo={redo} /></React.Fragment>)}
+        {shown.map(d => <React.Fragment key={`${d.n}-${d.updatedAt}`}><DraftCard d={d} campaign={campaign} disabled={!!busy} onSave={save} onRedo={redo} slug={campaign.slug} item={schedule[d.n]} postingOn={postingOn} onItem={i => setSchedule(m => ({ ...m, [i.n]: i }))} showToast={showToast} /></React.Fragment>)}
       </div>
     </div>
   );
 }
 
-function DraftCard({ d, campaign, disabled, onSave, onRedo }: { d: DraftPost; campaign: Campaign; disabled: boolean; onSave: (n: number, p: any) => Promise<boolean>; onRedo: (n: number, note?: string) => void }) {
+function DraftCard({ d, campaign, disabled, onSave, onRedo, slug, item, postingOn, onItem, showToast }: { d: DraftPost; campaign: Campaign; disabled: boolean; onSave: (n: number, p: any) => Promise<boolean>; onRedo: (n: number, note?: string) => void; slug: string; item?: ScheduledPost; postingOn: boolean; onItem: (i: ScheduledPost) => void; showToast: (m: string) => void }) {
   const p = campaign.posts.find(x => x.n === d.n)!;
   const [copy, setCopy] = useState(d.copy);
   const [tags, setTags] = useState(d.hashtags.join(' '));
@@ -148,6 +157,7 @@ function DraftCard({ d, campaign, disabled, onSave, onRedo }: { d: DraftPost; ca
         <button type="button" disabled={disabled} onClick={() => setShowRedo(v => !v)} className="px-3 py-2 rounded-lg bg-slate-800 text-sky-300 text-xs font-bold flex items-center gap-1 cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Redraft</button>
         {d.status === 'approved' && <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(postText({ copy: d.copy, hashtags: d.hashtags }, p)); } catch {} }} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy post</button>}
       </div>
+      <ScheduleBox slug={slug} draft={d} planned={p} item={item} postingOn={postingOn} onItem={onItem} showToast={showToast} />
       {showRedo && (
         <div className="flex flex-col sm:flex-row gap-2">
           <input aria-label="What to change" className={input} value={note} onChange={e => setNote(e.target.value)} placeholder="What to change (optional), e.g. shorter, more about M-PAiSA" />

@@ -188,6 +188,21 @@ const fakePaypal = http.createServer((req, res) => {
   });
 }).listen(3397);
 
+// Fake Facebook Graph API: a Page, its token, and a post that fails when told to.
+const FB_TOKEN = 'EAAgoodPageTokenGoodGoodGood123';
+const fbHits = []; let fbN = 0;
+const fakeFacebook = http.createServer((req, res) => {
+  let body = ''; req.on('data', d => body += d); req.on('end', () => {
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    if (req.headers.authorization !== `Bearer ${FB_TOKEN}`) return send(400, { error: { code: 190, message: 'Invalid OAuth access token.' } });
+    const form = Object.fromEntries(new URLSearchParams(body));
+    fbHits.push({ method: req.method, url: req.url, form });
+    if (req.method === 'GET') return send(200, { id: '123456789', name: 'Frilensa Test Page' });
+    if ((form.message || form.caption || '').includes('FAIL400')) return send(400, { error: { code: 100, message: 'Invalid parameter' } });
+    send(200, req.url.endsWith('/photos') ? { id: `photo${++fbN}`, post_id: `123456789_${fbN}` } : { id: `123456789_${++fbN}` });
+  });
+}).listen(3395);
+
 // Fake webhook receiver: records each delivery; can be told to fail.
 const hookHits = []; let hookFail = false;
 const fakeHooks = http.createServer((req, res) => {
@@ -203,7 +218,7 @@ const waitHook = async (match, ms = 5000) => {
 
 // --- start the real server against the emulators ---
 try { await fetch(`${API}/api/health`); console.error('Port 3300 is already in use; stop that process and rerun.'); process.exit(1); } catch {}
-const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 
@@ -1363,6 +1378,106 @@ try {
     assert.equal(open.drafts.length, 8); assert.equal(open.drafts.find(p => p.n === 1).status, 'approved');
     await mk(A, `/campaigns/${slug}`, 'DELETE');
   });
+  await check('Marketing Brain posting: connect a Page, schedule approved posts, and the job sends each once, only if still approved', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const runJob = async () => (await j(await fetch(`${API}/api/jobs/marketing`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }))).body;
+    assert.equal((await fetch(`${API}/api/jobs/marketing`, { method: 'POST' })).status, 401);
+    assert.equal((await mk(B, '/social')).status, 403); assert.equal((await mk(B, '/social/posting', 'PUT', { enabled: true, dailyCap: 3 })).status, 403);
+    const before = await j(await mk(A, '/social'));
+    assert.equal(before.body.facebook, null); assert.equal(before.body.posting.enabled, false);
+    assert.equal((await mk(A, '/social/posting', 'PUT', { enabled: true, dailyCap: 3 })).status, 409, 'posting switched on with no Page');
+
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const brief = { name: 'Post test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook', 'linkedin'], startDate: '2027-04-05', weeks: 2 };
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief })).status, 201);
+    const slug = 'post-test-270405';
+    const camp = (await j(await mk(A, `/campaigns/${slug}`))).body.campaign;
+    await mk(A, `/campaigns/${slug}/drafts`, 'POST', {});
+    const fbNs = camp.posts.filter(p => p.channel === 'facebook').map(p => p.n);
+    const liN = camp.posts.find(p => p.channel === 'linkedin').n;
+    const [n1, n2, n3] = fbNs;
+    const approve = async n => assert.equal((await mk(A, `/campaigns/${slug}/drafts/${n}`, 'PATCH', { status: 'approved', checked: true })).status, 200);
+    const at = (n, over = {}) => mk(A, `/campaigns/${slug}/schedule/${n}`, 'PUT', { date: '2027-04-10', time: '09:30', ...over });
+    const aged = async n => { const id = `${slug}__${n}`; const row = await get(`marketing_schedule/${id}`); await put(`marketing_schedule/${id}`, { ...row, scheduledFor: new Date(Date.now() - 600_000).toISOString() }); return id; };
+
+    // Not approved, wrong channel, bad time or picture: refused
+    assert.equal((await at(n1)).status, 400, 'an unapproved post was scheduled');
+    await approve(liN); assert.match((await j(await at(liN))).body.error, /can't post to this channel/);
+    await approve(n1); await approve(n2); await approve(n3);
+    assert.match((await j(await at(n1, { date: '2020-01-01' }))).body.error, /minute/);
+    assert.match((await j(await at(n1, { imageUrl: 'http://insecure.example.com/a.png' }))).body.error, /https/);
+    assert.equal((await at(n1, { date: 'nope' })).status, 400);
+    assert.equal((await mk(B, `/campaigns/${slug}/schedule/${n1}`, 'PUT', { date: '2027-04-10', time: '09:30' })).status, 403);
+
+    // Connect: a wrong token is refused, the right one is kept encrypted and never returned
+    assert.equal((await mk(A, '/social/facebook', 'PUT', { pageId: '123456789', token: 'x'.repeat(40) })).status, 400);
+    assert.equal((await mk(A, '/social/facebook', 'PUT', { pageId: 'abc', token: FB_TOKEN })).status, 400);
+    const conn = await j(await mk(A, '/social/facebook', 'PUT', { pageId: '123456789', token: FB_TOKEN }));
+    assert.equal(conn.status, 200, JSON.stringify(conn.body)); assert.equal(conn.body.facebook.pageName, 'Frilensa Test Page');
+    assert.ok(!JSON.stringify(conn.body).includes(FB_TOKEN), 'the token came back to the browser');
+    const stored = await get('platform/marketing_social');
+    assert.ok(stored.facebook.token.startsWith('v1.') && !stored.facebook.token.includes(FB_TOKEN), 'token stored in the clear');
+
+    // Schedule three posts for the future (the second one's copy makes the fake Facebook refuse it)
+    await mk(A, `/campaigns/${slug}/drafts/${n2}`, 'PATCH', { copy: 'Another post FAIL400' }); await approve(n2);
+    for (const n of [n1, n2, n3]) assert.equal((await at(n)).status, 200);
+    const s1 = (await j(await at(n1, { imageUrl: 'https://cdn.example.com/p.png' }))).body.item;
+    assert.equal(s1.scheduledFor, '2027-04-09T21:30:00.000Z'); assert.equal(s1.status, 'scheduled'); assert.match(s1.message, /#/); assert.equal(s1.imageUrl, 'https://cdn.example.com/p.png');
+    assert.equal((await mk(A, '/social/posting', 'PUT', { enabled: true, dailyCap: 1 })).status, 200);
+    assert.equal((await runJob()).posted, 0, 'sent before its time');
+
+    // Due but posting off: waits. Switched on with a limit of 1: one goes out, the others wait for tomorrow
+    await mk(A, '/social/posting', 'PUT', { enabled: false, dailyCap: 1 });
+    await aged(n1); await aged(n2); await aged(n3);
+    fbHits.length = 0;
+    assert.equal((await runJob()).waiting, 3); assert.equal(fbHits.length, 0, 'posted while posting was off');
+    await mk(A, '/social/posting', 'PUT', { enabled: true, dailyCap: 1 });
+    const r1 = await runJob(); assert.equal(r1.posted, 1); assert.equal(r1.waiting, 2);
+    const posts = fbHits.filter(h => h.method === 'POST'); assert.equal(posts.length, 1);
+    assert.equal(posts[0].url, '/123456789/photos'); assert.equal(posts[0].form.url, 'https://cdn.example.com/p.png'); assert.match(posts[0].form.caption, /utm_campaign=post-test-270405/);
+    const items = async () => (await j(await mk(A, `/campaigns/${slug}/schedule`))).body.items;
+    const one = n => items().then(l => l.find(i => i.n === n));
+    assert.equal((await one(n1)).status, 'posted'); assert.match((await one(n1)).postUrl, /facebook\.com\/123456789_/);
+
+    // With room for more: the good one goes out, the refused one fails for good (no retry), the posted one is never resent
+    await mk(A, '/social/posting', 'PUT', { enabled: true, dailyCap: 5 });
+    fbHits.length = 0;
+    const r2 = await runJob(); assert.equal(r2.posted, 1, JSON.stringify(r2)); assert.equal(r2.failed, 1);
+    assert.equal(fbHits.filter(h => h.url.includes('photos')).length, 0, 'a posted post was sent twice');
+    assert.equal((await one(n3)).status, 'posted');
+    const f2 = await one(n2); assert.equal(f2.status, 'failed'); assert.match(f2.lastError, /Invalid parameter/); assert.equal(f2.attempts, 1);
+    fbHits.length = 0; await runJob(); assert.equal(fbHits.length, 0, 'a finished post was sent again');
+
+    // A post edited after it was scheduled is held, not sent, and stays held until it is scheduled again
+    const n4 = fbNs[3]; await approve(n4); assert.equal((await at(n4)).status, 200);
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts/${n4}`, 'PATCH', { copy: 'A changed post' })).status, 200);
+    assert.match((await one(n4)).heldReason, /changed after/); assert.equal((await one(n4)).status, 'held');
+    await approve(n4); assert.equal((await one(n4)).status, 'held', 'a held post came back by itself');
+    await aged(n4).catch(() => {});
+    fbHits.length = 0; await runJob(); assert.equal(fbHits.length, 0, 'a held post was sent');
+
+    // Post now needs confirming and goes out at once; a posted post can't be cancelled or rescheduled
+    assert.equal((await at(n4)).status, 200);
+    assert.equal((await mk(A, `/campaigns/${slug}/schedule/${n4}/post-now`, 'POST', {})).status, 400, 'post now without confirming');
+    const now = await j(await mk(A, `/campaigns/${slug}/schedule/${n4}/post-now`, 'POST', { confirm: true }));
+    assert.equal(now.status, 200, JSON.stringify(now.body)); assert.equal(now.body.item.status, 'posted');
+    assert.equal((await mk(A, `/campaigns/${slug}/schedule/${n4}/cancel`, 'POST', {})).status, 409, 'cancelled a posted post');
+    assert.equal((await at(n4)).status, 409, 'rescheduled a posted post');
+
+    // Pause keeps a post back and resume releases it; one far past its time is held, not sent late
+    const n5 = fbNs[4]; await approve(n5); assert.equal((await at(n5)).status, 200);
+    assert.equal((await mk(A, `/campaigns/${slug}/schedule/${n5}/pause`, 'POST', {})).status, 200); assert.equal((await one(n5)).status, 'paused');
+    assert.equal((await mk(A, `/campaigns/${slug}/schedule/${n5}/resume`, 'POST', {})).status, 200); assert.equal((await one(n5)).status, 'scheduled');
+    const id5 = `${slug}__${n5}`; await put(`marketing_schedule/${id5}`, { ...(await get(`marketing_schedule/${id5}`)), scheduledFor: new Date(Date.now() - 20 * 3_600_000).toISOString() });
+    fbHits.length = 0; assert.equal((await runJob()).held, 1); assert.equal(fbHits.length, 0, 'a very late post was sent');
+
+    // Deleting the campaign cancels what was waiting; disconnecting forgets the token
+    const n6 = fbNs[5]; await approve(n6); await at(n6);
+    await mk(A, `/campaigns/${slug}`, 'DELETE');
+    assert.equal((await get(`marketing_schedule/${slug}__${n6}`)).status, 'cancelled');
+    assert.equal((await j(await mk(A, '/social/facebook', 'DELETE'))).body.facebook, null);
+    assert.equal(((await get('platform/marketing_social')).facebook || null), null);
+  });
   await check('branded emails: preview and test for admins, the branded layout, and business logos served for email apps', async () => {
     assert.equal((await fetch(`${API}/api/admin/email-preview`, { headers: auth(B) })).status, 403);
     const pv = await j(await fetch(`${API}/api/admin/email-preview`, { headers: auth(A) }));
@@ -2147,6 +2262,7 @@ try {
   fakeSendGrid.close();
   fakeClaude.close();
   fakePaypal.close();
+  fakeFacebook.close();
   fakeHooks.close();
 }
 for (const r of results) console.log(r.join('  '));

@@ -3,11 +3,12 @@ import { Check, Copy, Download, Megaphone, Plus, RefreshCw, Sparkles, Trash2 } f
 import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import MarketingDrafts from './MarketingDrafts';
+import MarketingPosting from './MarketingPosting';
 import type { DraftPost } from '../lib/marketingBrain';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
-// kit. Nothing is posted from here: the admin copies the prompts into Claude (with Higgsfield, Adobe Express,
-// Canva…), reviews every post, and publishes it themselves. Campaign links credit the sign-ups they bring.
+// kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
+// publishes it themselves or, for Facebook, schedules it from here (Posting tab; off until switched on). Campaign links credit the sign-ups they bring.
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api/admin/marketing${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });
@@ -33,7 +34,7 @@ function CopyButton({ text, what, big }: { text: string; what: string; big?: boo
 }
 
 export default function AdminMarketingView({ showToast }: { showToast: (msg: string) => void }) {
-  const [tab, setTab] = useState<'campaigns' | 'new' | 'kit'>('campaigns');
+  const [tab, setTab] = useState<'campaigns' | 'new' | 'kit' | 'posting'>('campaigns');
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [saved, setSaved] = useState<Saved[] | null>(null);
   const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups']; drafts?: DraftPost[] } | null>(null);
@@ -58,7 +59,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   return (
     <div className="space-y-4" data-testid="admin-marketing">
       <div className="flex gap-1.5 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full sm:w-fit">
-        {([['campaigns', 'Campaigns'], ['new', 'New campaign'], ['kit', 'Brand kit']] as const).map(([id, name]) => (
+        {([['campaigns', 'Campaigns'], ['new', 'New campaign'], ['kit', 'Brand kit'], ['posting', 'Posting']] as const).map(([id, name]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold cursor-pointer ${tab === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>{name}</button>
         ))}
       </div>
@@ -91,6 +92,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
       )}
 
       {tab === 'new' && (kit ? <NewCampaign kit={kit} onSaved={c => { loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'posting' && <MarketingPosting showToast={showToast} />}
       {tab === 'kit' && (kit ? <KitView kit={kit} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
     </div>
   );

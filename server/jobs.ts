@@ -4,6 +4,7 @@ import { dailyBillingSweep, serverFeatureProblem } from "./billing";
 import { moduleSettings } from "./platformConfig";
 import { purgeOldActivity } from "./analytics";
 import { runAnalyticsDaily } from "./analyticsFacts";
+import { runDueMarketingPosts } from "./marketingPosting";
 import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { sendDocumentEmail, sendgridConfigured } from "./documentEmail";
@@ -238,6 +239,19 @@ export function createJobsRouter() {
     } catch (err: any) {
       console.error("[jobs] Daily automation failed:", err?.message || err);
       res.status(500).json({ error: "Daily automation failed." });
+    }
+  });
+  // Every few minutes: sends the Marketing Brain posts that are due (server/marketingPosting.ts).
+  router.post("/marketing", rateLimit({ name: "jobs-marketing", max: 60, windowMs: 60 * 60_000, key: r => r.ip || "anon" }), async (req, res: Response) => {
+    if (!process.env.JOBS_SECRET) return res.status(503).json({ error: "Scheduled jobs aren't configured (JOBS_SECRET is not set)." });
+    if (!secretMatches(req.headers["x-job-secret"])) return res.status(401).json({ error: "Not allowed." });
+    try {
+      const summary = await runDueMarketingPosts();
+      if (summary.posted || summary.failed || summary.held || summary.lost) console.log("[jobs] Marketing posts:", JSON.stringify(summary));
+      res.json({ ok: true, ...summary });
+    } catch (err: any) {
+      console.error("[jobs] Marketing posts failed:", err?.message || err);
+      res.status(500).json({ error: "Marketing posts failed." });
     }
   });
   return router;

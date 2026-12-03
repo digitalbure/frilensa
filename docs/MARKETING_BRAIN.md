@@ -111,6 +111,37 @@ never reaches the browser):
 Drafts are stored on the campaign (`marketing_campaigns/{slug}.drafts`). No one's data is sent to Claude: only
 the brand kit and the campaign brief.
 
-## Next stage
+## Stage 3: scheduling and posting to Facebook
 
-3. Schedule approved posts (for example through Postiz), with approval before anything goes out.
+Approved Facebook posts can be scheduled in Admin → Marketing → (campaign) → each approved draft, and sent to the
+business's own Facebook Page by Frilensa itself (no third-party scheduler). Other channels keep "Copy post".
+
+- **Connect** (Posting tab): the Page id and a Page access token. The server checks them with Facebook, then keeps
+  the token encrypted (`PAYMENT_SECRETS_KEY`, as for Pay now) in `platform/marketing_social`. The browser never
+  sees it again. Disconnecting deletes it.
+- **Schedule**: a Fiji date and time, and an optional picture address (public https). The server stores the exact
+  text that was approved (copy, hashtags, campaign link) in `marketing_schedule/{slug}__{n}`. A post can be
+  rescheduled, paused, resumed, cancelled or posted now (with a confirmation).
+- **Safe by design**: posting is off until an admin turns it on; a daily limit per channel (default 3); a post is
+  sent only if it is still approved exactly as scheduled (an edit, unapproval or deleted campaign holds it); a post
+  more than 12 hours late is held, never sent late; each post is claimed in a transaction first so it can't go out
+  twice; Facebook errors that are temporary are retried (3 tries in all, 5 minutes apart) but a timeout is not,
+  because the post may have gone out. It is marked failed with a note to check the Page.
+- **The job**: Cloud Scheduler's `frilensa-marketing` calls `POST /api/jobs/marketing` (X-Job-Secret) every 5
+  minutes. `scripts/deploy.sh` creates it.
+- A text post uses the Page feed with the campaign link; a post with a picture uses the Page photos with the link in
+  the caption.
+
+### Getting a Page token (once)
+
+1. At developers.facebook.com create an app (type Business) and add the **Facebook Login for Business** or **Pages
+   API** use case. You do not need App Review to post to a Page you manage while the app is in development mode and
+   you are its admin.
+2. In the Graph API Explorer pick your app, then **Get Page Access Token**, tick `pages_manage_posts`,
+   `pages_read_engagement` and `pages_show_list`, and choose your Page.
+3. Make it long-lived: exchange the user token for a long-lived one, then call `GET /{page-id}?fields=access_token`
+   with it. A Page token made from a long-lived user token does not expire.
+4. Paste the Page id (Page → About → Page transparency) and that Page token into Posting, then **Check and connect**.
+
+Instagram needs the same Meta app with App Review and a linked business account, so it is a later step. X and
+TikTok remain copy-and-post.

@@ -288,6 +288,17 @@ else
   echo "Rerun with SCHEDULER_REGION=<a Cloud Scheduler location, e.g. asia-northeast1> to try another region."
 fi
 
+# The Marketing Brain's posting job: every 5 minutes it sends the scheduled posts that are due (and does nothing
+# unless an admin has connected a Facebook Page and switched posting on in Admin -> Marketing -> Posting).
+MK_FLAGS=(--project "$RUN_PROJECT" --location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --time-zone "Pacific/Fiji"
+  --uri "$URL/api/jobs/marketing" --http-method POST --attempt-deadline 120s)
+if gcloud scheduler jobs describe frilensa-marketing --project "$RUN_PROJECT" --location "$SCHEDULER_REGION" >/dev/null 2>&1; then
+  MK_OK=0; gcloud scheduler jobs update http frilensa-marketing "${MK_FLAGS[@]}" --update-headers "X-Job-Secret=$JOBS_SECRET" >/dev/null || MK_OK=$?
+else
+  MK_OK=0; gcloud scheduler jobs create http frilensa-marketing "${MK_FLAGS[@]}" --headers "X-Job-Secret=$JOBS_SECRET" >/dev/null || MK_OK=$?
+fi
+if [[ "$MK_OK" == "0" ]]; then echo "Scheduled job frilensa-marketing is set (every 5 minutes)."; else echo "WARNING: could not set up the marketing posting job; scheduled posts will not go out until it exists."; fi
+
 # --- 5. Firestore rules ---
 say "5/5 Publishing firestore.rules for database $DATABASE"
 TOKEN="$(gcloud auth print-access-token)"

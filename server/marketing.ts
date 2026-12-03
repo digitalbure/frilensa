@@ -8,16 +8,21 @@ import { getPlatformConfig } from "./platformConfig";
 import { workspaceStats } from "./workspace";
 import { appUrl } from "./notify";
 import { ACCESS } from "./access";
+import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
 import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
+import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
+import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
 import { buildBrandKit, buildCampaign, checkBrief, checkDraft, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
 
 // The Marketing Brain (Admin → Marketing). Admin-only: the brand kit (assembled live from the app's own
 // sources), the marketing profile the admin edits (platform/marketing), and saved campaigns
 // (marketing_campaigns). Campaign links carry utm_* tags; the sign-ups they bring are counted from
 // account_access (campaign, campaignSource), which the sign-up step records (server/access.ts).
-// Nothing here posts anywhere or uses anyone's data: proof points are platform totals only.
+// Stage 3 (server/marketingPosting.ts) posts approved posts to the business's own Facebook Page on a schedule; nothing
+// goes out unless posting is switched on and the post is still approved as scheduled. No one's data is used: proof
+// points are platform totals only.
 
 const PROFILE_DOC = { collection: "platform", id: "marketing" };
 const CAMPAIGNS = "marketing_campaigns";
@@ -202,11 +207,95 @@ export function createAdminMarketingRouter() {
     Object.keys(next).forEach(k => (next as any)[k] === undefined && delete (next as any)[k]);
     const all = drafts.map(d => d.n === n ? next : d);
     await ref.update({ "drafts.posts": all, "drafts.updatedAt": next.updatedAt });
+    // A scheduled post that was edited or unapproved no longer matches what was approved: hold it.
+    const sref = getAdminDb().collection(SCHEDULE).doc(scheduleId(campaign.slug, n));
+    const sched = (await sref.get()).data() as ScheduledPost | undefined;
+    if (sched && (sched.status === "scheduled" || sched.status === "paused") && sched.draftUpdatedAt !== next.updatedAt) {
+      await sref.update({ status: "held", heldReason: "The post was changed after it was scheduled. Approve it and schedule it again." });
+    }
     res.json({ draft: next });
   }));
 
+  // ---- Stage 3: posting to the Facebook Page ----
+  router.get("/social", wrap(async (_req, res) => { res.json(publicSocial(await readSocial())); }));
+
+  router.put("/social/facebook", rateLimit({ name: "marketing-connect", max: 10, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    if (!secretsConfigured()) throw new MarketingError(503, "The server can't store the Page token yet (PAYMENT_SECRETS_KEY isn't set).");
+    const pageId = String(req.body?.pageId || "").trim();
+    const token = String(req.body?.token || "").trim();
+    if (!/^\d{5,25}$/.test(pageId)) throw new MarketingError(400, "The Page id is the number from the Page's About section.");
+    if (token.length < 20 || token.length > 1000) throw new MarketingError(400, "Paste the Page access token.");
+    try { await saveFacebook(pageId, token, req.user!.email || ""); } catch (err: any) { throw new MarketingError(400, err?.message || "Couldn't connect the Page."); }
+    res.json(publicSocial(await readSocial()));
+  }));
+
+  router.delete("/social/facebook", wrap(async (_req, res) => { await disconnectFacebook(); res.json(publicSocial(await readSocial())); }));
+
+  router.put("/social/posting", wrap(async (req, res) => {
+    const cap = Math.round(Number(req.body?.dailyCap));
+    if (!Number.isFinite(cap) || cap < 1 || cap > 20) throw new MarketingError(400, "The daily limit is between 1 and 20 posts per channel.");
+    const enabled = req.body?.enabled === true;
+    if (enabled && !(await readSocial()).facebook) throw new MarketingError(409, "Connect the Facebook Page before switching posting on.");
+    await savePosting(enabled, cap, req.user!.email || "");
+    res.json(publicSocial(await readSocial()));
+  }));
+
+  router.get("/campaigns/:slug/schedule", wrap(async (req, res) => {
+    const snap = await getAdminDb().collection(SCHEDULE).where("slug", "==", String(req.params.slug).slice(0, 80)).limit(200).get();
+    res.json({ items: snap.docs.map(d => d.data() as ScheduledPost).sort((a, b) => a.n - b.n) });
+  }));
+
+  // Schedules (or reschedules) an approved post for a Fiji date and time, optionally with a picture address.
+  router.put("/campaigns/:slug/schedule/:n", wrap(async (req, res) => {
+    const { row, campaign } = await loadSaved(String(req.params.slug));
+    const n = Number(req.params.n);
+    const draft = (row.drafts?.posts || []).find(d => d.n === n);
+    const planned = campaign.posts.find(p => p.n === n);
+    const iso = fijiToIso(String(req.body?.date || ""), String(req.body?.time || ""));
+    const problem = scheduleProblem(draft, planned, iso);
+    if (problem) throw new MarketingError(400, problem);
+    const imageUrl = cleanImageUrl(req.body?.imageUrl);
+    if (imageUrl === null) throw new MarketingError(400, "The picture must be a public https address.");
+    const ref = getAdminDb().collection(SCHEDULE).doc(scheduleId(campaign.slug, n));
+    const existing = (await ref.get()).data() as ScheduledPost | undefined;
+    if (existing && (existing.status === "posting" || existing.status === "posted")) throw new MarketingError(409, existing.status === "posted" ? "This post has already been posted." : "This post is being sent right now.");
+    const item: ScheduledPost = {
+      id: ref.id, slug: campaign.slug, n, channel: planned!.channel, campaignName: campaign.brief.name,
+      message: facebookMessage(draft!), link: planned!.link, ...(imageUrl ? { imageUrl } : {}),
+      draftUpdatedAt: draft!.updatedAt, scheduledFor: iso!, scheduledBy: req.user!.email || "", scheduledAt: new Date().toISOString(),
+      status: "scheduled", attempts: 0
+    };
+    await ref.set(item);
+    res.json({ item });
+  }));
+
+  router.post("/campaigns/:slug/schedule/:n/:action(pause|resume|cancel|post-now)", rateLimit({ name: "marketing-schedule-action", max: 60, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    const id = scheduleId(String(req.params.slug).slice(0, 80), Number(req.params.n));
+    const ref = getAdminDb().collection(SCHEDULE).doc(id);
+    const item = (await ref.get()).data() as ScheduledPost | undefined;
+    if (!item) throw new MarketingError(404, "This post isn't scheduled.");
+    const action = String(req.params.action);
+    if (action === "post-now") {
+      if (req.body?.confirm !== true) throw new MarketingError(400, "Confirm that you want to post this to Facebook now.");
+      const result = await postNow(id);
+      const fresh = (await ref.get()).data() as ScheduledPost;
+      return res.status(result.error && result.status !== "failed" ? 409 : 200).json({ item: fresh, ...(result.error ? { error: result.error } : {}) });
+    }
+    if (item.status === "posting" || item.status === "posted") throw new MarketingError(409, item.status === "posted" ? "This post has already been posted." : "This post is being sent right now.");
+    const to = action === "pause" ? "paused" : action === "resume" ? "scheduled" : "cancelled";
+    if (action === "pause" && item.status !== "scheduled") throw new MarketingError(409, "Only a scheduled post can be paused.");
+    if (action === "resume" && item.status !== "paused") throw new MarketingError(409, "Only a paused post can be resumed.");
+    if (action === "resume" && Date.parse(item.scheduledFor) < Date.now() + 60_000) throw new MarketingError(409, "Its time has passed. Schedule it again for a new time.");
+    await ref.update({ status: to });
+    res.json({ item: { ...item, status: to } });
+  }));
+
   router.delete("/campaigns/:slug", wrap(async (req, res) => {
-    await getAdminDb().collection(CAMPAIGNS).doc(String(req.params.slug).slice(0, 80)).delete();
+    const slug = String(req.params.slug).slice(0, 80);
+    // Anything still waiting to go out is cancelled with the campaign.
+    const waiting = await getAdminDb().collection(SCHEDULE).where("slug", "==", slug).get();
+    await Promise.all(waiting.docs.filter(d => ["scheduled", "paused", "held"].includes(d.data().status)).map(d => d.ref.update({ status: "cancelled" })));
+    await getAdminDb().collection(CAMPAIGNS).doc(slug).delete();
     res.json({ ok: true });
   }));
 

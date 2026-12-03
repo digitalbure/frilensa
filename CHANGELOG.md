@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.36.0] - 2026-12-03
+
+### Added
+- **Schedule and post to Facebook from Admin → Marketing.** Approve a post, pick a date and time (Fiji time) and an optional picture, and Frilensa sends it to your Facebook Page at that time. You can reschedule, pause, cancel or post it now, and each post shows whether it went out, with a link to it, or why it didn't.
+- A **Posting** tab to connect your Facebook Page (the token is kept encrypted and never shown again), switch posting on or off (off until you turn it on), and set a daily limit.
+
+### Security
+- A scheduled post only goes out if it is still exactly as approved: editing it, unapproving it or deleting its campaign holds it. A post more than 12 hours late is held rather than sent late, each post is sent at most once, and a post that may have gone out when Facebook didn't answer is never retried automatically.
+
+### Changed
+- Deploying now also sets up a job that checks for due posts every 5 minutes.
+
 ## [4.35.0] - 2026-12-03
 
 ### Added
