@@ -474,6 +474,19 @@ try {
     assert.equal(as.body.token_endpoint, `${API}/oauth/token`); assert.deepEqual(as.body.code_challenge_methods_supported, ['S256']);
     assert.ok(as.body.registration_endpoint);
   });
+  await check('security headers: https only, and only the booking page can be framed by other sites', async () => {
+    for (const path of ['/', '/oauth/authorize?client_id=x', '/api/health', '/?tab=settings']) {
+      const r = await fetch(`${API}${path}`);
+      assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN', path);
+      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'self'", path);
+      assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000', path);
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff', path);
+    }
+    const book = await fetch(`${API}/book/some-studio?embed=1`);
+    assert.equal(book.headers.get('x-frame-options'), null, 'the booking page must stay embeddable');
+    assert.equal(book.headers.get('content-security-policy'), 'frame-ancestors *');
+    assert.equal((await fetch(`${API}/book/some-studio/extra`)).headers.get('x-frame-options'), 'SAMEORIGIN', 'only /book/<slug> itself');
+  });
   await check('OAuth endpoints do not change CORS for the rest of the site', async () => {
     const r = await fetch(`${API}/api/health`); assert.equal(r.headers.get('access-control-allow-origin'), null);
   });

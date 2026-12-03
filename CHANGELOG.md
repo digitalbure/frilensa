@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.29.1] - 2026-12-03
+
+### Security
+- Other websites can no longer show Frilensa pages inside a frame, so nobody can disguise the sign-in page, the "Connect an app" page or your settings to trick you into clicking something. Only your booking page can still be embedded in your own website, as before.
+- Browsers are now told always to use the secure (https) address for frilensa.com.
+- Updated the server's building blocks to versions with known security problems fixed, including the web server and the way it reads addresses. The few remaining warnings are inside Google's and Firebase's own libraries, in features Frilensa doesn't use, and will clear as those libraries update.
+
 ## [4.29.0] - 2026-12-01
 
 ### Added

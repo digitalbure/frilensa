@@ -161,3 +161,20 @@ export function verifyPortalSession(token: string): PortalClaims | null {
     return null;
   }
 }
+
+/**
+ * Headers sent with every response. Browsers always use https here (HSTS; not for subdomains, which other
+ * services such as mail run). Only Frilensa itself may show its pages in a frame, so another site can't
+ * frame the app (sign-in, the OAuth consent page, settings) to trick a click. The one exception is the
+ * hosted booking page, /book/<slug>, which businesses embed in their own websites (public/embed/booking.js).
+ */
+export function securityHeaders(path: string): Record<string, string> {
+  const embeddable = /^\/book\/[^/]+\/?$/.test(path);
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Content-Security-Policy": embeddable ? "frame-ancestors *" : "frame-ancestors 'self'",
+    ...(embeddable ? {} : { "X-Frame-Options": "SAMEORIGIN" })
+  };
+}

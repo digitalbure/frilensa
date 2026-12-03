@@ -13,7 +13,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ "I'm a Client" sign-in for the client portal (email + PIN).
 - ✅ First-time onboarding wizard: account type, industry, VAT registration, currency; seeds a starter service catalogue for the chosen industry.
 - ✅ Inactivity auto-logout (configurable, default 15 minutes).
-- ⚠️ Invite-only registration and invite codes: enforced only in the browser, and the codes are in the app's source. Not a real access control.
+- ✅ Sign-up control (open, invite-only, closed) and invite codes, enforced on the server (`server/access.ts`, Admin → Access) and by `firestore.rules`; connecting an app with OAuth follows it too.
 
 ### Dashboard ("Hub")
 - ✅ Workspace switcher across multiple ventures (businesses), with venture profile editing.
@@ -25,7 +25,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Statuses (draft, sent, partial, paid, overdue, cancelled) with a quick switcher; cancellation with automatic credit note.
 - ✅ Partial payments and payment logging with FX and bank-fee deductions, plus payment attachments.
 - ✅ PDF export and print, with branding, bank details and a QR code.
-- ⚠️ Email to clients and users via Resend (`RESEND_API_KEY`, sender `EMAIL_FROM` on a domain verified in Resend; SendGrid still works when there's no Resend key): otherwise it says it can't send. Failures say why (unverified domain, bad key, limits). *(4.29.0)*
+- ✅ Email to clients and users via Resend (`RESEND_API_KEY`, sender `EMAIL_FROM` on a domain verified in Resend; SendGrid still works when there's no Resend key): otherwise it says it can't send. Failures say why (unverified domain, bad key, limits). *(4.29.0)*
 - ✅ "View online" links, share links and PDF QR codes open a public page for that one document (`/?doc=…`): view, download the PDF, accept a quote or report a payment. *(3.1.0)*
 - ✅ Retainers and recurring invoices: auto-generate retainers are invoiced every morning on their due date; optionally emailed to the client. *(3.4.0)*
 - ✅ Overdue reminders (3, 10 and 21 days after the due date), switched on in Settings. *(3.4.0)*
@@ -65,7 +65,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### AI Copilot
 - ✅ Chat advisor with your business context, document and image attachments, a long-term memory bank, and saved conversations.
-- ⚠️ Email transcript works only with SendGrid configured.
+- ✅ Email transcript (needs email set up on the server: Resend, or SendGrid).
 - ✅ Reachable on phones from the "AI" tab. *(3.3.0)*
 
 ### Marketplace
@@ -73,8 +73,8 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### Directory and bookings
 - ✅ Shared directory: list your business, browse other Frilensa businesses, and send booking requests that reach the provider. Providers accept, decline or complete; requesters can cancel. Accepted bookings convert to a draft invoice. *(3.1.0)*
-- ⚠️ No reviews or verification yet (the made-up ratings and "FRCS Verified" badges were removed in 3.1.0). Booking emails need SendGrid configured.
-- ⚠️ The admin panel's directory tab still shows each admin's old local list, not the shared directory.
+- ⚠️ No reviews or verification yet (the made-up ratings and "FRCS Verified" badges were removed in 3.1.0). Booking emails need email set up on the server (Resend, or SendGrid).
+- ✅ Admin → Directory manages the shared directory (listings and bookings) through the server.
 
 ### Escrow and wallet
 - ⛔ A milestone escrow and wallet module exists in code (`WalletEscrowView`) but isn't linked anywhere, and there's no real money movement behind it.
@@ -83,8 +83,8 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Venture profiles, brand designer (colours from logo), social links, document numbering, taxes and fees, working currencies and FX overrides, custom fields.
 - ✅ Backup export/import (JSON) and restore from the device copy; manual cloud sync.
 - ✅ Release notes generated from `CHANGELOG.md`.
-- ⚠️ Subscription plans: free "early access" switch; no billing.
-- ⚠️ Admin panel (for `VITE_ADMIN_EMAILS` only): edits your own workspace's platform settings, and its tenant list is sample data.
+- ✅ Paid plans (`server/billing.ts`): plans and limits kept on the server, paid by PayPal (verified on the server), bank, M-PAiSA or MyCash with admin approval; switched off (early access) until an admin turns billing on in Admin → Billing.
+- ✅ Admin panel (for `ADMIN_EMAILS`, checked on the server): real workspaces and plans, access, branding, modules, billing, directory, marketplace, errors and analytics.
 
 ### Platform
 - ✅ Public REST API and MCP server for AI assistants, with personal API keys (read, or read and create drafts). *(3.5.0, see `docs/API.md`)*

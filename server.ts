@@ -7,7 +7,7 @@ import zlib from "zlib";
 import { parseBankStatement } from "./src/lib/bankStatementParser";
 import { sendEmail, emailConfigured, emailProvider, emailFrom, emailFromName, explainEmailError, PROVIDER_NAMES, SendDocumentEmailPayload } from "./src/lib/transactionalEmailServer";
 import { sendDocumentEmail } from "./server/documentEmail";
-import { requireUser, rateLimit, escapeHtml, isEmail } from "./server/security";
+import { requireUser, rateLimit, escapeHtml, isEmail, securityHeaders } from "./server/security";
 import { createPortalRouter } from "./server/portal";
 import { createDirectoryRouter } from "./server/directory";
 import { createPublicDocumentsRouter } from "./server/publicDocuments";
@@ -212,9 +212,8 @@ async function startServer() {
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
-  app.use((_req, res, next) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  app.use((req, res, next) => {
+    for (const [name, value] of Object.entries(securityHeaders(req.path))) res.setHeader(name, value);
     next();
   });
 
