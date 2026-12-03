@@ -385,3 +385,127 @@ export function kitAsText(kit: BrandKit) {
     ...kit.rules.map(r => `- ${r}`)
   ].join('\n');
 }
+
+// ---------- Stage 2: drafts written by Claude, checked, then approved by a person ----------
+// The server asks Claude (server/marketing.ts) to write each planned post, at most DRAFT_BATCH at a time.
+// Every draft is checked here, in code, against the kit and the rules; anything doubtful is flagged.
+// A flagged post can only be approved once a person says they've checked it. Nothing is ever posted.
+
+export const DRAFT_BATCH = 20;
+
+export interface DraftPost {
+  n: number;
+  hook: string;
+  copy: string;
+  hashtags: string[];
+  altText: string;
+  status: 'draft' | 'approved' | 'rejected';
+  flags: string[];
+  /** Changed by a person after Claude wrote it. */
+  edited: boolean;
+  updatedAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+}
+
+/** The JSON shape Claude must return (structured outputs). */
+export const DRAFT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['posts'],
+  properties: {
+    posts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['n', 'hook', 'copy', 'hashtags', 'altText'],
+        properties: {
+          n: { type: 'integer', description: 'The post number from the plan' },
+          hook: { type: 'string', description: 'The first line, written to stop the scroll' },
+          copy: { type: 'string', description: 'The whole post text including the hook, without the link and without hashtags' },
+          hashtags: { type: 'array', items: { type: 'string' }, description: '3 to 5 hashtags' },
+          altText: { type: 'string', description: 'A plain description of the visual, for people using screen readers' }
+        }
+      }
+    }
+  }
+} as const;
+
+/** The stable part of the request (cached): who Claude is writing for, the rules, and the whole brand kit. */
+export function draftSystemPrompt(kit: BrandKit) {
+  return [
+    `You write social media posts for ${kit.app.name} (${kit.app.url}), following its brand kit exactly.`,
+    `Voice: ${kit.profile.voice}`,
+    `Language: ${kit.profile.languageNotes}`,
+    `Words to use where natural: ${kit.profile.wordsToUse.join(', ')}. Never use: ${kit.profile.wordsToAvoid.join(', ')}.`,
+    '',
+    'Rules. Follow every one; if a post would break one, write it differently:',
+    ...kit.rules.map(r => `- ${r}`),
+    '- Only use numbers that appear in the brand kit (prices, plan limits, proof points). Never estimate savings or results.',
+    '- Do not put links or hashtags inside the copy; the link and hashtags are added separately.',
+    '- Write for the channel: short and punchy on TikTok and X, a little fuller on Facebook, professional on LinkedIn.',
+    '',
+    'The brand kit is the only source of facts about the app:',
+    '',
+    kitAsText(kit)
+  ].join('\n');
+}
+
+/** The per-request part: the campaign and the posts to write now. */
+export function draftUserPrompt(campaign: Campaign, ns: number[], note?: string) {
+  const posts = campaign.posts.filter(p => ns.includes(p.n));
+  const b = campaign.brief;
+  return [
+    `Campaign "${b.name}". Goal: ${GOALS[b.goal]}${b.goal === 'feature' && b.focus ? ` (${b.focus})` : ''}${b.goal === 'release' && b.releaseVersion ? ` (version ${b.releaseVersion})` : ''}.`,
+    `Audience: ${campaign.audience.name}: ${campaign.audience.who}. Their problem: ${campaign.audience.pain}. What the app gives them: ${campaign.audience.promise}.`,
+    b.offer ? `Offer (true, approved by the team): ${b.offer}` : 'There is no special offer: do not invent one.',
+    b.notes ? `Notes from the team: ${b.notes}` : '',
+    note ? `Change requested for this round: ${note}` : '',
+    '',
+    `Write these ${posts.length} posts. Return one entry per post, with its number:`,
+    ...posts.map(p => `${p.n}. ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}), up to ${CHANNELS[p.channel].copyLimit} characters of copy. Angle: ${p.angle}: ${p.angleBrief} Feature: ${p.feature}`)
+  ].filter(l => l !== '').join('\n');
+}
+
+const NUMBER_RE = /\d[\d,]*(?:\.\d+)?\+?%?/g;
+const norm = (s: string) => s.replace(/[,+%]/g, '').replace(/\.0+$/, '');
+
+/** What to check before approving a draft. Empty when nothing looks wrong. */
+export function checkDraft(d: Pick<DraftPost, 'hook' | 'copy' | 'hashtags' | 'altText'>, p: PlannedPost, kit: BrandKit, offer?: string): string[] {
+  const flags: string[] = [];
+  const text = `${d.hook}\n${d.copy}`;
+  const limit = CHANNELS[p.channel].copyLimit;
+  if (!d.copy.trim()) flags.push('The copy is empty.');
+  if (d.copy.length > limit) flags.push(`${d.copy.length} characters: longer than ${limit} for ${CHANNELS[p.channel].name}.`);
+  for (const w of kit.profile.wordsToAvoid) if (w && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)) flags.push(`Uses "${w}", which is on the avoid list.`);
+  if (/\b(guarantee[ds]?|certified|endorsed|approved by|accredited)\b/i.test(text)) flags.push('Claims a guarantee, approval or endorsement. Check it is true and allowed.');
+  if (/["“][^"”]{12,}["”]\s*(?:[-–—]|\bsays\b)/i.test(text)) flags.push('Looks like a quote from a person. Only use real, permitted quotes.');
+  if (/https?:\/\/|www\./i.test(text)) flags.push('Has a link in the copy; the campaign link is added separately.');
+  const known = new Set((`${kitAsText(kit)}\n${offer || ''}`.match(NUMBER_RE) || []).map(norm));
+  const odd = [...new Set((text.match(NUMBER_RE) || []).filter(n => !known.has(norm(n)) && !(Number(norm(n)) <= 10 && !n.includes('%'))))];
+  if (odd.length) flags.push(`Check ${odd.length === 1 ? 'this number' : 'these numbers'}: ${odd.join(', ')}. ${odd.length === 1 ? 'It isn\'t' : 'They aren\'t'} in the brand kit.`);
+  if (d.hashtags.length > 8) flags.push('More than 8 hashtags.');
+  return flags;
+}
+
+/** Cleans what Claude returned for one post. */
+export function cleanDraft(raw: any, now: string): Omit<DraftPost, 'flags' | 'status' | 'edited'> | null {
+  const n = Math.round(Number(raw?.n));
+  if (!Number.isFinite(n) || n < 1) return null;
+  const s = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+  const tags = (Array.isArray(raw?.hashtags) ? raw.hashtags : []).map((h: unknown) => s(h, 40).replace(/\s+/g, '')).filter(Boolean).map((h: string) => h.startsWith('#') ? h : `#${h}`).slice(0, 10);
+  return { n, hook: s(raw?.hook, 300), copy: s(raw?.copy, 3000), hashtags: [...new Set<string>(tags)], altText: s(raw?.altText, 500), updatedAt: now };
+}
+
+/** The finished post to paste into the channel: copy, the campaign link, hashtags. */
+export function postText(d: Pick<DraftPost, 'copy' | 'hashtags'>, p: Pick<PlannedPost, 'link'>) {
+  return [d.copy.trim(), p.link, d.hashtags.join(' ')].filter(Boolean).join('\n\n');
+}
+
+/** The next batch of posts still without a draft (or, with `redo`, the given ones). */
+export function nextDraftBatch(campaign: Campaign, drafts: DraftPost[], redo?: number[]) {
+  if (redo?.length) return redo.filter(n => campaign.posts.some(p => p.n === n)).slice(0, DRAFT_BATCH);
+  const done = new Set(drafts.map(d => d.n));
+  return campaign.posts.map(p => p.n).filter(n => !done.has(n)).slice(0, DRAFT_BATCH);
+}

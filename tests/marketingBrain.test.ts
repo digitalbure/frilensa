@@ -1,7 +1,7 @@
 // Unit tests for the Marketing Brain (brand kit and campaigns). Run: npm run test:unit
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildBrandKit, buildCampaign, campaignLink, campaignSlug, checkBrief, cleanProfile, kitAsText, parseFeatures, roundForClaim, DEFAULT_MARKETING_PROFILE } from "../src/lib/marketingBrain";
+import { checkDraft, cleanDraft, draftSystemPrompt, draftUserPrompt, nextDraftBatch, postText, DRAFT_BATCH, DRAFT_SCHEMA, buildBrandKit, buildCampaign, campaignLink, campaignSlug, checkBrief, cleanProfile, kitAsText, parseFeatures, roundForClaim, DEFAULT_MARKETING_PROFILE } from "../src/lib/marketingBrain";
 import { parseChangelog } from "../src/lib/changelog";
 
 // Features: only ✅ items, cleaned of markdown, file paths and version tags
@@ -61,5 +61,40 @@ assert.ok(feat.posts.every(p => p.feature === "WhatsApp reminders"));
 const rel = buildCampaign(kit, { name: "New version", goal: "release", releaseVersion: kit.releases[0].version, audienceId: "freelancers", channels: ["x"], startDate: "2027-02-01", weeks: 1 });
 assert.ok(rel.posts.every(p => kit.releases[0].highlights.includes(p.feature))); assert.match(rel.copyPrompt, new RegExp(`Announce version ${kit.releases[0].version.replace(/\./g, "\\.")}`));
 assert.throws(() => buildCampaign(kit, { name: "", goal: "signups", audienceId: "freelancers", channels: ["x"], startDate: "2027-02-01", weeks: 1 }), /name/);
+
+// ---------- Stage 2: drafts ----------
+const post = c.posts.find(p => p.channel === "tiktok")!; // 150-character limit
+const ok = { hook: "Still chasing invoices?", copy: "Still chasing invoices? Send a quote, then an invoice your client can pay by card. Pro is FJD 25 a month.", hashtags: ["#Fiji"], altText: "A phone showing an invoice" };
+assert.deepEqual(checkDraft(ok, post, kit), [], JSON.stringify(checkDraft(ok, post, kit)));
+const f1 = checkDraft({ ...ok, copy: "x".repeat(151) }, post, kit); assert.match(f1.join(" "), /151 characters: longer than 150 for TikTok/);
+assert.match(checkDraft({ ...ok, copy: "A revolutionary way to bill" }, post, kit).join(" "), /"revolutionary", which is on the avoid list/);
+assert.match(checkDraft({ ...ok, copy: "Guaranteed to save you time" }, post, kit).join(" "), /guarantee/i);
+assert.match(checkDraft({ ...ok, copy: '"It changed how I run my studio" - Mere' }, post, kit).join(" "), /quote from a person/);
+assert.match(checkDraft({ ...ok, copy: "See www.frilensa.com" }, post, kit).join(" "), /link in the copy/);
+const nums = checkDraft({ ...ok, copy: "Save 40% and join 5,000+ businesses. Pro is FJD 25. 3 steps." }, post, kit).join(" ");
+assert.match(nums, /Check these numbers: 40%, 5,000\+\./, "only numbers not in the kit; FJD 25 (a kit price) and 3 (small) are fine");
+assert.ok(!checkDraft({ ...ok, copy: "Join 1,200+ businesses" }, post, kit).length, "proof points from the kit are fine");
+assert.ok(!checkDraft({ ...ok, copy: "Pro now FJD 15 until January" }, post, kit, "Pro for FJD 15 a month until January").length, "an approved offer's numbers are fine");
+assert.match(checkDraft({ ...ok, copy: "" }, post, kit).join(" "), /empty/);
+
+const cd = cleanDraft({ n: "3", hook: " Hi ", copy: "Body", hashtags: ["Fiji", "#Fiji", "Small Business", ""], altText: "x" }, "2026-12-03T00:00:00Z")!;
+assert.equal(cd.n, 3); assert.equal(cd.hook, "Hi"); assert.deepEqual(cd.hashtags, ["#Fiji", "#SmallBusiness"]);
+assert.equal(cleanDraft({ n: "x" }, ""), null);
+assert.equal(postText({ copy: "Body ", hashtags: ["#Fiji", "#Bula"] }, { link: "https://frilensa.com/?utm_campaign=x" }), "Body\n\nhttps://frilensa.com/?utm_campaign=x\n\n#Fiji #Bula");
+
+// Batches: the next posts without drafts, at most DRAFT_BATCH; a redo lists posts
+const big = buildCampaign(kit, { name: "Big", goal: "signups", audienceId: "freelancers", channels: ["facebook", "instagram", "x"], startDate: "2027-01-04", weeks: 4 });
+assert.equal(big.posts.length, 36);
+const b1 = nextDraftBatch(big, []); assert.equal(b1.length, DRAFT_BATCH); assert.deepEqual(b1, big.posts.slice(0, DRAFT_BATCH).map(p => p.n));
+const done = b1.map(n => ({ n } as any));
+assert.deepEqual(nextDraftBatch(big, done), big.posts.slice(DRAFT_BATCH).map(p => p.n));
+assert.deepEqual(nextDraftBatch(big, done, [5, 999]), [5], "unknown posts dropped from a redo");
+
+// Prompts: the rules and the kit are in the cached system part; the posts and any note in the request
+const sys = draftSystemPrompt(kit);
+assert.match(sys, /Only use numbers that appear in the brand kit/); assert.match(sys, /Pay now with PayPal and card/); assert.ok(!sys.includes("Campaign \""), "campaign details stay out of the cached part");
+const up = draftUserPrompt(big, [1, 2], "shorter please");
+assert.match(up, /Write these 2 posts/); assert.match(up, /^1\. /m); assert.match(up, /Change requested for this round: shorter please/); assert.match(up, /There is no special offer/);
+assert.deepEqual((DRAFT_SCHEMA as any).properties.posts.items.required, ["n", "hook", "copy", "hashtags", "altText"]);
 
 console.log("marketing brain checks passed");

@@ -87,7 +87,30 @@ slug only) and counts sign-ups per campaign and channel with database count quer
 - Follow each platform's ad rules and Fiji's fair-trading rules.
 - A person approves every post before it's published.
 
-## Next stages
+## Stage 2: drafts written by Claude, approved by a person
 
-2. Draft the copy in the app (Claude API, server-side), still for approval.
+On a saved campaign, **Draft the posts** asks Claude to write each planned post (server-side; the API key
+never reaches the browser):
+
+- `POST /api/admin/marketing/campaigns/{slug}/drafts` writes the next batch of up to 20 posts without a draft
+  (the app repeats it until all are written, showing progress), or `{ redo: [n], note }` rewrites listed
+  posts with an optional instruction. Admin only, 30 requests an hour.
+- One request per batch with the official SDK: model `claude-opus-5-5` (override with
+  `ANTHROPIC_MARKETING_MODEL`), effort `medium`, structured JSON output (`DRAFT_SCHEMA`), the server-side
+  refusal fallback (`fallbacks: "default"`), and the brand kit and rules in a cached system prompt, so later
+  batches reuse it.
+- Every draft is checked in code (`checkDraft`), not trusted: over the channel's length, words to avoid,
+  guarantee or endorsement claims, what looks like a quote from a person, links in the copy, and any number
+  that isn't in the brand kit or the approved offer. Flags are shown on the post.
+- `PATCH …/drafts/{n}` edits the copy or hashtags (re-checked; back to review), approves, rejects or
+  unapproves. **A flagged post can be approved only with `checked: true`** ("I've checked it" in the app).
+  Approval records who and when.
+- The server adds the campaign link to each finished post (`postText`); "Copy approved posts" gives every
+  approved post with its date, channel, link, hashtags and alt text. Nothing is posted from the app.
+
+Drafts are stored on the campaign (`marketing_campaigns/{slug}.drafts`). No one's data is sent to Claude: only
+the brand kit and the campaign brief.
+
+## Next stage
+
 3. Schedule approved posts (for example through Postiz), with approval before anything goes out.

@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.32.0] - 2026-12-03
+
+### Added
+- **The Marketing Brain now writes the posts.** Open a saved campaign and press **Draft all posts with Claude**: Claude writes every post from the brand kit in your voice, in batches, while you watch the progress.
+  - **Checked before you see it.** Each draft is checked for posts that are too long for the channel, words on your avoid list, guarantee or approval claims, anything that looks like a customer quote, and numbers that aren't in the brand kit. Anything doubtful is flagged.
+  - **You decide.** Edit any post, approve it, reject it, or ask for a rewrite with a note ("shorter", "more about M-PAiSA"). A flagged post can only be approved once you tick "I've checked it".
+  - **Ready to publish.** **Copy approved posts** gives each one with its date, channel, campaign link, hashtags and image description. Frilensa still never posts anything itself.
+
 ## [4.31.1] - 2026-12-03
 
 ### Fixed

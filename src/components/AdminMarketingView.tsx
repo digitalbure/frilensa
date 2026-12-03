@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Megaphone, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
+import MarketingDrafts from './MarketingDrafts';
+import type { DraftPost } from '../lib/marketingBrain';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. Nothing is posted from here: the admin copies the prompts into Claude (with Higgsfield, Adobe Express,
@@ -34,7 +36,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   const [tab, setTab] = useState<'campaigns' | 'new' | 'kit'>('campaigns');
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [saved, setSaved] = useState<Saved[] | null>(null);
-  const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups'] } | null>(null);
+  const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups']; drafts?: DraftPost[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadKit = () => call<{ kit: BrandKit }>('/kit').then(r => setKit(r.kit)).catch(e => setError(e.message));
@@ -42,7 +44,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   useEffect(() => { loadKit(); loadSaved(); }, []);
 
   const openSaved = async (slug: string) => {
-    try { const r = await call<{ campaign: Campaign; signups: Saved['signups'] }>(`/campaigns/${encodeURIComponent(slug)}`); setOpen(r); }
+    try { const r = await call<{ campaign: Campaign; signups: Saved['signups']; drafts: DraftPost[] }>(`/campaigns/${encodeURIComponent(slug)}`); setOpen(r); }
     catch (e: any) { showToast(e.message); }
   };
   const remove = async (slug: string) => {
@@ -51,7 +53,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
     setSaved(list => (list || []).filter(c => c.slug !== slug)); if (open?.campaign.slug === slug) setOpen(null);
   };
 
-  if (open) return <CampaignView campaign={open.campaign} kit={kit} signups={open.signups} onBack={() => setOpen(null)} />;
+  if (open) return <CampaignView campaign={open.campaign} kit={kit} signups={open.signups} drafts={open.drafts || []} showToast={showToast} onBack={() => setOpen(null)} />;
 
   return (
     <div className="space-y-4" data-testid="admin-marketing">
@@ -88,7 +90,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
         </div>
       )}
 
-      {tab === 'new' && (kit ? <NewCampaign kit={kit} onSaved={c => { loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} } }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'new' && (kit ? <NewCampaign kit={kit} onSaved={c => { loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       {tab === 'kit' && (kit ? <KitView kit={kit} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
     </div>
   );
@@ -163,7 +165,7 @@ function NewCampaign({ kit, onSaved }: { kit: BrandKit; onSaved: (c: Campaign) =
   );
 }
 
-function CampaignView({ campaign, kit, signups, onBack }: { campaign: Campaign; kit: BrandKit | null; signups?: Saved['signups']; onBack: () => void }) {
+function CampaignView({ campaign, kit, signups, drafts, showToast, onBack }: { campaign: Campaign; kit: BrandKit | null; signups?: Saved['signups']; drafts: DraftPost[]; showToast: (m: string) => void; onBack: () => void }) {
   return (
     <div className="space-y-3" data-testid="marketing-campaign">
       <button type="button" onClick={onBack} className="text-xs font-bold text-sky-300 cursor-pointer">‹ All campaigns</button>
@@ -177,7 +179,11 @@ function CampaignView({ campaign, kit, signups, onBack }: { campaign: Campaign; 
           </div>
         )}
       </div>
-      <CampaignBody campaign={campaign} kit={kit} />
+      <MarketingDrafts campaign={campaign} initial={drafts} showToast={showToast} />
+      <details className="group">
+        <summary className="text-xs font-bold text-slate-300 cursor-pointer py-2">Prompts, posting plan and links (to use Claude, Higgsfield or Canva yourself)</summary>
+        <div className="pt-2"><CampaignBody campaign={campaign} kit={kit} /></div>
+      </details>
     </div>
   );
 }

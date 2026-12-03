@@ -143,7 +143,16 @@ const fakeClaude = http.createServer((req, res) => {
     const last = r.messages[r.messages.length - 1];
     const results = Array.isArray(last.content) ? last.content.filter(c => c.type === 'tool_result') : [];
     let out;
-    if (!r.tools) out = reply([{ type: 'text', text: '["Sends clients proofs within a week of a shoot"]' }]);
+    if (r.output_config?.format) {
+      // Marketing Brain drafts: one entry per numbered post in the request; post 2 carries problems to flag.
+      const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
+      if (/REFUSE/.test(text)) out = reply([], 'refusal');
+      else {
+        const ns = [...text.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1]));
+        const posts = ns.map(n => ({ n, hook: `Hook ${n}`, copy: n === 2 ? 'Guaranteed: save 40% with the best app, revolutionary.' : `Hook ${n}\nSend a quote and get paid. Pro is FJD 25 a month.${/shorter/.test(text) ? ' (short)' : ''}`, hashtags: ['Fiji', '#Freelance'], altText: `Visual ${n}` }));
+        out = reply([{ type: 'text', text: JSON.stringify({ posts }) }]);
+      }
+    } else if (!r.tools) out = reply([{ type: 'text', text: '["Sends clients proofs within a week of a shoot"]' }]);
     else if (results.length === 0) out = reply([{ type: 'tool_use', id: 'tu1', name: 'list_projects', input: {} }], 'tool_use');
     else if (results[0].tool_use_id === 'tu1') out = reply([
       { type: 'text', text: 'Adding that.' },
@@ -1311,6 +1320,48 @@ try {
     assert.equal(one.status, 200); assert.equal(one.body.signups.total, 1); assert.equal(one.body.campaign.posts.length, 10);
     assert.equal((await mk(A, '/campaigns/crew-launch-270104', 'DELETE')).status, 200);
     assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0);
+  });
+  await check('Marketing Brain drafts: Claude writes each post, the server checks it, and a person approves it', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const brief = { name: 'Draft test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook', 'linkedin'], startDate: '2027-03-01', weeks: 2 };
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief })).status, 201);
+    const slug = 'draft-test-270301';
+    assert.equal((await mk(B, `/campaigns/${slug}/drafts`, 'POST', {})).status, 403, 'a non-admin drafted');
+    const before = claudeCalls.length;
+    const d1 = await j(await mk(A, `/campaigns/${slug}/drafts`, 'POST', {}));
+    assert.equal(d1.status, 200, JSON.stringify(d1.body)); assert.equal(d1.body.written, 8); assert.equal(d1.body.remaining, 0);
+    const call = claudeCalls[before];
+    assert.equal(call.model, 'claude-opus-5-5'); assert.equal(call.fallbacks, 'default'); assert.equal(call.output_config.format.type, 'json_schema'); assert.equal(call.output_config.effort, 'medium');
+    assert.equal(call.system[0].cache_control.type, 'ephemeral'); assert.match(call.system[0].text, /brand kit/i); assert.ok(!JSON.stringify(call).includes(B.email), "someone's data sent to Claude");
+    const posts = d1.body.drafts;
+    assert.equal(posts.length, 8); assert.ok(posts.every(p => p.status === 'draft'));
+    assert.deepEqual(posts[0].hashtags, ['#Fiji', '#Freelance']); assert.deepEqual(posts[0].flags, []);
+    const bad = posts.find(p => p.n === 2);
+    assert.ok(bad.flags.length >= 3, JSON.stringify(bad.flags)); assert.match(bad.flags.join(' '), /revolutionary/); assert.match(bad.flags.join(' '), /40%/);
+    // Nothing left: a second run writes nothing
+    assert.equal((await j(await mk(A, `/campaigns/${slug}/drafts`, 'POST', {}))).body.written, 0);
+    // Approving a flagged post needs "I've checked it"; a clean one doesn't
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { status: 'approved' })).status, 409);
+    const ok2 = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { status: 'approved', checked: true }));
+    assert.equal(ok2.status, 200); assert.equal(ok2.body.draft.status, 'approved'); assert.equal(ok2.body.draft.approvedBy, A.email);
+    // Editing re-checks and puts it back to review
+    const ed = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { copy: 'Send a quote in minutes. Pro is FJD 25 a month.' }));
+    assert.equal(ed.body.draft.status, 'draft'); assert.equal(ed.body.draft.edited, true); assert.deepEqual(ed.body.draft.flags, []);
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { status: 'approved' })).status, 200);
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts/99`, 'PATCH', { status: 'approved' })).status, 404);
+    assert.equal((await mk(B, `/campaigns/${slug}/drafts/1`, 'PATCH', { status: 'rejected' })).status, 403);
+    // Redraft one post with a note; the rest stay as they were
+    const re = await j(await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [3], note: 'shorter please' }));
+    assert.equal(re.body.written, 1); assert.match(re.body.drafts.find(p => p.n === 3).copy, /\(short\)/);
+    assert.equal(re.body.drafts.find(p => p.n === 1).status, 'approved', 'other posts untouched');
+    // Claude declining is a clear message, and nothing changes
+    const no = await j(await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [4], note: 'REFUSE' }));
+    assert.equal(no.status, 422); assert.match(no.body.error, /declined/);
+    // Opening the campaign brings its drafts back
+    const open = (await j(await mk(A, `/campaigns/${slug}`))).body;
+    assert.equal(open.drafts.length, 8); assert.equal(open.drafts.find(p => p.n === 1).status, 'approved');
+    await mk(A, `/campaigns/${slug}`, 'DELETE');
   });
   await check('app branding: anyone reads it, only admins change it', async () => {
     const pub = await j(await fetch(`${API}/api/public/branding`));
