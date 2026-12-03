@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.34.0] - 2026-12-03
+
+### Added
+- **Delete businesses you don't need.** Settings → Businesses and branding now opens with a list of all your businesses. Tick any you don't need, such as sample businesses from earlier versions, and delete them together. You confirm by typing DELETE, and you're told first how many documents and other records go with them, including any issued invoices you may need to keep. At least one business always stays, and each one has an Edit button.
+
+### Fixed
+- **Deleted businesses stay deleted.** Deleting a business now also removes its suppliers, staff, pay runs, money accounts, contractor and tax records, and any clients only that business worked with. Your phone or another browser can no longer bring back something you deleted elsewhere.
+
 ## [4.33.0] - 2026-12-03
 
 ### Added

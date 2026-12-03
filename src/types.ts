@@ -681,6 +681,7 @@ export interface CRMData {
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month
   suppliers?: import('./lib/bills').Supplier[]; // people and businesses you buy from
   bankAccounts?: import('./lib/accounts').MoneyAccount[]; // bank, cash, card and mobile money accounts, with opening balances
+  deletedIds?: import('./lib/removeBusiness').DeletedIds; // ids deleted on any device, so an older copy can't bring them back
 }
 
 export interface AiAttachment {

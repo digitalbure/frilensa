@@ -33,6 +33,8 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { auth } from '../lib/firebase';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import DeleteAccountCard from './DeleteAccountCard';
+import BusinessListCard from './BusinessListCard';
+import { removeBusiness } from '../lib/removeBusiness';
 
 const CATEGORY_PRESETS: Record<string, { label: string; value: string; isPreset: boolean }[]> = {
   boutique: [
@@ -370,8 +372,8 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     triggerStatus('Settings saved', 'success');
   };
 
-  // Delete a business with everything filed under it (documents, projects, services, retainers,
-  // expenses and ledger entries). Clients are shared between businesses and are kept.
+  // Delete a business with everything filed under it (see removeBusiness). Clients only it worked
+  // with go too; clients shared with another business are kept.
   const handleDeleteBusiness = async () => {
     const biz = data.businesses.find(b => b.id === selectedBizId);
     if (!biz) return;
@@ -390,7 +392,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       (mine(data.expenses).length + mine(data.transactions).length) && `${mine(data.expenses).length + mine(data.transactions).length} expense${mine(data.expenses).length + mine(data.transactions).length === 1 ? '' : 's'} and ledger entries`
     ].filter(Boolean) as string[];
     if (counts.length) {
-      const warning = `Delete "${biz.name}" and everything filed under it: ${counts.join(', ')}?${issued.length ? `\n\n${issued.length} of the documents have been issued. They may be tax records you need to keep. Download any you need first.` : ''}\n\nClients are kept. This can't be undone.\n\nType the business name to confirm:`;
+      const warning = `Delete "${biz.name}" and everything filed under it: ${counts.join(', ')}?${issued.length ? `\n\n${issued.length} of the documents have been issued. They may be tax records you need to keep. Download any you need first.` : ''}\n\nClients you also work with in another business are kept. This can't be undone.\n\nType the business name to confirm:`;
       const typed = window.prompt(warning);
       if (typed === null) return;
       if (typed.trim().toLowerCase() !== biz.name.trim().toLowerCase()) {
@@ -400,21 +402,9 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     } else if (!window.confirm(`Delete "${biz.name}"? This can't be undone.`)) {
       return;
     }
-    const keep = <T extends { businessId?: string }>(list?: T[]) => (list || []).filter(x => x.businessId !== biz.id);
-    let businesses = data.businesses.filter(b => b.id !== biz.id);
-    if (!businesses.some(b => b.isPrimary)) businesses = businesses.map((b, i) => i === 0 ? { ...b, isPrimary: true, updatedAt: new Date().toISOString() } : b);
-    const nextActive = data.activeBusinessId === biz.id ? (businesses.find(b => b.isPrimary) || businesses[0]).id : data.activeBusinessId;
-    onUpdateData({
-      ...data,
-      businesses,
-      activeBusinessId: nextActive,
-      documents: keep(data.documents),
-      projects: keep(data.projects),
-      services: keep(data.services),
-      recurringInvoices: keep(data.recurringInvoices),
-      expenses: keep(data.expenses),
-      transactions: keep(data.transactions)
-    });
+    const next = removeBusiness(data, biz.id);
+    const nextActive = next.activeBusinessId;
+    onUpdateData(next);
     setSelectedBizId(nextActive);
     // Take it out of the public directory too, if it was listed there.
     fetch(`/api/directory/listing?businessId=${encodeURIComponent(biz.id)}`, { method: 'DELETE' }).catch(() => {});
@@ -933,6 +923,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       ) },
       { id: 'businesses', label: 'Businesses and branding', icon: Building2, group: 'Business', description: 'Business details, logo, colours, socials, currencies and exchange rates', keywords: 'logo brand colour color socials currency exchange rate custom fields bank details', render: () => (
 <>
+      <BusinessListCard data={data} selectedId={selectedBizId} onEdit={setSelectedBizId} onUpdateData={onUpdateData} onDone={triggerStatus} />
       {/* Multiple Business Profiles & Custom Fields Manager */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex justify-between items-center pb-2 border-b border-zinc-100">

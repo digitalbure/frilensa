@@ -16,6 +16,7 @@ import {
 import { CRMData, CRMDocument, SupportMessage } from '../types';
 import { sanitizeForFirestore, flatDocumentId, buildFlatDocumentRow, FLAT_ROW_META_KEYS } from './flatDocuments';
 import { documentsSaved } from './documentEvents';
+import { applyDeletedIds, mergeDeletedIds } from './removeBusiness';
 import { SPLIT_LISTS, SHARED_LISTS, ORDER_FIELD, assembleWorkspace, planListWrite, recordIds, stableJson, type SplitList } from './workspaceRecords';
 
 export { sanitizeForFirestore, flatDocumentId };
@@ -180,7 +181,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
     activeBizId = mergedBusinesses[0].id;
   }
 
-  return {
+  const merged: CRMData = {
     ...localData,
     ...remoteData,
     userProfile: {
@@ -224,6 +225,13 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
     activeBusinessId: activeBizId,
     onboardingCompleted: true
   };
+
+  // Anything deleted on either side stays deleted (an older copy on another device can't revive it).
+  const deletedIds = mergeDeletedIds((localData as any).deletedIds, (remoteData as any).deletedIds);
+  const result = applyDeletedIds(merged, deletedIds);
+  if (!result.businesses.length) result.businesses = merged.businesses;
+  if (!result.businesses.some(b => b.id === result.activeBusinessId)) result.activeBusinessId = result.businesses[0]?.id || '';
+  return Object.keys(deletedIds).length ? { ...result, deletedIds } : result;
 }
 
 function currentIdentity(): { uid: string; email: string } | null {
@@ -272,6 +280,7 @@ function toCRMData(raw: any): CRMData {
     bankAccounts: raw.bankAccounts || [],
     payrollPayments: raw.payrollPayments || [],
     ptRemittances: raw.ptRemittances || [],
+    deletedIds: raw.deletedIds || undefined,
     activityLogs: raw.activityLogs || [],
     clientWallets: raw.clientWallets || undefined,
     activeBusinessId: raw.activeBusinessId || '',
@@ -408,6 +417,7 @@ export async function saveConsultantData(data: CRMData) {
     payrollPayments: data.payrollPayments || [],
     bankAccounts: data.bankAccounts || [],
     ptRemittances: data.ptRemittances || [],
+    deletedIds: data.deletedIds || {},
     ...(recordsSaved ? { [ORDER_FIELD]: order } : lists),
     activeBusinessId: data.activeBusinessId || '',
     onboardingCompleted: data.onboardingCompleted ?? true,
