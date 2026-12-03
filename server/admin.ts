@@ -4,6 +4,7 @@ import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from 
 import { CLIENT_ERRORS } from "./clientErrors";
 import { getAuth } from "firebase-admin/auth";
 import { listWorkspacePage, updateWorkspace, workspaceStats, WorkspaceMissing } from "./workspace";
+import { businessEmailBrand, notifyEmail, platformEmailBrand, render } from "./notify";
 
 // Platform admin tools for the shared directory: every listing and every directory booking, with
 // edit and delete. Admins are the verified accounts in ADMIN_EMAILS (comma-separated), the same
@@ -78,6 +79,24 @@ export function createAdminRouter() {
     const { grantPlan } = await import("./billing");
     await grantPlan(uid, plan as any, "", `Set by ${req.user?.email || "an admin"}`);
     res.json({ ok: true, plan });
+  }));
+
+  // Branded emails (Admin → Branding): a preview of Frilensa's own emails and of an email a business sends
+  // its clients, and a test sent to the admin. Uses the saved branding.
+  const SAMPLE = {
+    platform: { subject: "Payment reported for INV-1042", heading: "A client reported a payment", lines: ["Reef Films says they paid INV-1042 (FJD 1,125.00) by M-PAiSA, reference MP-88213.", "Check your M-PAiSA account, then confirm the payment in Frilensa."], actionLabel: "Review the payment", actionPath: "/?tab=dashboard" },
+    business: { subject: "Reminder: invoice INV-1042", heading: "A friendly reminder", lines: ["Bula Mere,", "Invoice INV-1042 for FJD 1,125.00 was due on 30 November.", "You can view it and pay online with the button below. Vinaka!"], actionLabel: "View invoice", actionPath: "/", footer: "Reply to this email to contact Reef Films.", poweredBy: "Sent with Frilensa" }
+  };
+  router.get("/email-preview", wrap(async (req, res) => {
+    const platform = render(SAMPLE.platform, await platformEmailBrand());
+    const business = render(SAMPLE.business, businessEmailBrand({ name: "Reef Films", colorTheme: "#7c3aed", logoText: "RF" }));
+    res.json({ platform: platform.html, business: business.html });
+  }));
+  router.post("/email-test", rateLimit({ name: "admin-email-test", max: 10, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    const to = String(req.user!.email || "");
+    if (!isEmail(to)) return res.status(400).json({ error: "Your account has no email address." });
+    await notifyEmail(to, { ...SAMPLE.platform, subject: `[Test] ${SAMPLE.platform.subject}`, footer: "This is a test of Frilensa's branded emails." });
+    res.json({ ok: true, to });
   }));
 
   // Crash reports from the app (server/clientErrors.ts), most recent first.

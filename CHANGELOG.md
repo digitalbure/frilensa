@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.33.0] - 2026-12-03
+
+### Added
+- **Branded emails.** Every email now uses one clean, branded layout that reads well in Gmail, Outlook and Apple Mail, on phones too.
+  - **Frilensa's own emails** (payment reported, new bookings, sign-up and plan emails) use the branding in Admin → Branding: the logo in the header, the primary colour for the header and buttons, the accent colour, and a footer with the support email and footer note. Change the branding once and every email follows.
+  - **Emails a business sends its clients** (payment reminders and booking acknowledgements) use that business's own colour and logo, with a small "Sent with Frilensa". Invoices and quotes sent by email now show the business's logo too.
+- **Preview and test** in Admin → Branding: see how both kinds of email look, and send yourself a test.
+
 ## [4.32.0] - 2026-12-03
 
 ### Added

@@ -39,6 +39,8 @@ export interface SendDocumentEmailPayload {
   attachPdfBase64?: string;
   pdfFilename?: string;
   onlinePortalUrl?: string;
+  /** The business's logo as a public https image (email apps block embedded images). */
+  emailLogoUrl?: string;
 }
 
 export interface EmailDispatchResult {
@@ -318,6 +320,7 @@ Sent using Frilensa (frilensa.com)
       
       <!-- Top Banner -->
       <div class="header-banner">
+        ${/^https:\/\/[^\s"'<>]+$/.test(payload.emailLogoUrl || '') ? `<img src="${payload.emailLogoUrl}" alt="${business.name}" height="44" style="display:block;height:44px;width:auto;max-width:200px;border:0;margin:0 0 10px;background:#ffffff;border-radius:8px;padding:4px">` : ''}
         <h1 class="biz-title">${business.name}</h1>
         <p class="biz-subtitle">${business.tagline || ''}</p>
         ${tradingAsLine(business) ? `<p class="biz-subtitle">${escapeText(tradingAsLine(business))}</p>` : ''}

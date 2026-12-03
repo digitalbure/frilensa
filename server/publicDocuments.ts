@@ -2,6 +2,7 @@ import express, { type NextFunction, type Response } from "express";
 import { getAdminDb, rateLimit } from "./security";
 import { acceptQuote, reportPayment } from "./portal";
 import { sendDocumentFile } from "./files";
+import { sniff } from "./branding";
 import { payOptions, createPaypalOrder, capturePaypalOrder, PayError } from "./payNow";
 
 // Public "view online" links: /?doc=<shareToken>. Whoever holds the link (the client the document
@@ -58,6 +59,21 @@ export function createPublicDocumentsRouter() {
     if (!d) return res.status(404).json({ error: "This document link isn't valid. Ask the sender for a new link." });
     if (d.status === "draft") return res.status(404).json({ error: "This document hasn't been issued yet. Please check back later or contact the sender." });
     res.json(publicView(d));
+  });
+
+  // The business's logo, as a real image for email apps (they block embedded data: images). Only for an
+  // issued document, only PNG, JPEG or WebP (checked by their bytes), never SVG or anything else.
+  router.get("/:token/logo", async (req, res) => {
+    const d = await findSharedDocument(req.params.token);
+    const m = d && d.status !== "draft" && typeof d.businessLogoUrl === "string" ? d.businessLogoUrl.match(/^data:image\/(?:png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
+    const buf = m ? Buffer.from(m[1], "base64") : null;
+    const type = buf && buf.length <= 1_500_000 ? sniff(buf) : null;
+    if (!buf || !type) return res.status(404).json({ error: "No logo." });
+    res.setHeader("Content-Type", type);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(buf);
   });
 
   // Receipts attached to the document's reimbursable expense lines.

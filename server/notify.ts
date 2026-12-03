@@ -1,6 +1,9 @@
 import { getAuth } from "firebase-admin/auth";
 import { getAdminDb, escapeHtml, isEmail } from "./security";
 import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
+import { renderEmail, safeColor, type EmailBrand } from "../src/lib/emailLayout";
+import { getBranding } from "./branding";
+import type { Business } from "../src/types";
 
 // Email notifications for things that happen while the consultant isn't looking at the app:
 // payments reported, quotes accepted, client messages, directory bookings.
@@ -31,23 +34,53 @@ export interface Notice {
   footer?: string;      // replaces the "turn these emails off" line (e.g. for emails to clients)
   fromName?: string;    // sender name shown to the recipient (default "Frilensa")
   replyTo?: string;     // replies go here (e.g. the business's email)
+  /** The business's brand for emails a business sends to its clients; Frilensa's own otherwise. */
+  brand?: EmailBrand;
+  /** Small print for emails sent through Frilensa for someone else ("Sent with Frilensa"). */
+  poweredBy?: string;
 }
 
-export function render(n: Notice) {
-  const lines = n.lines.map(l => `<p style="margin:0 0 10px;font-size:14px;line-height:1.5;color:#334155">${escapeHtml(l)}</p>`).join("");
-  const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:24px">
-<h1 style="margin:0 0 14px;font-size:18px;color:#0f172a">${escapeHtml(n.heading)}</h1>${lines}
-${n.actionLabel ? `<p style="margin:20px 0 0"><a href="${escapeHtml(appUrl(n.actionPath))}" style="background:#0284c7;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600">${escapeHtml(n.actionLabel)}</a></p>` : ""}
-<p style="margin:22px 0 0;font-size:11px;color:#94a3b8">${escapeHtml(n.footer ?? "You can turn these emails off in Frilensa under Settings → Notifications.")}</p>
-</div></body></html>`;
-  const text = `${n.heading}\n\n${n.lines.join("\n")}${n.actionLabel ? `\n\n${n.actionLabel}: ${appUrl(n.actionPath)}` : ""}`;
-  return { html, text };
+/** Frilensa's own brand (Admin → Branding) for its emails. */
+export async function platformEmailBrand(): Promise<EmailBrand> {
+  const b = await getBranding();
+  const logo = b.logoType === "image" && b.logoUrl ? (b.logoUrl.startsWith("http") ? b.logoUrl : appUrl(b.logoUrl)) : "";
+  return {
+    name: b.name || "Frilensa", logoUrl: logo, primaryColor: safeColor(b.primaryColor, "#0284c7"), accentColor: safeColor(b.accentColor, "#14b8a6"),
+    logoText: b.logoText || "", supportEmail: b.supportEmail || "", footerNote: b.footerNote || ""
+  };
+}
+
+/**
+ * A business's brand for emails it sends to its clients through Frilensa. Its logo needs a public https address:
+ * pass `logoUrl` (e.g. the logo route of a document it sent), or the business's own https logo is used.
+ */
+export function businessEmailBrand(business: Partial<Business> | undefined, logoUrl = ""): EmailBrand {
+  const own = typeof business?.logoUrl === "string" && /^https:\/\//.test(business.logoUrl) ? business.logoUrl : "";
+  return {
+    name: business?.name || "Your supplier",
+    logoUrl: business?.logoType === "image" || business?.logoUrl ? (logoUrl || own) : "",
+    primaryColor: safeColor(business?.colorTheme, "#0284c7"),
+    accentColor: "#0f172a",
+    logoText: business?.logoText || "",
+    supportEmail: "",
+    footerNote: ""
+  };
+}
+
+/** The branded email for a notice (Frilensa's brand unless the notice carries a business's). */
+export function render(n: Notice, brand: EmailBrand) {
+  return renderEmail(brand, {
+    heading: n.heading,
+    lines: n.lines,
+    ...(n.actionLabel ? { action: { label: n.actionLabel, url: appUrl(n.actionPath) } } : {}),
+    footer: n.footer ?? "You can turn these emails off in Frilensa under Settings → Notifications.",
+    ...(n.poweredBy ? { poweredBy: n.poweredBy } : {})
+  });
 }
 
 async function deliver(key: string, to: string, n: Notice) {
   if (!emailConfigured() || !isEmail(to) || !allowSend(key)) return;
-  const { html, text } = render(n);
+  const { html, text } = render(n, n.brand || await platformEmailBrand());
   const result = await sendEmail({
     fromEmail: emailFrom("noreply@frilensa.com"),
     fromName: (n.fromName || "").replace(/[\r\n<>"]/g, "").slice(0, 80) || emailFromName("Frilensa"),

@@ -1,5 +1,6 @@
 import { explainEmailError, emailConfigured, emailFrom, emailFromName, generateDocumentEmailHtml, sendEmail, type SendDocumentEmailPayload } from "../src/lib/transactionalEmailServer";
 import { escapeHtml, isEmail } from "./security";
+import { appUrl } from "./notify";
 
 // Sends a quote, invoice or receipt to a client. Used by POST /api/email/send-document and the daily job.
 
@@ -27,6 +28,11 @@ export async function sendDocumentEmail(payload: SendDocumentEmailPayload): Prom
     return { ok: false, status: 503, error: "Email delivery isn't set up yet. Add RESEND_API_KEY to the server environment, or download the PDF and send it yourself." };
   }
 
+  // The business's logo for the email header: served from the document's own public link (email apps block
+  // embedded images), or the business's https logo.
+  const token = /^[A-Za-z0-9_-]{16,64}$/.test(document.shareToken || "") ? document.shareToken! : "";
+  const hasImage = business.logoType === "image" || !!business.logoUrl;
+  payload = { ...payload, emailLogoUrl: !hasImage ? "" : /^https:\/\//.test(business.logoUrl || "") ? business.logoUrl : token && /^data:image\//.test(business.logoUrl || "") ? appUrl(`/api/public/documents/${encodeURIComponent(token)}/logo`) : "" };
   // HTML is rendered from an escaped copy so user-entered text can't inject markup.
   const { subject, text } = generateDocumentEmailHtml(payload);
   const escapeDeep = (v: any): any => typeof v === "string" ? escapeHtml(v)

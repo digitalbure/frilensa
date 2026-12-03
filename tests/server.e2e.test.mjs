@@ -1363,6 +1363,27 @@ try {
     assert.equal(open.drafts.length, 8); assert.equal(open.drafts.find(p => p.n === 1).status, 'approved');
     await mk(A, `/campaigns/${slug}`, 'DELETE');
   });
+  await check('branded emails: preview and test for admins, the branded layout, and business logos served for email apps', async () => {
+    assert.equal((await fetch(`${API}/api/admin/email-preview`, { headers: auth(B) })).status, 403);
+    const pv = await j(await fetch(`${API}/api/admin/email-preview`, { headers: auth(A) }));
+    assert.equal(pv.status, 200); assert.match(pv.body.platform, /role="presentation"/); assert.match(pv.body.business, /Sent with Frilensa/); assert.match(pv.body.business, /#7c3aed/);
+    assert.equal((await fetch(`${API}/api/admin/email-test`, { method: 'POST', headers: auth(B) })).status, 403);
+    assert.equal((await fetch(`${API}/api/admin/email-test`, { method: 'POST', headers: auth(A) })).status, 200);
+    const sent = await emailTo(A.email, /^\[Test\] Payment reported/);
+    assert.match(sent.html, /role="presentation"/); assert.match(sent.html, /This is a test of Frilensa&#39;s branded emails/); assert.ok(!/class="/.test(sent.html));
+    // A business logo, served from an issued document's link as a real image
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const T1 = 'logoTokenAAAAAAAAAAAAAAA', T2 = 'logoTokenBBBBBBBBBBBBBBB', T3 = 'logoTokenCCCCCCCCCCCCCCC';
+    await put(`documents/${A.uid}_logo1`, { id: 'logo1', consultantId: A.uid, shareToken: T1, status: 'sent', type: 'invoice', businessLogoUrl: `data:image/png;base64,${png}` });
+    await put(`documents/${A.uid}_logo2`, { id: 'logo2', consultantId: A.uid, shareToken: T2, status: 'draft', type: 'invoice', businessLogoUrl: `data:image/png;base64,${png}` });
+    await put(`documents/${A.uid}_logo3`, { id: 'logo3', consultantId: A.uid, shareToken: T3, status: 'sent', type: 'invoice', businessLogoUrl: `data:image/svg+xml;base64,${Buffer.from('<svg onload="alert(1)"/>').toString('base64')}` });
+    const ok = await fetch(`${API}/api/public/documents/${T1}/logo`);
+    assert.equal(ok.status, 200); assert.equal(ok.headers.get('content-type'), 'image/png'); assert.match(ok.headers.get('content-security-policy'), /sandbox/);
+    assert.equal(Buffer.from(await ok.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+    assert.equal((await fetch(`${API}/api/public/documents/${T2}/logo`)).status, 404, 'a draft document served its logo');
+    assert.equal((await fetch(`${API}/api/public/documents/${T3}/logo`)).status, 404, 'an SVG was served');
+    assert.equal((await fetch(`${API}/api/public/documents/notARealTokenXXXXXXXX/logo`)).status, 404);
+  });
   await check('app branding: anyone reads it, only admins change it', async () => {
     const pub = await j(await fetch(`${API}/api/public/branding`));
     assert.equal(pub.status, 200); assert.equal(pub.body.branding.name, 'Frilensa'); assert.equal(pub.body.branding.logoType, 'default');

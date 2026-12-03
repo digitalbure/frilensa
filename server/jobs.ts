@@ -6,7 +6,7 @@ import { purgeOldActivity } from "./analytics";
 import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { sendDocumentEmail, sendgridConfigured } from "./documentEmail";
-import { appUrl, render } from "./notify";
+import { appUrl, businessEmailBrand, render } from "./notify";
 import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
 import { runDueRetainers, todayIn } from "../src/lib/retainers";
 import { planReminders, reminderMessage, type PlannedReminder } from "../src/lib/reminders";
@@ -106,8 +106,9 @@ async function sendReminder(plan: PlannedReminder, consultantEmail: string, ccMe
     lines: msg.lines,
     actionLabel: "View invoice",
     actionPath: token ? `/?doc=${encodeURIComponent(token)}` : "/",
-    footer: `Sent by ${business?.name || "your supplier"} using Frilensa. Reply to this email to contact them.`
-  });
+    footer: `Reply to this email to contact ${business?.name || "your supplier"}.`,
+    poweredBy: "Sent with Frilensa"
+  }, businessEmailBrand(business, token ? appUrl(`/api/public/documents/${encodeURIComponent(token)}/logo`) : ""));
   const replyTo = isEmail(business?.email) ? business!.email : isEmail(consultantEmail) ? consultantEmail : undefined;
   return sendEmail({
     fromEmail: emailFrom("invoices@frilensa.com"),

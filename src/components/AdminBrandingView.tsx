@@ -316,8 +316,54 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
             </div>
           </div>
           <p className="text-[10px] text-slate-500">The browser tab and home screen need an image, so they use the standard icon unless you upload a logo. Uploading makes square app icons for you: the home screen icon puts your logo on the primary colour, sized so Android's round and squircle shapes don't cut it off. Phones that already installed the app may keep the old icon until it's reinstalled.</p>
-        </section>
+                </section>
       </div>
+      <EmailPreview showToast={showToast} />
     </div>
+  );
+}
+
+/** How Frilensa's emails and a business's emails look with the saved branding, and a test to the admin. */
+function EmailPreview({ showToast }: { showToast: (msg: string) => void }) {
+  const [html, setHtml] = useState<{ platform: string; business: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const load = () => fetch('/api/admin/email-preview').then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || `Request failed (${r.status})`); setHtml(b); setProblem(null); }).catch(e => setProblem(e.message));
+  useEffect(() => { load(); }, []);
+  const test = async () => {
+    setSending(true);
+    try {
+      const r = await fetch('/api/admin/email-test', { method: 'POST' });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b?.error || `Request failed (${r.status})`);
+      showToast(`Test email sent to ${b.to}.`);
+    } catch (e: any) { showToast(e.message); } finally { setSending(false); }
+  };
+  const frame = (title: string, srcDoc: string, note: string) => (
+    <div className="space-y-1.5 min-w-0">
+      <p className="text-[11px] font-bold text-slate-300">{title}</p>
+      <iframe title={title} srcDoc={srcDoc} sandbox="" className="w-full h-[420px] rounded-xl border border-slate-800 bg-white" />
+      <p className="text-[10px] text-slate-500">{note}</p>
+    </div>
+  );
+  return (
+    <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 mt-4" data-testid="email-preview">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Mail className="w-4 h-4 text-sky-300" /> Emails</h3>
+        <div className="flex gap-1.5">
+          <button type="button" onClick={load} className="px-3 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Refresh</button>
+          <button type="button" disabled={sending} onClick={test} className="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"><Mail className="w-3.5 h-3.5" /> {sending ? 'Sending…' : 'Send me a test'}</button>
+        </div>
+      </div>
+      <p className="text-xs text-slate-400">Every email uses one branded layout. Frilensa's own emails use the branding above (logo, colours, support email and footer note); save it, then press Refresh. Emails a business sends its clients (reminders, booking acknowledgements, invoices) use that business's own logo and colour.</p>
+      {problem && <p className="text-xs text-rose-300">{problem}</p>}
+      {!html && !problem && <p className="text-xs text-slate-400">Loading…</p>}
+      {html && (
+        <div className="grid md:grid-cols-2 gap-3">
+          {frame("Frilensa's emails", html.platform, 'For example: payment reported, new booking, sign-up and plan emails.')}
+          {frame("A business's email to its client", html.business, 'Example business "Reef Films" with a purple brand colour.')}
+        </div>
+      )}
+    </section>
   );
 }

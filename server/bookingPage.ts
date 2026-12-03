@@ -4,7 +4,7 @@ import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { readWorkspace } from "./workspace";
-import { notifyEmail, later } from "./notify";
+import { businessEmailBrand, notifyEmail, later } from "./notify";
 import { bookingFormWithAvailability, checkDate, saveBookingRequest } from "./bookings";
 import { bookableServices, bookingQuestions, checkBooking, BookingError } from "../src/lib/bookings";
 import { formatMoney } from "../src/lib/payNow";
@@ -164,7 +164,9 @@ export function createPublicBookingRouter() {
         actionPath: "",
         fromName: business.name || "Frilensa",
         replyTo: business.email,
-        footer: `Sent by Frilensa for ${business.name || "the business"}. Reply to this email to contact them.`
+        footer: `Reply to this email to contact ${business.name || "the business"}.`,
+        poweredBy: "Sent with Frilensa",
+        brand: businessEmailBrand(business)
       }));
     }
     res.json({ ok: true, ref: request.ref, afterMessage: business.booking?.afterMessage || "" });
