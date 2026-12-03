@@ -143,7 +143,17 @@ const fakeClaude = http.createServer((req, res) => {
     const last = r.messages[r.messages.length - 1];
     const results = Array.isArray(last.content) ? last.content.filter(c => c.type === 'tool_result') : [];
     let out;
-    if (r.output_config?.format) {
+    if (r.output_config?.format?.schema?.properties?.ideas) {
+      // Marketing Brain ideas: one with a real source, one with an invented link, one plain. A request marked NOSEARCH
+      // gets "web search isn't enabled" when it asks for the search tool.
+      const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
+      const searching = (r.tools || []).some(t => t.name === 'web_search');
+      if (searching && /NOSEARCH/.test(text)) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'The web search tool is not enabled.' } })); }
+      const idea = (over) => ({ title: 'Idea', type: 'season', boldness: 'safe', why: 'Because it is timely.', hook: 'A good hook.', postIdeas: ['one', 'two', 'three'], visualIdea: 'A picture', goal: 'seasonal', audienceId: 'x', channels: ['facebook'], suggestedStart: '', weeks: 2, sourceTitle: '', sourceUrl: '', sourceDate: '', risk: '', ...over });
+      const ideas = [idea({ title: 'Christmas close-out' }), idea({ title: 'El Niño water saving', type: 'trend', boldness: 'outrageous', sourceTitle: 'El Niño update', sourceUrl: 'https://news.example.com/elnino', sourceDate: '2026-12-01' }), idea({ title: 'New tax rule', type: 'compliance', sourceUrl: 'https://invented.example.com/rule' })];
+      const blocks = searching ? [{ type: 'server_tool_use', id: 'srv1', name: 'web_search', input: { query: 'Fiji small business news' } }, { type: 'web_search_tool_result', tool_use_id: 'srv1', content: [{ type: 'web_search_result', url: 'https://news.example.com/elnino', title: 'El Niño update', page_age: 'December 1, 2026' }] }] : [];
+      out = reply([...blocks, { type: 'text', text: JSON.stringify({ ideas }) }]);
+    } else if (r.output_config?.format) {
       // Marketing Brain drafts: one entry per numbered post in the request; post 2 carries problems to flag.
       const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
       if (/REFUSE/.test(text)) out = reply([], 'refusal');
@@ -1376,6 +1386,64 @@ try {
     // Opening the campaign brings its drafts back
     const open = (await j(await mk(A, `/campaigns/${slug}`))).body;
     assert.equal(open.drafts.length, 8); assert.equal(open.drafts.find(p => p.n === 1).status, 'approved');
+    await mk(A, `/campaigns/${slug}`, 'DELETE');
+  });
+  await check('Marketing Brain ideas: the Brain suggests campaigns on request or weekly, checks them, and nothing is made without an admin', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    for (const [m, p] of [['GET', '/ideas'], ['POST', '/ideas/generate'], ['GET', '/ideas/settings'], ['PUT', '/ideas/settings']]) assert.equal((await mk(B, p, m, m === 'GET' ? undefined : {})).status, 403, `${m} ${p} open to a non-admin`);
+    assert.deepEqual((await j(await mk(A, '/ideas/settings'))).body.settings, { autoSuggest: false, useNews: true, focus: '', lastAutoRun: '' });
+    assert.equal((await j(await mk(A, '/ideas/settings', 'PUT', { focus: 'Fiji MSMEs' }))).body.settings.focus, 'Fiji MSMEs');
+
+    // Asking for ideas searches the news, and only a link the search found survives as a source
+    const before = claudeCalls.length;
+    const g = await j(await mk(A, '/ideas/generate', 'POST', { note: 'water supply' }));
+    assert.equal(g.status, 200, JSON.stringify(g.body)); assert.equal(g.body.searched, true); assert.equal(g.body.ideas.length, 3);
+    const call = claudeCalls[before];
+    assert.ok(call.tools.some(t => t.name === 'web_search')); assert.equal(call.model, 'claude-opus-5-5'); assert.equal(call.output_config.format.type, 'json_schema');
+    assert.match(call.system[0].text, /search the web/); assert.match(call.messages[0].content, /Christmas Day/); assert.match(call.messages[0].content, /water supply/); assert.match(call.messages[0].content, /Fiji MSMEs/);
+    assert.ok(!JSON.stringify(call).includes(B.email) && !JSON.stringify(call).includes(A.email), "someone's details sent to Claude");
+    const [plain, trend, rule] = g.body.ideas;
+    assert.deepEqual(plain.flags, []); assert.equal(plain.status, 'new');
+    assert.equal(trend.source.url, 'https://news.example.com/elnino'); assert.ok(trend.flags.some(f => /sensitive/i.test(f)) && trend.flags.some(f => /Out-of-the-box/.test(f)));
+    assert.equal(rule.source, undefined); assert.ok(rule.flags.some(f => /not one the search found/.test(f)) && rule.flags.some(f => /no source/.test(f)));
+    assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0, 'an idea made a campaign by itself');
+
+    // Save, dismiss and plan: dismissed ideas leave the list
+    assert.equal((await mk(A, `/ideas/${plain.id}`, 'PATCH', { status: 'saved' })).status, 200);
+    assert.equal((await mk(A, `/ideas/${trend.id}`, 'PATCH', { status: 'dismissed' })).status, 200);
+    assert.equal((await mk(A, `/ideas/${rule.id}`, 'PATCH', { status: 'nonsense' })).status, 400); assert.equal((await mk(A, '/ideas/nope', 'PATCH', { status: 'saved' })).status, 404);
+    const list = (await j(await mk(A, '/ideas'))).body.ideas;
+    assert.deepEqual(list.map(i => [i.title, i.status]).sort(), [['Christmas close-out', 'saved'], ['New tax rule', 'new']]);
+
+    // When the search tool isn't available the Brain still suggests, says so, and flags news-based ideas
+    const g2 = await j(await mk(A, '/ideas/generate', 'POST', { note: 'NOSEARCH' }));
+    assert.equal(g2.status, 200, JSON.stringify(g2.body)); assert.equal(g2.body.searched, false);
+    assert.ok(g2.body.ideas.find(i => i.type === 'trend').flags.some(f => /not searched/.test(f)));
+    assert.ok(claudeCalls.at(-1).tools === undefined, 'the retry still asked for the search tool');
+    // The "Check current news" setting turns the search off
+    await mk(A, '/ideas/settings', 'PUT', { useNews: false });
+    const n0 = claudeCalls.length; assert.equal((await j(await mk(A, '/ideas/generate', 'POST', {}))).body.searched, false); assert.equal(claudeCalls[n0].tools, undefined);
+    await mk(A, '/ideas/settings', 'PUT', { useNews: true });
+
+    // Auto-suggest: off, nothing; on, the daily job asks once, then not again for a week
+    const daily = async () => (await j(await fetch(`${API}/api/jobs/daily`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }))).body;
+    const c0 = claudeCalls.length; assert.equal((await daily()).ideasSuggested, 0); assert.equal(claudeCalls.length, c0, 'asked Claude with Auto-suggest off');
+    await mk(A, '/ideas/settings', 'PUT', { autoSuggest: true });
+    assert.equal((await daily()).ideasSuggested, 3); const c1 = claudeCalls.length;
+    assert.equal((await daily()).ideasSuggested, 0); assert.equal(claudeCalls.length, c1, 'asked twice in one week');
+    assert.match((await j(await mk(A, '/ideas/settings'))).body.settings.lastAutoRun, /^\d{4}-\d{2}-\d{2}$/);
+    await mk(A, '/ideas/settings', 'PUT', { autoSuggest: false });
+
+    // Posting by hand: an approved post can be marked posted and unmarked; nothing else about it changes
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief: { name: 'Hand test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-05-03', weeks: 1 } })).status, 201);
+    const slug = 'hand-test-270503'; await mk(A, `/campaigns/${slug}/drafts`, 'POST', {});
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { posted: true })).status, 409, 'an unapproved post was marked posted');
+    const ap = (await j(await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { status: 'approved' }))).body.draft;
+    const pd = (await j(await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { posted: true }))).body.draft;
+    assert.ok(pd.postedAt); assert.equal(pd.postedBy, A.email); assert.equal(pd.status, 'approved'); assert.equal(pd.updatedAt, ap.updatedAt, 'marking posted changed the approved post');
+    const un = (await j(await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { posted: false }))).body.draft;
+    assert.equal(un.postedAt, undefined); assert.equal((await j(await mk(A, `/campaigns/${slug}`))).body.drafts.find(d => d.n === 1).postedAt, undefined);
     await mk(A, `/campaigns/${slug}`, 'DELETE');
   });
   await check('Marketing Brain posting: connect a Page, schedule approved posts, and the job sends each once, only if still approved', async () => {

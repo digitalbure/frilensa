@@ -111,7 +111,31 @@ never reaches the browser):
 Drafts are stored on the campaign (`marketing_campaigns/{slug}.drafts`). No one's data is sent to Claude: only
 the brand kit and the campaign brief.
 
+## Ideas: the Brain suggests campaigns
+
+Admin → Marketing → Ideas (`server/marketingIdeas.ts`, `src/lib/marketingIdeas.ts`, collection `marketing_ideas`).
+
+- **AI recommend**: "Recommend ideas" asks Claude (`claude-opus-5-5`, structured output, refusal fallback, the brand kit in a cached
+  system prompt) for six ideas, spread across the calendar, app features and experience, industry and service content,
+  rules and compliance, and news and trends. The calendar (`upcomingOccasions`) lists dates that are fixed or can be
+  worked out (New Year, Easter, Fiji Day, Christmas, Black Friday, MSME Day, cyclone season, year-end); anything else
+  is Claude's own judgement and is flagged. Ideas already suggested are sent back so rounds don't repeat.
+- **Check current news**: when on, Claude gets the web search tool (needs web search enabled for the Anthropic
+  organisation; if it isn't, the round runs without news and says so). A source link is kept only if it is one the
+  search returned.
+- **Auto-suggest**: when on, the daily job (`runAutoSuggest`) asks for a round once every 7 days. The "keep in mind"
+  note applies to every round.
+- **Checks in code** (`cleanIdea`, `checkIdea`): bad enums and audiences fall back safely; invented links are removed
+  and flagged; rule, tax or deadline claims with no source, sensitive topics (hardship, disasters, politics, religion),
+  guarantee claims, numbers not in the kit, "out of the box" ideas, and news ideas made without a search are all flagged.
+- **Nothing is made or posted by an idea.** "Plan campaign" fills in New campaign (`briefFromIdea`) for an admin to
+  review and save. No one's data is sent to Claude.
+- Posting by hand: copy an approved post, post it, then **Mark as posted** (`PATCH …/drafts/{n}` with `posted`), which
+  doesn't change the approved text.
+
 ## Stage 3: scheduling and posting to Facebook
+
+Parked for now: hidden unless "Show auto-posting to Facebook" is ticked at the bottom of Admin → Marketing.
 
 Approved Facebook posts can be scheduled in Admin → Marketing → (campaign) → each approved draft, and sent to the
 business's own Facebook Page by Frilensa itself (no third-party scheduler). Other channels keep "Copy post".

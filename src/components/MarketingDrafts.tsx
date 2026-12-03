@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Copy, PenLine, RotateCcw, Sparkles, X } from 'luc
 import { CHANNELS, postText, type Campaign, type DraftPost } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import type { ScheduledPost } from '../lib/marketingSchedule';
-import ScheduleBox from './MarketingScheduleBox';
+import ScheduleBox, { autopostVisible } from './MarketingScheduleBox';
 
 // Stage 2 of the Marketing Brain: Claude drafts each post; a person edits, approves or rejects it.
 // Flagged drafts need an explicit "I've checked it" to approve. Approved Facebook posts can be scheduled here
@@ -80,7 +80,7 @@ export default function MarketingDrafts({ campaign, initial, showToast }: { camp
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-bold text-slate-100 flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-sky-300" /> Drafts</p>
-          <p className="text-xs text-slate-400">Claude writes each post from the brand kit; you check, edit and approve. Flagged posts need a closer look. Approved Facebook posts can be scheduled; other channels use "Copy post".</p>
+          <p className="text-xs text-slate-400">Claude writes each post from the brand kit; you check, edit and approve. Flagged posts need a closer look. Copy each approved post and post it yourself, then mark it as posted.</p>
         </div>
         {approved.length > 0 && (
           <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(approvedText); showToast(`${approved.length} approved post${approved.length === 1 ? '' : 's'} copied.`); trackAction('marketing_copy_approved'); } catch {} }}
@@ -155,9 +155,10 @@ function DraftCard({ d, campaign, disabled, onSave, onRedo, slug, item, postingO
         {d.status === 'approved' && <button type="button" disabled={disabled} onClick={() => onSave(d.n, { status: 'draft' })} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">Unapprove</button>}
         {d.status !== 'rejected' && <button type="button" disabled={disabled} onClick={() => onSave(d.n, { status: 'rejected' })} className="px-3 py-2 rounded-lg bg-slate-800 text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer"><X className="w-3.5 h-3.5" /> Reject</button>}
         <button type="button" disabled={disabled} onClick={() => setShowRedo(v => !v)} className="px-3 py-2 rounded-lg bg-slate-800 text-sky-300 text-xs font-bold flex items-center gap-1 cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Redraft</button>
+        {d.status === 'approved' && <button type="button" disabled={disabled} onClick={() => onSave(d.n, { posted: !d.postedAt })} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${d.postedAt ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-200'}`}><Check className="w-3.5 h-3.5" /> {d.postedAt ? `Posted ${d.postedAt.slice(0, 10)}` : 'Mark as posted'}</button>}
         {d.status === 'approved' && <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(postText({ copy: d.copy, hashtags: d.hashtags }, p)); } catch {} }} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy post</button>}
       </div>
-      <ScheduleBox slug={slug} draft={d} planned={p} item={item} postingOn={postingOn} onItem={onItem} showToast={showToast} />
+      {autopostVisible() && <ScheduleBox slug={slug} draft={d} planned={p} item={item} postingOn={postingOn} onItem={onItem} showToast={showToast} />}
       {showRedo && (
         <div className="flex flex-col sm:flex-row gap-2">
           <input aria-label="What to change" className={input} value={note} onChange={e => setNote(e.target.value)} placeholder="What to change (optional), e.g. shorter, more about M-PAiSA" />

@@ -8,6 +8,10 @@ import { socialCall } from './MarketingPosting';
 // The schedule for one approved post (Marketing Brain stage 3): a Fiji date and time, an optional picture
 // address, and the controls to pause, cancel or post it now. Only Facebook posts can be sent from Frilensa.
 
+/** Auto-posting is parked for now: its screens stay hidden until an admin shows them (per browser). */
+export const autopostVisible = () => { try { return localStorage.getItem('frilensa.marketing.autopost') === '1'; } catch { return false; } };
+export const setAutopostVisible = (on: boolean) => { try { on ? localStorage.setItem('frilensa.marketing.autopost', '1') : localStorage.removeItem('frilensa.marketing.autopost'); } catch { /* per-browser convenience only */ } };
+
 const input = 'bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500';
 const LABEL: Record<ScheduledPost['status'], { text: string; cls: string }> = {
   scheduled: { text: 'Scheduled', cls: 'text-sky-300' }, paused: { text: 'Paused', cls: 'text-slate-300' }, posting: { text: 'Sending…', cls: 'text-sky-300' },

@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.37.0] - 2026-12-03
+
+### Added
+- **Ideas from the Marketing Brain** (Admin → Marketing → Ideas). Press "Recommend ideas" and the Brain thinks about the calendar (Christmas, Easter, Fiji Day, cyclone season and more), what the app does today, your audiences, industry and service content, rules and compliance news, and trends such as El Niño and water supply. It suggests campaigns from safe to out of the box, each with a hook, three post ideas, a visual idea, why now and what to check. Steer a round with a note, and keep standing guidance for every round.
+- **Check current news**: the Brain can search the web for news and rules. A source link is kept only if the search really found it; rules, tax and deadline claims with no source, and sensitive topics, are flagged for checking.
+- **Auto-suggest**: switch it on and the Brain adds a fresh round of ideas to the list about once a week. It never posts or plans anything by itself.
+- **Plan campaign** turns an idea into a new campaign with the angle, opening line and sources filled in. Ideas can be saved, dismissed, and show which campaign they became.
+- **Mark as posted**: after you copy an approved post and post it yourself, mark it as posted so the campaign shows what has gone out.
+
+### Changed
+- Auto-posting to Facebook (from 4.36.0) is hidden by default. Tick "Show auto-posting to Facebook" at the bottom of Admin → Marketing to use it; posts are otherwise copied and posted by hand.
+
 ## [4.36.0] - 2026-12-03
 
 ### Added

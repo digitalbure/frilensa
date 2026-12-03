@@ -3,7 +3,10 @@ import { Check, Copy, Download, Megaphone, Plus, RefreshCw, Sparkles, Trash2 } f
 import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import MarketingDrafts from './MarketingDrafts';
-import MarketingPosting from './MarketingPosting';
+import MarketingPosting, { socialCall } from './MarketingPosting';
+import MarketingIdeas from './MarketingIdeas';
+import { briefFromIdea, type Idea } from '../lib/marketingIdeas';
+import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
 import type { DraftPost } from '../lib/marketingBrain';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
@@ -34,7 +37,9 @@ function CopyButton({ text, what, big }: { text: string; what: string; big?: boo
 }
 
 export default function AdminMarketingView({ showToast }: { showToast: (msg: string) => void }) {
-  const [tab, setTab] = useState<'campaigns' | 'new' | 'kit' | 'posting'>('campaigns');
+  const [tab, setTab] = useState<'campaigns' | 'ideas' | 'new' | 'kit' | 'posting'>('campaigns');
+  const [prefill, setPrefill] = useState<{ brief: Partial<CampaignBrief>; ideaId: string } | null>(null);
+  const [autopost, setAutopost] = useState(autopostVisible());
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [saved, setSaved] = useState<Saved[] | null>(null);
   const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups']; drafts?: DraftPost[] } | null>(null);
@@ -59,7 +64,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   return (
     <div className="space-y-4" data-testid="admin-marketing">
       <div className="flex gap-1.5 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full sm:w-fit">
-        {([['campaigns', 'Campaigns'], ['new', 'New campaign'], ['kit', 'Brand kit'], ['posting', 'Posting']] as const).map(([id, name]) => (
+        {([['campaigns', 'Campaigns'], ['ideas', 'Ideas'], ['new', 'New campaign'], ['kit', 'Brand kit'], ...(autopost ? [['posting', 'Posting'] as const] : [])] as const).map(([id, name]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold cursor-pointer ${tab === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>{name}</button>
         ))}
       </div>
@@ -91,16 +96,18 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
         </div>
       )}
 
-      {tab === 'new' && (kit ? <NewCampaign kit={kit} onSaved={c => { loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
-      {tab === 'posting' && <MarketingPosting showToast={showToast} />}
+      {tab === 'ideas' && <MarketingIdeas showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id }); setTab('new'); }} />}
+      {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'posting' && autopost && <MarketingPosting showToast={showToast} />}
       {tab === 'kit' && (kit ? <KitView kit={kit} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      <label className="flex items-center gap-2 text-[11px] text-slate-500 pt-2"><input type="checkbox" checked={autopost} onChange={e => { setAutopostVisible(e.target.checked); setAutopost(e.target.checked); if (!e.target.checked && tab === 'posting') setTab('campaigns'); }} /> Show auto-posting to Facebook (off: posts are copied and posted by hand)</label>
     </div>
   );
 }
 
-function NewCampaign({ kit, onSaved }: { kit: BrandKit; onSaved: (c: Campaign) => void }) {
+function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Partial<CampaignBrief>; onSaved: (c: Campaign) => void }) {
   const nextMonday = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d.toISOString().slice(0, 10); }, []);
-  const [brief, setBrief] = useState<CampaignBrief>({ name: '', goal: 'signups', audienceId: kit.profile.audiences[0]?.id || '', channels: ['facebook', 'instagram'], startDate: nextMonday, weeks: 2 });
+  const [brief, setBrief] = useState<CampaignBrief>({ name: '', goal: 'signups', audienceId: kit.profile.audiences[0]?.id || '', channels: ['facebook', 'instagram'], startDate: nextMonday, weeks: 2, ...initial });
   const [preview, setPreview] = useState<Campaign | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

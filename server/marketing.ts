@@ -12,6 +12,7 @@ import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
 import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
+import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
 import { buildBrandKit, buildCampaign, checkBrief, checkDraft, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
@@ -36,7 +37,7 @@ class MarketingError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) =>
-  h(req, res).catch(err => err instanceof MarketingError ? res.status(err.status).json({ error: err.message }) : next(err));
+  h(req, res).catch(err => err instanceof MarketingError || err instanceof IdeaError ? res.status(err.status).json({ error: err.message }) : next(err));
 
 /** A file shipped next to the server (the Dockerfile copies the docs in), or "" when it isn't there. */
 function readDoc(relative: string) {
@@ -191,6 +192,14 @@ export function createAdminMarketingRouter() {
     const planned = campaign.posts.find(p => p.n === n);
     if (!current || !planned) throw new MarketingError(404, "No draft for that post yet.");
     const b = req.body || {};
+    // Marking a post as posted (by hand) or not doesn't change what was approved.
+    if (b.posted !== undefined && !["hook", "copy", "hashtags", "altText", "status"].some(k => b[k] !== undefined)) {
+      if (current.status !== "approved") throw new MarketingError(409, "Only an approved post can be marked as posted.");
+      const marked: DraftPost = { ...current };
+      if (b.posted === true) { marked.postedAt = new Date().toISOString(); marked.postedBy = req.user!.email || ""; } else { delete marked.postedAt; delete marked.postedBy; }
+      await ref.update({ "drafts.posts": drafts.map(d => d.n === n ? marked : d) });
+      return res.json({ draft: marked });
+    }
     const changed = ["hook", "copy", "hashtags", "altText"].some(k => b[k] !== undefined);
     const merged = changed ? cleanDraft({ ...current, ...b, n }, new Date().toISOString())! : current;
     const flags = checkDraft(merged, planned, kit, campaign.brief.offer);
@@ -214,6 +223,33 @@ export function createAdminMarketingRouter() {
       await sref.update({ status: "held", heldReason: "The post was changed after it was scheduled. Approve it and schedule it again." });
     }
     res.json({ draft: next });
+  }));
+
+  // ---- Ideas: the Brain suggests campaigns (on request, or weekly with Auto-suggest). Nothing is made or posted. ----
+  router.get("/ideas/settings", wrap(async (_req, res) => { res.json({ settings: await readIdeaSettings() }); }));
+  router.put("/ideas/settings", wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json({ settings: await saveIdeaSettings({ ...(b.autoSuggest !== undefined ? { autoSuggest: b.autoSuggest === true } : {}), ...(b.useNews !== undefined ? { useNews: b.useNews === true } : {}), ...(typeof b.focus === "string" ? { focus: b.focus } : {}) }, req.user!.email || "") });
+  }));
+  router.get("/ideas", wrap(async (_req, res) => {
+    const snap = await getAdminDb().collection(IDEAS).orderBy("createdAt", "desc").limit(120).get();
+    res.json({ ideas: snap.docs.map(d => d.data()).filter((i: any) => i.status !== "dismissed") });
+  }));
+  router.post("/ideas/generate", rateLimit({ name: "marketing-ideas", max: 10, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    const settings = await readIdeaSettings();
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+    const result = await generateIdeas(await currentBrandKit(), { note, focus: settings.focus, useNews: req.body?.useNews === undefined ? settings.useNews : req.body.useNews === true });
+    res.json(result);
+  }));
+  router.patch("/ideas/:id", wrap(async (req, res) => {
+    const ref = getAdminDb().collection(IDEAS).doc(String(req.params.id).slice(0, 60));
+    const snap = await ref.get();
+    if (!snap.exists) throw new MarketingError(404, "Idea not found.");
+    const status = req.body?.status;
+    if (!["new", "saved", "dismissed", "used"].includes(status)) throw new MarketingError(400, "Choose a status.");
+    const campaignSlug = typeof req.body?.campaignSlug === "string" ? req.body.campaignSlug.slice(0, 80) : undefined;
+    await ref.update({ status, ...(campaignSlug ? { campaignSlug } : {}) });
+    res.json({ idea: { ...snap.data(), status, ...(campaignSlug ? { campaignSlug } : {}) } });
   }));
 
   // ---- Stage 3: posting to the Facebook Page ----

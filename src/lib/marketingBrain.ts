@@ -406,6 +406,9 @@ export interface DraftPost {
   updatedAt: string;
   approvedBy?: string;
   approvedAt?: string;
+  /** Marked as posted by hand, when someone posted it themselves from the copied text. */
+  postedAt?: string;
+  postedBy?: string;
 }
 
 /** The JSON shape Claude must return (structured outputs). */
