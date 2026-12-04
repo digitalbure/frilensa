@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.38.1] - 2026-12-04
+
+### Fixed
+- When Claude can't be reached in Admin → Marketing (ideas and post drafts), the message now says what Claude answered (for example a billing, model or network problem) instead of only "couldn't be reached", so the cause can be found and fixed.
+
 ## [4.38.0] - 2026-12-03
 
 ### Added

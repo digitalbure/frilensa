@@ -87,7 +87,11 @@ export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?
     if (err instanceof IdeaError) throw err;
     if (err instanceof Anthropic.AuthenticationError) throw new IdeaError(503, "The Claude API key on the server was refused.");
     if (err instanceof Anthropic.RateLimitError) throw new IdeaError(429, "Claude is busy right now. Wait a minute and try again.");
-    if (err instanceof Anthropic.APIError) throw new IdeaError(502, "Claude couldn't be reached. Try again in a minute.");
+    if (err instanceof Anthropic.APIError) {
+      // Admin-only screen: say what Anthropic answered so the cause (model access, billing, network) can be found.
+      console.error("[marketing ideas] Anthropic error", err.status, err.message);
+      throw new IdeaError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}: ${String(err.message || "").replace(/\s+/g, " ").slice(0, 240)}). Try again in a minute.`);
+    }
     throw err;
   };
   let result, searched = opts.useNews;

@@ -161,7 +161,10 @@ export function createAdminMarketingRouter() {
       if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
       if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
       if (err instanceof Anthropic.BadRequestError) throw new MarketingError(502, `Claude couldn't take this request: ${err.message}`);
-      if (err instanceof Anthropic.APIError) throw new MarketingError(502, "Claude couldn't be reached. Try again in a minute.");
+      if (err instanceof Anthropic.APIError) {
+        console.error("[marketing drafts] Anthropic error", err.status, err.message);
+        throw new MarketingError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}: ${String(err.message || "").replace(/\s+/g, " ").slice(0, 240)}). Try again in a minute.`);
+      }
       throw err;
     });
     if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to write these posts. Change the campaign notes or offer and try again.");
