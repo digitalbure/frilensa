@@ -1816,6 +1816,32 @@ try {
     assert.equal((await ask(f.token, { name: 'Open', email: 'open@example.fj' })).status, 403);
     assert.equal((await json(A, '/api/admin/beta/settings', 'PUT', { enabled: false })).status, 200);
   });
+  await check('sign-in link: emailed only to existing accounts, works once, and is branded', async () => {
+    const ask = email => fetch(`${API}/api/public/sign-in-link`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+    assert.equal((await ask('not-an-email')).status, 400);
+    // Someone with no account gets the same answer and no email.
+    assert.equal((await ask('nobody.here@example.fj')).status, 200);
+    // An existing account gets a branded email with a link back to the app.
+    const before = emails.length;
+    assert.equal((await ask(A.email.toUpperCase())).status, 200);
+    const mail = await emailTo(A.email, /sign-in link/);
+    assert.match(mail.html, /Sign in to /); assert.match(mail.html, /facebook\.com\/FrilensaApp/);
+    const m = mail.html.match(/href="(https:\/\/frilensa\.example\/\?[^"]*mode=signIn[^"]*)"/);
+    assert.ok(m, 'no sign-in link in the email');
+    const url = new URL(m[1].replace(/&amp;/g, '&'));
+    assert.equal(url.searchParams.get('email'), A.email); const oobCode = url.searchParams.get('oobCode'); assert.ok(oobCode);
+    assert.equal(emails.some(e => e.to === 'nobody.here@example.fj'), false, 'a stranger was emailed');
+    // It signs that account in, once.
+    const finish = () => fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithEmailLink?key=x`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: A.email, oobCode }) });
+    const ok = await j(await finish());
+    assert.equal(ok.status, 200); assert.equal(ok.body.localId, A.uid); assert.ok(ok.body.idToken);
+    assert.notEqual((await finish()).status, 200, 'the link worked twice');
+    // Asking again straight away doesn't send another.
+    const count = emails.filter(e => e.to === A.email && /sign-in link/.test(e.subject)).length;
+    assert.equal((await ask(A.email)).status, 200);
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal(emails.filter(e => e.to === A.email && /sign-in link/.test(e.subject)).length, count, 'sent twice within a minute');
+  });
   await check('delete my account removes everything for that account and nothing else', async () => {
     const z = await user('leaving@studio.fj');
     await put(`consultants/${z.uid}`, { consultantEmail: z.email, userProfile: { email: z.email }, recordOrder: { clients: ['zc1'] } });

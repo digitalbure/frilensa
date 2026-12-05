@@ -32,6 +32,7 @@ import { createAdminMarketplaceRouter, createMarketplaceRouter, createPublicMark
 import { createAccountRouter } from "./server/account";
 import { createAccountAccessRouter, createAdminAccessRouter, createPublicRegistrationRouter } from "./server/access";
 import { createAdminBetaRouter, createPublicBetaRouter } from "./server/betaAccess";
+import { createPublicSignInLinkRouter } from "./server/signInLink";
 import { createAdminBrandingRouter, createPublicBrandingRouter, manifestHandler } from "./server/branding";
 import { createAdminPlatformConfigRouter, createPublicPlatformConfigRouter, moduleGate } from "./server/platformConfig";
 import { createAdminBillingRouter, createBillingRouter, serverFeatureProblem, useAiScan } from "./server/billing";
@@ -267,6 +268,7 @@ async function startServer() {
   app.use("/api/marketplace", express.json({ limit: "3mb" }), createMarketplaceRouter());
   app.use("/api/public/registration", express.json({ limit: "2kb" }), createPublicRegistrationRouter());
   app.use("/api/public/beta", express.json({ limit: "4kb" }), createPublicBetaRouter());
+  app.use("/api/public/sign-in-link", express.json({ limit: "2kb" }), createPublicSignInLinkRouter());
   app.use("/api/account", express.json({ limit: "2kb" }), createAccountAccessRouter());
   app.use("/api/account", express.json({ limit: "2kb" }), createAccountRouter());
   app.use("/api/admin", express.json({ limit: "20kb" }), createAdminRouter());

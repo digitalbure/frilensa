@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.41.0] - 2026-12-05
+
+### Added
+- **Sign in with an emailed link**: on the sign-in page, enter your email and tap "No password? Email me a sign-in link". Frilensa emails a branded link; tapping it signs you in, with no password. The link works once and expires in about an hour, and it signs you in on whichever device opens it. Password sign-in and Google sign-in work as before.
+
+### Security
+- The sign-in link is only ever emailed to an address that already has an account, and the page answers the same either way, so it can't be used to send email to strangers or to find out who has an account. It is rate-limited, and new accounts still follow the sign-up rules (open, invite-only, closed).
+
 ## [4.40.0] - 2026-12-05
 
 ### Added

@@ -410,3 +410,10 @@ export async function requestBetaAccess(input: { name: string; email: string; fo
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(b?.error || 'Couldn’t send your request. Please try again.');
 }
+
+/** Emails a one-time sign-in link to an existing account. The reply is the same whether or not the address has an account. */
+export async function requestSignInLink(email: string): Promise<void> {
+  const r = await fetch('/api/public/sign-in-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(b?.error || 'Couldn\u2019t send the link. Please try again.');
+}

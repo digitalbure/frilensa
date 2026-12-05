@@ -6,7 +6,7 @@ import {
   UserPlus, UserCheck, Ban, Key, Eye, EyeOff, Clock, ShieldAlert, X, Copy
 } from 'lucide-react';
 import { UserProfile, PlatformSettings } from '../types';
-import { fetchRegistrationMode, checkInviteCode, rememberInviteCode } from '../lib/api';
+import { fetchRegistrationMode, checkInviteCode, rememberInviteCode, requestSignInLink } from '../lib/api';
 import BetaRequestForm from './BetaRequestForm';
 import { DEFAULT_PLATFORM_SETTINGS } from '../data/mockData';
 import { 
@@ -18,7 +18,9 @@ import {
   sendUserVerificationEmail,
   sendUserPasswordResetEmail,
   checkEmailVerificationStatus,
-  verifyEmailActionCode
+  verifyEmailActionCode,
+  isSignInWithEmailLink,
+  signInWithEmailLink
 } from '../lib/firebase';
 import { startPortalSessionWithPin, type PortalSession } from '../lib/api';
 import BrandMark from './BrandMark';
@@ -432,6 +434,61 @@ export default function AuthView({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Sign in with an emailed link (no password). The link comes back to this page with ?mode=signIn&oobCode=…
+  const [linkSending, setLinkSending] = useState(false);
+  const [linkToFinish, setLinkToFinish] = useState('');
+
+  const finishLinkSignIn = async (address: string, href: string) => {
+    setError('');
+    setLoading(true);
+    try {
+      const cred = await signInWithEmailLink(auth, address.trim(), href);
+      const user = cred.user;
+      try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
+      onSignIn({
+        name: user.displayName || '',
+        email: user.email || address,
+        tin: '', phone: '', emailVerified: true, phoneVerified: false,
+        defaultCurrency: 'FJD', defaultVatRate: 12.5, onboardingCompleted: true,
+      }, false);
+    } catch (err: any) {
+      console.warn('Sign-in link error:', err);
+      setLinkToFinish('');
+      setError(err?.code === 'auth/invalid-email' || err?.code === 'auth/invalid-action-code' || err?.code === 'auth/expired-action-code'
+        ? 'This sign-in link has expired, was already used, or is for a different email. Ask for a new one below.'
+        : (err?.message || 'Couldn’t sign in with that link. Ask for a new one below.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isSignInWithEmailLink(auth, window.location.href)) return;
+    setAuthMode('signin');
+    const fromLink = new URLSearchParams(window.location.search).get('email') || '';
+    if (fromLink) { setEmail(fromLink); finishLinkSignIn(fromLink, window.location.href); }
+    else { setLinkToFinish(window.location.href); setSuccessInfo('Enter the email this link was sent to, then tap Finish signing in.'); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSignInLink = async () => {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      setError('Enter your email address first, then tap Email me a sign-in link.');
+      return;
+    }
+    setError('');
+    setSuccessInfo('');
+    setLinkSending(true);
+    try {
+      await requestSignInLink(email.trim());
+      setSuccessInfo(`If ${email.trim()} has a Frilensa account, a sign-in link is on its way. It can take a minute, and may land in spam.`);
+    } catch (err: any) {
+      setError(err?.message || 'Couldn’t send the link. Please try again.');
+    } finally {
+      setLinkSending(false);
     }
   };
 
@@ -923,17 +980,38 @@ export default function AuthView({
                         </button>
                       </div>
 
-                      <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full mt-2 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl py-2.5 text-xs font-black shadow-lg shadow-slate-900/10 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        {loading ? (
-                          <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        ) : (
-                          <span>Sign in</span>
-                        )}
-                      </button>
+                      {linkToFinish ? (
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => finishLinkSignIn(email, linkToFinish)}
+                          className="w-full mt-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl py-2.5 text-xs font-black shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {loading ? 'Signing in…' : 'Finish signing in'}
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          disabled={loading}
+                          className="w-full mt-2 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl py-2.5 text-xs font-black shadow-lg shadow-slate-900/10 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {loading ? (
+                            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          ) : (
+                            <span>Sign in</span>
+                          )}
+                        </button>
+                      )}
+                      {!linkToFinish && (
+                        <button
+                          type="button"
+                          onClick={handleSignInLink}
+                          disabled={linkSending}
+                          className="w-full text-[11px] font-bold text-sky-700 hover:text-sky-900 border border-sky-200 hover:border-sky-300 rounded-xl py-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {linkSending ? 'Sending…' : 'No password? Email me a sign-in link'}
+                        </button>
+                      )}
                     </form>
                   )}
                 </>
