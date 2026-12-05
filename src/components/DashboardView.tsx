@@ -18,6 +18,7 @@ import QuickAccessPrompt from './QuickAccessPrompt';
 import ProjectCurrencyDisplay from './ProjectCurrencyDisplay';
 import RecentActivityLog from './RecentActivityLog';
 import { widgetVisible } from '../lib/focusProfile';
+import FirstWeekCard from './FirstWeekCard';
 import MultiCurrencyBreakdownModal from './MultiCurrencyBreakdownModal';
 import { resolveProjectCurrency, calculateBusinessFinancialStats, getDocumentHomeValues, getCurrencyConfig } from '../lib/currencies';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
@@ -459,6 +460,9 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           </div>
         </div>
       </div>
+
+      {/* First-week checklist (new accounts only) */}
+      <FirstWeekCard data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />
 
       {/* Client actions waiting on the consultant */}
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}

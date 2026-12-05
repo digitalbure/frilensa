@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.48.0] - 2026-12-05
+
+### Added
+- **"Your first week" checklist on Home.** New accounts see a short list of first steps: fill in your business details, add a client, add a service, choose how clients pay you, send your first invoice, get paid, and record an expense. Each step ticks itself off when it's really done in your books, and tapping a step takes you to the right screen. If you picked parts of the app in the welcome walkthrough, only the steps for those parts are listed.
+- It goes away by itself when everything is done or after three weeks, you can hide it any time with the X, and it never appears for someone who already has the basics set up.
+
 ## [4.47.0] - 2026-12-05
 
 ### Added
