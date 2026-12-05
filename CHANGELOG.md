@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.40.0] - 2026-12-05
+
+### Added
+- **Invite a tester** (Admin → Access): type a person's name and email and Frilensa emails them a branded invitation with their name on it and a personal sign-up link. The link works once, for that email address only, and opens sign-up with the invite and email already filled in. You can resend it, and see when it was emailed.
+- **Beta sign-up form** for your campaign posts: switch it on in Admin → Access and the sign-in page offers "Request beta access" (while sign-ups are Invite only). People give their name and email and are emailed a personal sign-up link. You set the total places, the most per day, how long the link works and the plan they get, and see who asked and who has joined. Link posts to `/?beta=1` with the campaign tags and sign-ups are credited to the campaign. It is off until you switch it on.
+- **Facebook and Instagram links in every email Frilensa sends**: shown as buttons in the footer, set in Admin → Branding (they start as Frilensa's own pages and can be changed or cleared).
+
+### Security
+- The beta form is protected like the booking form (rate limits, a hidden trap field, a signed form that can't be sent instantly, a daily cap and a limit on total places). It emails only the address just entered, once a day at most, and nothing else. Deleting an account also removes its beta request and any invite made for that address.
+
 ## [4.39.0] - 2026-12-05
 
 ### Added

@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import express, { type Response, type NextFunction } from "express";
 import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
@@ -69,6 +70,11 @@ export async function deleteAccountData(uid: string, email: string) {
   if (email) {
     await db.collection("consultants").doc(email).delete().catch(() => {});
     await db.collection("consultants_by_email").doc(email).delete().catch(() => {});
+  }
+  if (email) {
+    // Beta sign-up: the request (kept under a hash of the email) and any invite made for this address.
+    await db.collection("beta_requests").doc(createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 32)).delete().catch(() => {});
+    removed["platform_invites.email"] = await deleteQuery(db.collection("platform_invites").where("email", "==", email.trim().toLowerCase()));
   }
   for (const [name, field] of OWNED) {
     removed[`${name}.${field}`] = await deleteQuery(db.collection(name).where(field, "==", uid));

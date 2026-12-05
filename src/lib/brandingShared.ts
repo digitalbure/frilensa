@@ -8,6 +8,9 @@ export interface AppBranding {
   supportEmail: string;
   supportPhone: string;
   footerNote: string;
+  /** Social pages shown in the footer of Frilensa's emails (https links only). */
+  facebookUrl: string;
+  instagramUrl: string;
   logoType: BrandLogoType;
   /** Letters for a text logo (up to 4). */
   logoText: string;
@@ -28,6 +31,8 @@ export const DEFAULT_BRANDING: AppBranding = {
   supportEmail: '',
   supportPhone: '',
   footerNote: 'frilensa.com',
+  facebookUrl: 'https://www.facebook.com/FrilensaApp',
+  instagramUrl: 'https://www.instagram.com/frilensaapp/',
   logoType: 'default',
   logoText: 'F',
   logoEmoji: '🌴',
@@ -37,6 +42,8 @@ export const DEFAULT_BRANDING: AppBranding = {
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
+/** An https link, or "" when empty; undefined when it isn't acceptable (so the default stays). */
+const link = (v: unknown) => { if (typeof v !== 'string') return undefined; const s = v.trim(); if (!s) return ''; return /^https:\/\/[^\s"'<>]{4,300}$/.test(s) ? s : undefined; };
 const text = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max) : undefined;
 
 /** Keeps only valid branding fields (anything missing or invalid is left out, so defaults apply). */
@@ -50,6 +57,8 @@ export function cleanBranding(input: any): Partial<AppBranding> {
   set('supportEmail', text(b.supportEmail, 120));
   set('supportPhone', text(b.supportPhone, 40));
   set('footerNote', text(b.footerNote, 140));
+  set('facebookUrl', link(b.facebookUrl));
+  set('instagramUrl', link(b.instagramUrl));
   if (['default', 'image', 'text', 'emoji'].includes(b.logoType)) out.logoType = b.logoType;
   const letters = text(b.logoText, 4);
   set('logoText', letters ? letters.toUpperCase() : undefined);

@@ -14,6 +14,8 @@ export interface EmailBrand {
   logoText?: string;
   supportEmail?: string;
   footerNote?: string;
+  /** Social pages for the footer: label and https link, e.g. Facebook, Instagram. */
+  socials?: { label: string; url: string }[];
 }
 
 export interface EmailContent {
@@ -53,6 +55,7 @@ export function renderEmail(brand: EmailBrand, c: EmailContent): { html: string;
   const initials = (brand.logoText || name).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'F';
   const actionUrl = c.action ? safeUrl(c.action.url) : '';
   const preheader = (c.preheader || c.lines[0] || c.heading).slice(0, 140);
+  const socials = (brand.socials || []).map(x => ({ label: String(x.label || '').slice(0, 20), url: safeUrl(x.url) })).filter(x => x.label && x.url);
   const support = brand.supportEmail && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(brand.supportEmail) ? brand.supportEmail : '';
 
   const header = logo
@@ -77,6 +80,7 @@ ${actionUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" border
 <a href="${esc(actionUrl)}" style="display:inline-block;padding:11px 18px;font:700 14px/1 Arial,Helvetica,sans-serif;color:${onPrimary};text-decoration:none;border-radius:10px">${esc(c.action!.label)}</a></td></tr></table>` : ''}
 </td></tr>
 <tr><td style="padding:16px 8px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#64748b;text-align:center">
+${socials.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 10px"><tr>${socials.map(x => `<td style="padding:0 4px"><a href="${esc(x.url)}" style="display:inline-block;padding:7px 14px;border:1px solid ${primary};border-radius:20px;font:700 12px/1 Arial,Helvetica,sans-serif;color:${primary};text-decoration:none">${esc(x.label)}</a></td>`).join('')}</tr></table>` : ''}
 ${c.footer ? `<p style="margin:0 0 6px">${esc(c.footer)}</p>` : ''}
 ${brand.footerNote ? `<p style="margin:0 0 6px">${esc(brand.footerNote)}</p>` : ''}
 ${support ? `<p style="margin:0 0 6px">Questions? <a href="mailto:${esc(support)}" style="color:${primary};text-decoration:underline">${esc(support)}</a></p>` : ''}
@@ -86,7 +90,7 @@ ${c.poweredBy ? `<p style="margin:0;color:#94a3b8">${esc(c.poweredBy)}</p>` : ''
   const text = [
     c.heading, '', ...c.lines.filter(Boolean),
     ...(actionUrl ? ['', `${c.action!.label}: ${actionUrl}`] : []),
-    '', '--', ...[c.footer, brand.footerNote, support ? `Questions? ${support}` : '', c.poweredBy].filter(Boolean) as string[]
+    '', '--', ...socials.map(x => `${x.label}: ${x.url}`), ...[c.footer, brand.footerNote, support ? `Questions? ${support}` : '', c.poweredBy].filter(Boolean) as string[]
   ].join('\n');
   return { html, text };
 }

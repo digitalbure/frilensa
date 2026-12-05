@@ -1,6 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { getAdminDb, escapeHtml, isEmail } from "./security";
-import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
+import { sendEmail, emailConfigured, emailFrom, emailFromName, explainEmailError } from "../src/lib/transactionalEmailServer";
 import { renderEmail, safeColor, type EmailBrand } from "../src/lib/emailLayout";
 import { getBranding } from "./branding";
 import type { Business } from "../src/types";
@@ -46,7 +46,8 @@ export async function platformEmailBrand(): Promise<EmailBrand> {
   const logo = b.logoType === "image" && b.logoUrl ? (b.logoUrl.startsWith("http") ? b.logoUrl : appUrl(b.logoUrl)) : "";
   return {
     name: b.name || "Frilensa", logoUrl: logo, primaryColor: safeColor(b.primaryColor, "#0284c7"), accentColor: safeColor(b.accentColor, "#14b8a6"),
-    logoText: b.logoText || "", supportEmail: b.supportEmail || "", footerNote: b.footerNote || ""
+    logoText: b.logoText || "", supportEmail: b.supportEmail || "", footerNote: b.footerNote || "",
+    socials: [{ label: "Facebook", url: b.facebookUrl }, { label: "Instagram", url: b.instagramUrl }].filter(x => x.url)
   };
 }
 
@@ -78,11 +79,14 @@ export function render(n: Notice, brand: EmailBrand) {
   });
 }
 
-async function deliver(key: string, to: string, n: Notice) {
-  if (!emailConfigured() || !isEmail(to) || !allowSend(key)) return;
+async function deliver(key: string, to: string, n: Notice): Promise<{ ok: boolean; error?: string }> {
+  if (!emailConfigured()) return { ok: false, error: "Email isn't set up on the server yet." };
+  if (!isEmail(to)) return { ok: false, error: "That isn't a valid email address." };
+  if (!allowSend(key)) return { ok: false, error: "Too many emails to this address in the last hour. Try again later." };
   const { html, text } = render(n, n.brand || await platformEmailBrand());
+  const fromEmail = emailFrom("noreply@frilensa.com");
   const result = await sendEmail({
-    fromEmail: emailFrom("noreply@frilensa.com"),
+    fromEmail,
     fromName: (n.fromName || "").replace(/[\r\n<>"]/g, "").slice(0, 80) || emailFromName("Frilensa"),
     ...(n.replyTo && isEmail(n.replyTo) ? { replyToEmail: n.replyTo.trim(), replyToName: n.fromName } : {}),
     toEmail: to,
@@ -91,6 +95,7 @@ async function deliver(key: string, to: string, n: Notice) {
     textContent: text
   });
   if (!result.success) console.warn(`[notify] Email to ${key} failed: ${result.error}`);
+  return result.success ? { ok: true } : { ok: false, error: explainEmailError(result.error, fromEmail) };
 }
 
 /** Emails a consultant unless they've turned notifications off. */
@@ -114,6 +119,12 @@ export async function notifyEmail(to: string, notice: Notice) {
   } catch (err: any) {
     console.warn("[notify] Could not send email:", err?.message || err);
   }
+}
+
+/** Emails any address and says whether it went (for admin actions that show the result). */
+export async function emailNotice(to: string, notice: Notice): Promise<{ ok: boolean; error?: string }> {
+  try { return await deliver(`email:${String(to).toLowerCase()}`, to, notice); }
+  catch (err: any) { console.warn("[notify] Could not send email:", err?.message || err); return { ok: false, error: "The email couldn't be sent. Try again." }; }
 }
 
 // Fire-and-forget helper so callers never wait on email.

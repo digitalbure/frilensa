@@ -13,7 +13,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ "I'm a Client" sign-in for the client portal (email + PIN).
 - ✅ First-time onboarding wizard: account type, industry, VAT registration, currency; seeds a starter service catalogue for the chosen industry.
 - ✅ Inactivity auto-logout (configurable, default 15 minutes).
-- ✅ Sign-up control (open, invite-only, closed) and invite codes, enforced on the server (`server/access.ts`, Admin → Access) and by `firestore.rules`; connecting an app with OAuth follows it too.
+- ✅ Sign-up control (open, invite-only, closed) and invite codes, enforced on the server (`server/access.ts`, Admin → Access) and by `firestore.rules`; connecting an app with OAuth follows it too. Beta testers: invite someone by name and email (they get a branded email with their name and a personal sign-up link that works once), or switch on a public "Request beta access" form for campaign posts that emails the same kind of link; Frilensa's emails now carry Facebook and Instagram links in the footer (Admin → Branding). *(4.40.0)*
 
 ### Dashboard ("Hub")
 - ✅ Workspace switcher across multiple ventures (businesses), with venture profile editing.

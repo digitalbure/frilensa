@@ -391,3 +391,22 @@ export async function registerAccount(inviteCode?: string): Promise<{ plan: stri
   try { localStorage.removeItem(INVITE_KEY); } catch (_) {}
   return { plan: b.plan || null };
 }
+
+/** The beta request form: whether it is open (admins switch it on) and the signed token the form must send back. */
+export async function fetchBetaForm(): Promise<{ open: boolean; token: string }> {
+  try {
+    const r = await fetch('/api/public/beta/form');
+    const b = await r.json().catch(() => ({}));
+    return { open: r.ok && b?.open === true && typeof b.token === 'string', token: String(b?.token || '') };
+  } catch (_) { return { open: false, token: '' }; }
+}
+
+/** Asks for a beta place: the server emails a personal sign-up link to this address. */
+export async function requestBetaAccess(input: { name: string; email: string; formToken: string; website?: string }): Promise<void> {
+  const r = await fetch('/api/public/beta/request', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, campaign: rememberedCampaign() })
+  });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(b?.error || 'Couldn’t send your request. Please try again.');
+}

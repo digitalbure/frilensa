@@ -228,7 +228,7 @@ const waitHook = async (match, ms = 5000) => {
 
 // --- start the real server against the emulators ---
 try { await fetch(`${API}/api/health`); console.error('Port 3300 is already in use; stop that process and rerun.'); process.exit(1); } catch {}
-const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 
@@ -1743,6 +1743,79 @@ try {
     assert.equal((await fetch(`${API}/api/admin/access/invites/SUVA-TEST-1`, { method: 'DELETE', headers: auth(A) })).status, 200);
     assert.equal((await setMode(A, 'open')).status, 200);
   });
+  await check('beta testers: invitation emails, the request form, and its guards', async () => {
+    const json = (who, path, method, body) => fetch(`${API}${path}`, { method, headers: who ? auth(who) : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const setMode = mode => fetch(`${API}/api/admin/access/mode`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ mode }) });
+    const reg = (who, inviteCode) => fetch(`${API}/api/account/register`, { method: 'POST', headers: auth(who), body: JSON.stringify({ inviteCode }) });
+    assert.equal((await setMode('invite_only')).status, 200);
+
+    // Admin invitation: admin only, then a personal, branded email with the name, link and social pages.
+    assert.equal((await json(B, '/api/admin/beta/invite', 'POST', { name: 'X', email: 'x@y.fj' })).status, 403);
+    assert.equal((await json(A, '/api/admin/beta/invite', 'POST', { name: 'Mere Tuilau', email: 'nope' })).status, 400);
+    assert.equal((await json(A, '/api/admin/beta/invite', 'POST', { name: '', email: 'mere.t@example.fj' })).status, 400);
+    const made = await j(await json(A, '/api/admin/beta/invite', 'POST', { name: 'Mere <b>Tuilau</b>', email: 'Mere.T@Example.fj', days: 7 }));
+    assert.equal(made.status, 200); assert.equal(made.body.emailed, true); assert.equal(made.body.invite.email, 'mere.t@example.fj'); assert.equal(made.body.invite.maxUses, 1);
+    const mail = await emailTo('mere.t@example.fj', /Mere.* you're invited/);
+    assert.match(mail.html, /Hi Mere/); assert.ok(!mail.html.includes('<b>Tuilau'), 'name was not escaped');
+    assert.ok(mail.html.includes(`https://frilensa.example/?invite=${made.body.invite.code}&amp;email=mere.t%40example.fj`), 'sign-up link missing');
+    assert.match(mail.html, /facebook\.com\/FrilensaApp/); assert.match(mail.html, /instagram\.com\/frilensaapp\//); assert.match(mail.html, /Create my account/);
+    // The link works once and only for that address.
+    const wrongEmail = await user('someone.else@example.fj');
+    assert.equal((await reg(wrongEmail, made.body.invite.code)).status, 403, 'another address used the invite');
+    const mere = await user('mere.t@example.fj');
+    assert.equal((await reg(mere, made.body.invite.code)).status, 200);
+    const again = await user('mere.t2@example.fj');
+    assert.equal((await reg(again, made.body.invite.code)).status, 403, 'invite worked twice');
+    // Resend: only while it still works.
+    assert.equal((await json(A, `/api/admin/beta/resend/${made.body.invite.code}`, 'POST')).status, 400);
+    const second = await j(await json(A, '/api/admin/beta/invite', 'POST', { name: 'Jone', email: 'jone.v@example.fj' }));
+    const before = emails.filter(e => e.to === 'jone.v@example.fj').length;
+    assert.equal((await json(A, `/api/admin/beta/resend/${second.body.invite.code}`, 'POST')).status, 200);
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal(emails.filter(e => e.to === 'jone.v@example.fj').length, before + 1);
+
+    // The public form: closed until an admin switches it on.
+    const form = async () => (await j(await fetch(`${API}/api/public/beta/form`))).body;
+    const ask = (token, body) => fetch(`${API}/api/public/beta/request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ formToken: token, ...body }) });
+    assert.equal((await form()).open, false);
+    assert.equal((await json(B, '/api/admin/beta/settings', 'PUT', { enabled: true })).status, 403);
+    assert.equal((await json(A, '/api/admin/beta/settings', 'PUT', { enabled: true, seatCap: 2, dailyCap: 5, days: 10 })).status, 200);
+    const f = await form(); assert.equal(f.open, true); assert.ok(f.token);
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal((await ask('0.bad', { name: 'Bot', email: 'bot@example.fj' })).status, 400, 'bad token accepted');
+    assert.equal((await ask(f.token, { name: '', email: 'ana@example.fj' })).status, 400);
+    assert.equal((await ask(f.token, { name: 'Ana', email: 'not-an-email' })).status, 400);
+    // A honeypot answer looks like success but sends nothing.
+    assert.equal((await ask(f.token, { name: 'Bot', email: 'bot@example.fj', website: 'http://spam' })).status, 200);
+    // A real request: the invitation goes to that address only, with the campaign remembered.
+    assert.equal((await ask(f.token, { name: 'Ana Ravu', email: 'ana.r@example.fj', campaign: { campaign: 'beta-launch', source: 'facebook' } })).status, 200);
+    const got = await emailTo('ana.r@example.fj', /beta sign-up link/);
+    assert.match(got.html, /Thanks, Ana/); assert.match(got.html, /instagram\.com\/frilensaapp\//); assert.match(got.html, /Create my account/);
+    assert.equal(emails.some(e => e.to === 'bot@example.fj'), false, 'a bot was emailed');
+    const row = await get(`beta_requests/${(await import('node:crypto')).createHash('sha256').update('ana.r@example.fj').digest('hex').slice(0, 32)}`);
+    assert.equal(row.campaign, 'beta-launch'); assert.equal(row.campaignSource, 'facebook');
+    // Asking again the same day sends nothing more and says nothing different.
+    const count = emails.filter(e => e.to === 'ana.r@example.fj').length;
+    assert.equal((await ask(f.token, { name: 'Ana Ravu', email: 'ANA.R@example.fj' })).status, 200);
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal(emails.filter(e => e.to === 'ana.r@example.fj').length, count, 'emailed twice in a day');
+    // The places run out (seatCap 2: Ana and one more).
+    assert.equal((await ask(f.token, { name: 'Sai', email: 'sai@example.fj' })).status, 200);
+    assert.equal((await ask(f.token, { name: 'Late', email: 'late@example.fj' })).status, 409, 'went past the places');
+    assert.equal(emails.some(e => e.to === 'late@example.fj'), false);
+    // The admin sees who asked and who has joined.
+    const panel = (await j(await json(A, '/api/admin/beta', 'GET'))).body;
+    assert.equal(panel.requested, 2); assert.equal(panel.requests.find(r => r.email === 'ana.r@example.fj').joined, false);
+    const anaUser = await user('ana.r@example.fj');
+    const anaCode = (await get(`beta_requests/${(await import('node:crypto')).createHash('sha256').update('ana.r@example.fj').digest('hex').slice(0, 32)}`)).code;
+    assert.equal((await reg(anaUser, anaCode)).status, 200);
+    assert.equal(((await j(await json(A, '/api/admin/beta', 'GET'))).body.requests.find(r => r.email === 'ana.r@example.fj')).joined, true);
+    // Only while sign-ups are invite-only.
+    assert.equal((await setMode('open')).status, 200);
+    assert.equal((await form()).open, false);
+    assert.equal((await ask(f.token, { name: 'Open', email: 'open@example.fj' })).status, 403);
+    assert.equal((await json(A, '/api/admin/beta/settings', 'PUT', { enabled: false })).status, 200);
+  });
   await check('delete my account removes everything for that account and nothing else', async () => {
     const z = await user('leaving@studio.fj');
     await put(`consultants/${z.uid}`, { consultantEmail: z.email, userProfile: { email: z.email }, recordOrder: { clients: ['zc1'] } });
@@ -1760,6 +1833,9 @@ try {
     await put(`ai_usage/${z.uid}_2026-11`, { uid: z.uid, month: '2026-11', scans: 2 });
     await put(`app_activity/${z.uid}_2026-11-08`, { uid: z.uid, date: '2026-11-08', screens: { billing: 2 } });
     await put(`analytics_users/${z.uid}`, { uid: z.uid, created: '2026-11-08', lastSeen: '2026-11-08', activeDates: ['2026-11-08'] });
+    const zhash = (await import('node:crypto')).createHash('sha256').update(z.email.toLowerCase()).digest('hex').slice(0, 32);
+    await put(`beta_requests/${zhash}`, { email: z.email, name: 'Leaving', code: 'ZBETA' });
+    await put(`platform_invites/ZBETA`, { code: 'ZBETA', email: z.email.toLowerCase(), name: 'Leaving', maxUses: 1, uses: 0 });
     await put(`marketplace_bookings/zhold`, { id: 'zhold', listingId: 'zl', ownerUid: z.uid, kind: 'block', from: '2026-12-01', to: '2026-12-01', quantity: 1, status: 'confirmed' });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
@@ -1774,6 +1850,8 @@ try {
     assert.equal(await get(`workspace_members/someone_${z.uid}`), null, 'access to others left behind');
     assert.equal(await get(`team_invites/zinv`), null, 'invites left behind');
     assert.equal(await get(`account_access/${z.uid}`), null);
+    assert.equal(await get(`beta_requests/${zhash}`), null, 'beta request left behind');
+    assert.equal(await get(`platform_invites/ZBETA`), null, 'invite made for them left behind');
     assert.equal(await get(`marketplace_bookings/zhold`), null, 'rental calendar left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
     assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');

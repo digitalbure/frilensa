@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, Copy, KeyRound, Lock, Trash2, Unlock, UserPlus } from 'lucide-react';
+import { Ban, Copy, KeyRound, Lock, Mail, Send, Sparkles, Trash2, Unlock, UserPlus } from 'lucide-react';
 
 type Mode = 'open' | 'invite_only' | 'disabled';
 interface Invite {
-  code: string; email?: string; plan: string; notes?: string; maxUses: number; uses: number;
+  code: string; email?: string; name?: string; emailedAt?: string; plan: string; notes?: string; maxUses: number; uses: number;
   usedBy: { email: string; at: string }[]; createdAt: string; expiresAt?: string;
 }
 
@@ -19,6 +19,9 @@ const MODES: { id: Mode; label: string; icon: React.ElementType; help: string }[
   { id: 'disabled', label: 'Closed', icon: Ban, help: 'No new accounts. People who already have an account can still sign in.' }
 ];
 
+interface BetaSettings { enabled: boolean; dailyCap: number; seatCap: number; days: number; plan: string }
+interface BetaState { settings: BetaSettings; requested: number; requests: { name: string; email: string; createdAt: string; campaign: string; joined: boolean }[] }
+
 const when = (iso?: string) => iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 /** Admin panel → Access: who can sign up, and invite codes. Stored and checked by the server (server/access.ts). */
@@ -28,10 +31,42 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
   const [problem, setProblem] = useState<string | null>(null);
   const [form, setForm] = useState({ code: '', email: '', plan: 'free', maxUses: '1', expiresInDays: '30', notes: '' });
   const [busy, setBusy] = useState(false);
+  const [beta, setBeta] = useState<BetaState | null>(null);
+  const [tester, setTester] = useState({ name: '', email: '', plan: 'free', days: '14', notes: '' });
+  const [inviting, setInviting] = useState(false);
+  const [savingBeta, setSavingBeta] = useState(false);
 
   const load = () => fetch('/api/admin/access').then(r => json<{ mode: Mode; invites: Invite[] }>(r))
     .then(b => { setMode(b.mode); setInvites(b.invites); setProblem(null); }).catch(err => setProblem(err.message));
-  useEffect(() => { load(); }, []);
+  const loadBeta = () => fetch('/api/admin/beta').then(r => json<BetaState>(r)).then(setBeta).catch(err => setProblem(err.message));
+  useEffect(() => { load(); loadBeta(); }, []);
+
+  const inviteTester = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInviting(true);
+    try {
+      const r = await json<{ invite: Invite; emailed: boolean; error?: string }>(await fetch('/api/admin/beta/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tester) }));
+      setInvites(list => [r.invite, ...list]);
+      setTester(t => ({ ...t, name: '', email: '', notes: '' }));
+      if (r.emailed) showToast(`Invitation emailed to ${r.invite.email}.`);
+      else { copy(link(r.invite.code), `The invite was made but the email didn't go (${r.error || 'unknown reason'}). The sign-up link is copied: send it yourself.`); }
+    } catch (err: any) { showToast(err.message); } finally { setInviting(false); }
+  };
+  const resend = async (inv: Invite) => {
+    try {
+      const r = await json<{ emailedAt: string }>(await fetch(`/api/admin/beta/resend/${encodeURIComponent(inv.code)}`, { method: 'POST' }));
+      setInvites(list => list.map(x => x.code === inv.code ? { ...x, emailedAt: r.emailedAt } : x));
+      showToast(`Invitation sent again to ${inv.email}.`);
+    } catch (err: any) { showToast(err.message); }
+  };
+  const saveBeta = async (next: BetaSettings) => {
+    setSavingBeta(true);
+    try {
+      const r = await json<{ settings: BetaSettings }>(await fetch('/api/admin/beta/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }));
+      setBeta(b => b ? { ...b, settings: r.settings } : b);
+      showToast(r.settings.enabled ? 'The beta sign-up form is on.' : 'Beta sign-up settings saved.');
+    } catch (err: any) { showToast(err.message); } finally { setSavingBeta(false); }
+  };
 
   const changeMode = async (m: Mode) => {
     try {
@@ -83,6 +118,59 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
       </section>
 
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Mail className="w-4 h-4 text-emerald-400" /> Invite a tester</h3>
+        <p className="text-[11px] text-slate-400">Type their name and email. Frilensa emails them a branded invitation with their name on it and a personal sign-up link that works once, for that address only.</p>
+        <form onSubmit={inviteTester} className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <label className="block"><span className={label}>Name</span><input className={input} required maxLength={80} value={tester.name} onChange={e => setTester({ ...tester, name: e.target.value })} placeholder="Mere Tuilau" /></label>
+          <label className="block"><span className={label}>Email</span><input type="email" required className={input} value={tester.email} onChange={e => setTester({ ...tester, email: e.target.value })} placeholder="mere@example.com" /></label>
+          <label className="block"><span className={label}>Plan</span>
+            <select className={input} value={tester.plan} onChange={e => setTester({ ...tester, plan: e.target.value })}><option value="free">Free</option><option value="pro">Pro</option><option value="premium">Premium</option></select>
+          </label>
+          <label className="block"><span className={label}>Link works for (days)</span><input type="number" min={1} max={90} className={input} value={tester.days} onChange={e => setTester({ ...tester, days: e.target.value })} /></label>
+          <label className="block col-span-1 sm:col-span-2"><span className={label}>Note (only you see it)</span><input className={input} maxLength={200} value={tester.notes} onChange={e => setTester({ ...tester, notes: e.target.value })} placeholder="e.g. Suva workshop" /></label>
+          <div className="col-span-2 sm:col-span-3 flex justify-end">
+            <button type="submit" disabled={inviting} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"><Send className="w-3.5 h-3.5" /> {inviting ? 'Sending…' : 'Send invitation'}</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Sparkles className="w-4 h-4 text-sky-400" /> Beta sign-up form</h3>
+        <p className="text-[11px] text-slate-400">For your campaign posts. When it is on (and sign-ups are Invite only), the sign-in page offers "Request beta access". People give a name and email and are emailed a personal sign-up link. Link posts to <span className="font-mono text-slate-300">{window.location.origin}/?beta=1</span> and add the campaign tags the Marketing page gives you.</p>
+        {beta ? (
+          <>
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input type="checkbox" checked={beta.settings.enabled} disabled={savingBeta} onChange={e => saveBeta({ ...beta.settings, enabled: e.target.checked })} />
+              Let people request beta access from the sign-in page
+            </label>
+            {mode !== 'invite_only' && beta.settings.enabled && <p className="text-[11px] text-amber-300">The form only shows while sign-ups are set to Invite only (above).</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <label className="block"><span className={label}>Places in total</span><input type="number" min={0} className={input} value={beta.settings.seatCap} onChange={e => setBeta({ ...beta, settings: { ...beta.settings, seatCap: Number(e.target.value) } })} /></label>
+              <label className="block"><span className={label}>Most per day</span><input type="number" min={1} className={input} value={beta.settings.dailyCap} onChange={e => setBeta({ ...beta, settings: { ...beta.settings, dailyCap: Number(e.target.value) } })} /></label>
+              <label className="block"><span className={label}>Link works for (days)</span><input type="number" min={1} max={90} className={input} value={beta.settings.days} onChange={e => setBeta({ ...beta, settings: { ...beta.settings, days: Number(e.target.value) } })} /></label>
+              <label className="block"><span className={label}>Plan they get</span>
+                <select className={input} value={beta.settings.plan} onChange={e => setBeta({ ...beta, settings: { ...beta.settings, plan: e.target.value } })}><option value="free">Free</option><option value="pro">Pro</option><option value="premium">Premium</option></select>
+              </label>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-400">{beta.requested} of {beta.settings.seatCap} places asked for.</p>
+              <button type="button" disabled={savingBeta} onClick={() => saveBeta(beta.settings)} className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold cursor-pointer disabled:opacity-50">Save</button>
+            </div>
+            {beta.requests.length > 0 && (
+              <ul className="divide-y divide-slate-800 border border-slate-800 rounded-xl">
+                {beta.requests.slice(0, 10).map(r => (
+                  <li key={r.email} className="px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-slate-200 break-all">{r.name} · {r.email}</span>
+                    <span className="text-slate-500">{when(r.createdAt)}{r.campaign ? ` · ${r.campaign}` : ''} · <span className={r.joined ? 'text-emerald-300' : 'text-amber-300'}>{r.joined ? 'joined' : 'waiting'}</span></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : <p className="text-xs text-slate-500">Loading…</p>}
+      </section>
+
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><UserPlus className="w-4 h-4 text-amber-400" /> Invite codes</h3>
         <form onSubmit={create} className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <label className="block"><span className={label}>Code (optional)</span><input className={`${input} font-mono uppercase`} value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="Made for you" /></label>
@@ -112,11 +200,12 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
                       {(expired || usedUp) && <span className="text-[9px] uppercase font-bold bg-rose-500/15 text-rose-300 px-1.5 py-0.5 rounded">{usedUp ? 'Used up' : 'Expired'}</span>}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-1">
-                      {inv.uses} of {inv.maxUses} used{inv.email ? ` · for ${inv.email}` : ''}{inv.expiresAt ? ` · expires ${when(inv.expiresAt)}` : ''}{inv.notes ? ` · ${inv.notes}` : ''}
+                      {inv.uses} of {inv.maxUses} used{inv.name ? ` · ${inv.name}` : ''}{inv.email ? ` · for ${inv.email}` : ''}{inv.emailedAt ? ` · emailed ${when(inv.emailedAt)}` : ''}{inv.expiresAt ? ` · expires ${when(inv.expiresAt)}` : ''}{inv.notes ? ` · ${inv.notes}` : ''}
                     </p>
                     {inv.usedBy?.length > 0 && <p className="text-[10px] text-slate-500 mt-0.5 break-all">Used by {inv.usedBy.map(u => u.email).join(', ')}</p>}
                   </div>
                   <div className="flex gap-1.5 shrink-0">
+                    {inv.email && !expired && !usedUp && <button type="button" onClick={() => resend(inv)} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"><Mail className="w-3 h-3" /> {inv.emailedAt ? 'Resend' : 'Email'}</button>}
                     <button type="button" onClick={() => copy(link(inv.code), 'Sign-up link copied.')} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"><Copy className="w-3 h-3" /> Link</button>
                     <button type="button" onClick={() => remove(inv)} className="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/10 cursor-pointer" aria-label={`Delete ${inv.code}`}><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>

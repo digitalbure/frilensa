@@ -194,6 +194,15 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
                   <input className={`${input} pl-8`} value={draft.supportPhone} maxLength={40} onChange={e => edit({ supportPhone: e.target.value })} placeholder="+679 …" /></div>
               </label>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block"><span className={label}>Facebook page</span>
+                <input className={input} value={draft.facebookUrl} maxLength={300} onChange={e => edit({ facebookUrl: e.target.value })} placeholder="https://www.facebook.com/…" />
+              </label>
+              <label className="block"><span className={label}>Instagram page</span>
+                <input className={input} value={draft.instagramUrl} maxLength={300} onChange={e => edit({ instagramUrl: e.target.value })} placeholder="https://www.instagram.com/…" />
+              </label>
+              <span className="sm:col-span-2 text-[10px] text-slate-500">Shown as buttons in the footer of every email Frilensa sends. Leave empty to hide one.</span>
+            </div>
             <label className="block"><span className={label}>Footer text</span>
               <input className={input} value={draft.footerNote} maxLength={140} onChange={e => edit({ footerNote: e.target.value })} placeholder="frilensa.com" />
             </label>

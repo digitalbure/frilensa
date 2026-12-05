@@ -12,12 +12,12 @@ import { requireAdmin } from "./admin";
 export type RegistrationMode = "open" | "invite_only" | "disabled";
 const PLATFORM = "platform";
 const REGISTRATION_DOC = "registration";
-const INVITES = "platform_invites";
+export const INVITES = "platform_invites";
 export const ACCESS = "account_access";
 
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) => h(req, res).catch(next);
 const adminEmails = () => String(process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
-const normCode = (v: unknown) => String(v || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40);
+export const normCode = (v: unknown) => String(v || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40);
 
 export async function registrationMode(): Promise<RegistrationMode> {
   const snap = await getAdminDb().collection(PLATFORM).doc(REGISTRATION_DOC).get();
@@ -25,8 +25,8 @@ export async function registrationMode(): Promise<RegistrationMode> {
   return mode === "invite_only" || mode === "disabled" ? mode : "open";
 }
 
-interface Invite {
-  code: string; email?: string; plan: "free" | "pro" | "premium"; notes?: string;
+export interface Invite {
+  code: string; email?: string; name?: string; emailedAt?: string; plan: "free" | "pro" | "premium"; notes?: string;
   maxUses: number; uses: number; usedBy: { email: string; uid: string; at: string }[];
   createdAt: string; createdBy?: string; expiresAt?: string;
 }

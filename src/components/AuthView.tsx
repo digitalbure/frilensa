@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, PlatformSettings } from '../types';
 import { fetchRegistrationMode, checkInviteCode, rememberInviteCode } from '../lib/api';
+import BetaRequestForm from './BetaRequestForm';
 import { DEFAULT_PLATFORM_SETTINGS } from '../data/mockData';
 import { 
   auth,
@@ -92,7 +93,11 @@ export default function AuthView({
 
   // 0. Invite link (?invite=CODE): open sign-up with the code filled in and checked.
   useEffect(() => {
-    const inviteParam = new URLSearchParams(window.location.search).get('invite');
+    const params = new URLSearchParams(window.location.search);
+    const inviteParam = params.get('invite');
+    const emailParam = (params.get('email') || '').trim();
+    if (emailParam && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailParam)) setEmail(emailParam);
+    if (params.get('beta')) setAuthMode('signup');
     if (inviteParam) {
       const code = inviteParam.trim().toUpperCase();
       setInviteCodeInput(code);
@@ -760,6 +765,10 @@ export default function AuthView({
                             <p className="text-[11px] font-bold text-rose-600">{inviteError}</p>
                           )}
                         </div>
+                      )}
+
+                      {registrationMode === 'invite_only' && !validatedInvite && (
+                        <BetaRequestForm startOpen={!!new URLSearchParams(window.location.search).get('beta')} />
                       )}
 
                       {/* Full Name */}
