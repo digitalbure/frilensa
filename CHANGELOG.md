@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.43.1] - 2026-12-05
+
+### Fixed
+- In Admin → Marketing, each post now shows its full tracking link with a "Copy link" button, instead of a shortened one you couldn't copy.
+
 ## [4.43.0] - 2026-12-05
 
 ### Added

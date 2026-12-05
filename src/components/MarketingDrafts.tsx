@@ -138,7 +138,11 @@ function DraftCard({ d, campaign, disabled, onSave, onRedo, slug, item, postingO
       <textarea aria-label={`Post ${d.n} copy`} rows={Math.min(10, Math.max(4, Math.ceil(copy.length / 70)))} className={input} value={copy} onChange={e => setCopy(e.target.value)} />
       <div className="flex items-center justify-between text-[10px] text-slate-500">
         <span className={copy.length > limit ? 'text-amber-300 font-bold' : ''}>{copy.length}/{limit} characters</span>
-        <span className="truncate ml-2">+ link: {p.link.replace(/^https?:\/\//, '').slice(0, 40)}…</span>
+        <span className="truncate ml-2">+ link added to the post</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <input readOnly aria-label={`Post ${d.n} tracking link`} value={p.link} onFocus={e => e.currentTarget.select()} className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-[11px] text-slate-400 font-mono" />
+        <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(p.link); } catch { /* the field above can be selected and copied by hand */ } }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"><Copy className="w-3.5 h-3.5" /> Copy link</button>
       </div>
       <input aria-label={`Post ${d.n} hashtags`} className={input} value={tags} onChange={e => setTags(e.target.value)} />
       <p className="text-[11px] text-slate-400"><span className="text-slate-500">Alt text:</span> {d.altText || '—'}</p>
