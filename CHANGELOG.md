@@ -18,6 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.47.0] - 2026-12-05
+
+### Added
+- **Online booking page for the Bookings module.** Turn it on under Bookings → Places and hours and your customers get a page at `/reserve/your-name`: they pick something to book, see free and busy days on a calendar (never anyone else's details), choose dates or a start time, options, extras and pick-up and drop-off places, see the price, and send the booking.
+- **Instant booking.** A thing set to instant (Pro) confirms itself when the dates are still free; otherwise the booking waits for you to confirm it. A request never holds dates until you confirm it, and two people can't take the last one.
+- **Emails.** You are emailed about every new booking or request. Customers can be emailed what they booked (switch this off any time), sent only to the address they just entered.
+- **Draft invoices from bookings.** On a confirmed booking, press "Draft invoice" (or "Deposit invoice" when a deposit is due up front). The customer is added as a client and a draft invoice is made once, ready to review and send.
+- **Website widget.** The booking widget opens this page in a pop-up when you add `data-page="reserve"` to its snippet.
+
 ## [4.46.1] - 2026-12-05
 
 ### Changed

@@ -1,6 +1,7 @@
 /*! Frilensa booking widget. Paste on any website:
  *   <div data-frilensa-booking="your-business"></div>
  *   <script src="https://frilensa.com/embed/booking.js" async></script>
+ * For the Bookings module (things to hire, stays, rides) add data-page="reserve".
  * Optional attributes: data-service="<serviceId>" (preselect), data-label="Book now", data-colour="#0f766e".
  * When a booking is sent, the element fires a "frilensa:booking" event with { ref, slug } in event.detail.
  */
@@ -48,7 +49,7 @@
     x.style.cssText = 'position:absolute;top:8px;right:10px;z-index:1;width:34px;height:34px;border:0;border-radius:999px;background:#f1f5f9;color:#0f172a;font:600 20px/1 sans-serif;cursor:pointer;';
     x.onclick = close;
     var frame = document.createElement('iframe');
-    frame.src = ORIGIN + '/book/' + encodeURIComponent(slug) + '?' + params.toString();
+    frame.src = ORIGIN + (el.getAttribute('data-page') === 'reserve' ? '/reserve/' : '/book/') + encodeURIComponent(slug) + '?' + params.toString();
     frame.title = 'Booking form';
     frame.style.cssText = 'width:100%;height:100%;border:0;display:block;';
     frame.setAttribute('allow', 'payment');

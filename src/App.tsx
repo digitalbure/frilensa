@@ -27,6 +27,7 @@ import PwaInstallPrompt from './components/PwaInstallPrompt';
 import PublicDocumentView from './components/PublicDocumentView';
 import RateCardPublicView from './components/RateCardPublicView';
 import BookingPageView from './components/BookingPageView';
+import ReservePageView from './components/ReservePageView';
 import { CRMData, UserProfile } from './types';
 import { INITIAL_CRM_DATA } from './data/mockData';
 import { auth, onAuthStateChanged, signOut, type User } from './lib/firebase';
@@ -115,6 +116,14 @@ export default function App() {
     if (!m) return null;
     const q = new URLSearchParams(window.location.search);
     return { slug: m[1], embed: q.get('embed') === '1', service: q.get('service'), host: q.get('host') };
+  });
+
+  // Bookings module pages: /reserve/<slug> (?embed=1 inside the website widget)
+  const [reservePage] = useState(() => {
+    const m = window.location.pathname.match(/^\/reserve\/([a-z0-9-]{3,40})\/?$/);
+    if (!m) return null;
+    const q = new URLSearchParams(window.location.search);
+    return { slug: m[1], embed: q.get('embed') === '1', host: q.get('host') };
   });
 
   // Shareable rate cards: /?rates=<token>
@@ -593,6 +602,9 @@ export default function App() {
     return <LegalPage kind={legalPage} />;
   }
 
+  if (reservePage) {
+    return <ReservePageView slug={reservePage.slug} embed={reservePage.embed} host={reservePage.host} />;
+  }
   if (bookingPage) {
     return <BookingPageView slug={bookingPage.slug} embed={bookingPage.embed} service={bookingPage.service} host={bookingPage.host} />;
   }

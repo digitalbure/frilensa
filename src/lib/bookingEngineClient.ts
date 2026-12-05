@@ -3,7 +3,8 @@ import type { Week } from './bookingEngine';
 
 // The Bookings module as the app sees it: calls to /api/engine (which checks everything again on the server).
 
-export interface EngineProfile { setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
+export interface EnginePage { enabled: boolean; slug: string; name: string; intro: string; ackEmail: boolean }
+export interface EngineProfile { page?: EnginePage; setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
 export interface EngineState {
   profile: EngineProfile | null; resources: Resource[]; bookings: EngineBooking[]; from: string; to: string; today: string;
   plan: 'free' | 'pro' | 'premium'; features: EngineFeatures; limits: { resources: number; bookingsPerMonth: number };
@@ -29,6 +30,8 @@ export const engine = {
   book: (b: unknown) => call<{ booking: EngineBooking }>('/bookings', 'POST', b),
   block: (b: unknown) => call<{ booking: EngineBooking }>('/blocks', 'POST', b),
   setStatus: (id: string, status: string) => call<{ booking: EngineBooking }>(`/bookings/${encodeURIComponent(id)}`, 'PATCH', { status }),
+  savePage: (p: EnginePage) => call<{ page: EnginePage }>('/page', 'PUT', p),
+  invoice: (id: string, kind: 'full' | 'deposit') => call<{ document: { id: string; documentNumber?: string }; created: boolean }>(`/bookings/${encodeURIComponent(id)}/invoice`, 'POST', { kind }),
   removeBlock: (id: string) => call<{ ok: true }>(`/bookings/${encodeURIComponent(id)}`, 'DELETE')
 };
 

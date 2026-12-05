@@ -169,7 +169,7 @@ export function verifyPortalSession(token: string): PortalClaims | null {
  * hosted booking page, /book/<slug>, which businesses embed in their own websites (public/embed/booking.js).
  */
 export function securityHeaders(path: string): Record<string, string> {
-  const embeddable = /^\/book\/[^/]+\/?$/.test(path);
+  const embeddable = /^\/(book|reserve)\/[^/]+\/?$/.test(path);
   return {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",

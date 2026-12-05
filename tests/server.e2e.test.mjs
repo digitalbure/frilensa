@@ -1866,6 +1866,7 @@ try {
     await put(`be_resources/${z.uid}_zr`, { ownerUid: z.uid, resource: { id: 'zr' } });
     await put(`be_bookings/${z.uid}_zb`, { ownerUid: z.uid, resourceId: 'zr', booking: { id: 'zb' } });
     await put(`be_profiles/${z.uid}`, { setupDone: true });
+    await put(`be_slugs/zz-hire`, { uid: z.uid });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
     assert.equal((await del({})).status, 400, 'deleted without typing DELETE');
@@ -1885,6 +1886,7 @@ try {
     assert.equal(await get(`be_resources/${z.uid}_zr`), null, 'bookable things left behind');
     assert.equal(await get(`be_bookings/${z.uid}_zb`), null, 'bookings left behind');
     assert.equal(await get(`be_profiles/${z.uid}`), null, 'bookings setup left behind');
+    assert.equal(await get(`be_slugs/zz-hire`), null, 'booking page address left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
     assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');
     assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
@@ -2559,6 +2561,82 @@ try {
     // Switched off again: refused.
     assert.equal((await setModules({ bookingEngine: { enabled: false } })).status, 200);
     assert.equal((await eng(B, '/state')).status, 503);
+  });
+
+  await check('bookings page: public page, free and busy only, server prices, spam guards, instant booking and draft invoices', async () => {
+    const eng = (who, path, method = 'GET', body) => fetch(`${API}/api/engine${path}`, { method, headers: auth(who), body: body === undefined ? undefined : JSON.stringify(body) });
+    const pub = (path, body) => fetch(`${API}/api/public/reserve${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } }) });
+    const R = B; // has a workspace, which draft invoices need
+    const day = n => { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); };
+    let mon = 14; while (new Date(day(mon) + 'T00:00:00Z').getUTCDay() !== 1) mon++;
+    const [d1, d2, d3] = [day(mon), day(mon + 1), day(mon + 2)];
+    await eng(R, '/setup', 'POST', { kinds: ['vehicle', 'ride'], address: 'Nadi', places: [{ id: 'nadi', name: 'Nadi Airport', address: 'Arrivals' }], resources: [
+      { kind: 'vehicle', name: 'Hilux', rate: { amount: 100, unit: 'day' }, rental: { quantity: 1, deposit: { kind: 'upfront', type: 'fixed', amount: 50 } } },
+      { kind: 'vehicle', name: 'Quick Van', instant: true, rate: { amount: 80, unit: 'day' }, rental: { quantity: 1 } }] });
+    const rs = (await j(await eng(R, '/state'))).body.resources;
+    const hilux = rs.find(r => r.name === 'Hilux'), van = rs.find(r => r.name === 'Quick Van');
+
+    // Off until the owner turns it on; slugs are checked and unique.
+    assert.equal((await pub('/ridge-hire')).status, 404);
+    assert.equal((await j(await eng(R, '/page', 'PUT', { enabled: true, slug: 'Bad Slug', name: 'X' }))).status, 400);
+    assert.equal((await j(await eng(R, '/page', 'PUT', { enabled: true, slug: 'ridge-hire', name: '' }))).status, 400, 'a name is needed');
+    assert.equal((await j(await eng(R, '/page', 'PUT', { enabled: true, slug: 'ridge-hire', name: 'Ridge Hire', intro: 'Hello' }))).status, 200);
+    assert.equal((await j(await eng(A, '/page', 'PUT', { enabled: true, slug: 'ridge-hire', name: 'Copy' }))).status, 409, 'address already taken');
+    const page = await j(await pub('/ridge-hire'));
+    assert.equal(page.status, 200); assert.equal(page.body.name, 'Ridge Hire'); assert.ok(page.body.resources.some(r => r.name === 'Hilux'));
+    assert.ok(!JSON.stringify(page.body).includes(R.uid), 'no owner id on the public page');
+
+    // Free and busy, and the server's own price.
+    const av = await j(await pub(`/ridge-hire/availability?resourceId=${hilux.id}&from=${d1}&to=${d3}`));
+    assert.equal(av.status, 200); assert.ok(av.body.cells.find(c => c.date === d1).free === 1);
+    assert.ok(!JSON.stringify(av.body).includes('@'), 'no customer details in availability');
+    const q = await j(await pub('/ridge-hire/quote', { resourceId: hilux.id, from: d1, to: d2, pickup: 'nadi', total: 1 }));
+    assert.equal(q.status, 200); assert.equal(q.body.quote.total, 200); assert.equal(q.body.quote.deposit.amount, 50);
+    assert.equal((await j(await pub('/ridge-hire/quote', { resourceId: hilux.id, from: day(-3), to: day(-2) }))).status, 400, 'past dates');
+
+    // Spam guards.
+    const book = (extra, tk) => pub('/ridge-hire/book', { resourceId: hilux.id, from: d1, to: d2, pickup: 'nadi', customer: { name: 'Mere', email: 'mere@guest.fj' }, formToken: tk, ...extra });
+    assert.equal((await j(await book({}, 'nope'))).status, 400, 'a made-up form token');
+    const tk = page.body.formToken;
+    assert.equal((await j(await book({ customer: { name: 'Bot', email: 'bot@x.fj' }, website: 'spam' }, tk))).body.ok, true, 'honeypot looks like it worked');
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal((await j(await book({ customer: { name: '', email: 'x' } }, tk))).status, 400);
+
+    // A request doesn't hold the dates; two can be pending; the owner confirms one; then the dates are taken.
+    const one = await j(await book({ total: 1 }, tk));
+    assert.equal(one.status, 200); assert.equal(one.body.status, 'pending'); assert.match(one.body.ref, /^BK-/);
+    const two = await j(await book({ customer: { name: 'Jone', email: 'jone@guest.fj' } }, tk));
+    assert.equal(two.status, 200, 'pending requests do not hold dates');
+    let st = (await j(await eng(R, `/state?from=${d1}&to=${d3}`))).body;
+    const pend = st.bookings.filter(b => b.source === 'page' && b.status === 'pending');
+    assert.equal(pend.length, 2); assert.equal(pend[0].total, 200, 'price came from the server');
+    const mere = pend.find(b => b.customer.name === 'Mere');
+    assert.equal((await eng(R, `/bookings/${mere.id}`, 'PATCH', { status: 'confirmed' })).status, 200);
+    const taken = await j(await book({ customer: { name: 'Late', email: 'late@guest.fj' } }, tk));
+    assert.equal(taken.status, 409); assert.match(taken.body.error, /aren't free/);
+    assert.equal((await j(await eng(R, `/bookings/${two.body.ref}`, 'PATCH', { status: 'confirmed' }))).status, 404);
+
+    // Instant booking confirms itself.
+    const inst = await j(await pub('/ridge-hire/book', { resourceId: van.id, from: d1, to: d1, customer: { name: 'Sala', email: 'sala@guest.fj' }, formToken: tk }));
+    assert.equal(inst.status, 200); assert.equal(inst.body.status, 'confirmed');
+    const av2 = await j(await pub(`/ridge-hire/availability?resourceId=${van.id}&from=${d1}&to=${d1}`));
+    assert.equal(av2.body.cells[0].free, 0, 'the van is taken that day');
+
+    // Draft invoices from a confirmed booking: made once, with the customer added as a client.
+    const inv = await j(await eng(R, `/bookings/${mere.id}/invoice`, 'POST', { kind: 'deposit' }));
+    assert.equal(inv.status, 200); assert.equal(inv.body.created, true); assert.equal(inv.body.document.status, 'draft'); assert.equal(inv.body.document.total >= 50, true);
+    const again = await j(await eng(R, `/bookings/${mere.id}/invoice`, 'POST', { kind: 'deposit' }));
+    assert.equal(again.body.created, false, 'the same invoice is not made twice');
+    assert.equal((await j(await eng(R, `/bookings/${two.body.ref}/invoice`, 'POST', {}))).status, 404);
+    assert.equal((await j(await eng(R, `/bookings/${pend.find(b => b !== mere).id}/invoice`, 'POST', {}))).status, 409, 'confirm before invoicing');
+    assert.equal((await j(await eng(A, `/bookings/${mere.id}/invoice`, 'POST', {}))).status, 404, "another business's booking");
+
+    // Turned off: gone.
+    assert.equal((await j(await eng(R, '/page', 'PUT', { enabled: false, slug: 'ridge-hire', name: 'Ridge Hire' }))).status, 200);
+    assert.equal((await pub('/ridge-hire')).status, 404);
+    await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } }) });
   });
 
   await check('landing page: shown at "/", the app for app links, and counts by name only', async () => {

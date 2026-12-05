@@ -40,7 +40,7 @@ const signKey = () => process.env.PORTAL_SESSION_SECRET || "frilensa-dev-booking
 const sign = (slug: string, ts: number) => crypto.createHmac("sha256", signKey()).update(`book|${slug}|${ts}`).digest("base64url").slice(0, 32);
 export const formToken = (slug: string, ts = Date.now()) => `${ts}.${sign(slug, ts)}`;
 
-function checkFormToken(slug: string, token: unknown) {
+export function checkFormToken(slug: string, token: unknown) {
   const [tsRaw, mac] = String(token || "").split(".");
   const ts = Number(tsRaw);
   if (!ts || !mac || mac.length !== 32 || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(sign(slug, ts)))) {
@@ -51,7 +51,7 @@ function checkFormToken(slug: string, token: unknown) {
   if (age < MIN_FILL_MS()) throw new PageError(400, "That was quick. Please check your details and send again.");
 }
 
-async function verifyTurnstile(token: unknown, ip?: string) {
+export async function verifyTurnstile(token: unknown, ip?: string) {
   const secret = process.env.TURNSTILE_SECRET;
   if (!secret) return;
   const body = new URLSearchParams({ secret, response: String(token || ""), ...(ip ? { remoteip: ip } : {}) });

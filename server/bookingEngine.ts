@@ -18,21 +18,21 @@ export const PROFILES = "be_profiles";
 export const RESOURCES = "be_resources";
 export const BOOKINGS = "be_bookings";
 
-class EngineError extends Error { constructor(public status: number, message: string, public extra: Record<string, unknown> = {}) { super(message); } }
+export class EngineError extends Error { constructor(public status: number, message: string, public extra: Record<string, unknown> = {}) { super(message); } }
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) => h(req, res).catch(err => {
   if (err instanceof EngineError) return res.status(err.status).json({ error: err.message, ...err.extra });
   next(err);
 });
-const text = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
+export const text = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
 const newId = (p: string) => `${p}_${crypto.randomBytes(5).toString("hex")}`;
 
 export interface Profile { setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: ReturnType<typeof weekOf>; completedAt?: string }
 
-async function loadResources(uid: string): Promise<Resource[]> {
+export async function loadResources(uid: string): Promise<Resource[]> {
   const snap = await getAdminDb().collection(RESOURCES).where("ownerUid", "==", uid).limit(1000).get();
   return snap.docs.map(d => d.data().resource as Resource).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
-async function loadBookings(uid: string, from: string, to: string): Promise<EngineBooking[]> {
+export async function loadBookings(uid: string, from: string, to: string): Promise<EngineBooking[]> {
   const snap = await getAdminDb().collection(BOOKINGS).where("ownerUid", "==", uid).limit(5000).get();
   // Equality-only queries need no composite index; the date window is applied here.
   return snap.docs.map(d => d.data().booking as EngineBooking).filter(b => b.to >= from && b.from <= to);
@@ -43,7 +43,7 @@ async function bookingsThisMonth(uid: string) {
 }
 
 /** Everything a plan allows right now. */
-async function allowance(uid: string) {
+export async function allowance(uid: string) {
   const [plan, modules] = await Promise.all([enginePlanFor(uid), moduleSettings()]);
   const settings = modules.bookingEngine;
   return { plan, features: ENGINE_FEATURES[plan], limits: engineLimits(plan, settings) };

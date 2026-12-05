@@ -27,7 +27,8 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
   const on = (d: string) => shown.filter(b => b.status !== 'cancelled' && (b.block || byId[b.resourceId]?.mode !== 'nightly' ? b.from <= d && b.to >= d : b.from <= d && b.to > d));
   const dayList = shown.filter(b => b.from <= day && b.to >= day).sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')));
 
-  const act = async (fn: () => Promise<unknown>) => { setProblem(''); try { await fn(); onChanged(); } catch (err) { setProblem(err instanceof EngineApiError ? err.message : 'Something went wrong.'); } };
+  const [note, setNote] = useState('');
+  const act = async (fn: () => Promise<unknown>) => { setProblem(''); setNote(''); try { await fn(); onChanged(); } catch (err) { setProblem(err instanceof EngineApiError ? err.message : 'Something went wrong.'); } };
   const name = (b: EngineBooking) => byId[b.resourceId]?.name || 'Removed item';
 
   if (!resources.length) return <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-2xl p-5">Add something to book first, in the "Things to book" tab. Then your calendar fills in here.</p>;
@@ -77,6 +78,7 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
           </div>
         </div>
         {problem && <p className="text-xs font-bold text-rose-600" role="alert">{problem}</p>}
+        {note && <p className="text-xs font-bold text-emerald-700" role="status">{note}</p>}
         {dayList.length === 0 ? <p className="text-xs text-slate-500">Nothing on this day.</p> : (
           <ul className="space-y-2">
             {dayList.map(b => (
@@ -96,6 +98,12 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
                     <>
                       {b.status === 'pending' && <button type="button" onClick={() => act(() => engine.setStatus(b.id, 'confirmed'))} className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Confirm</button>}
                       {b.status === 'confirmed' && <button type="button" onClick={() => act(() => engine.setStatus(b.id, 'completed'))} className="px-2 py-1 rounded-lg bg-sky-100 text-sky-800 font-bold cursor-pointer">Mark done</button>}
+                      {(b.status === 'confirmed' || b.status === 'completed') && b.quote && (
+                        b.invoiceId ? <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold">Invoice drafted</span> : <>
+                          <button type="button" onClick={() => act(async () => { const r = await engine.invoice(b.id, 'full'); setNote(`Draft invoice ${r.document.documentNumber || ''} made. Review and send it from Billing.`); })} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Draft invoice</button>
+                          {b.quote.deposit.kind === 'upfront' && b.quote.deposit.amount > 0 && <button type="button" onClick={() => act(async () => { const r = await engine.invoice(b.id, 'deposit'); setNote(`Draft deposit invoice ${r.document.documentNumber || ''} made. Review and send it from Billing.`); })} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Deposit invoice</button>}
+                        </>
+                      )}
                       {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={() => { if (window.confirm('Cancel this booking? The dates become free again.')) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
                     </>
                   )}

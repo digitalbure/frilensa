@@ -5,6 +5,7 @@ import BookingCalendar from './BookingCalendar';
 import ResourceEditor from './ResourceEditor';
 import WeekHours from './WeekHours';
 import { kindInfo, type Resource } from '../../lib/bookingEngine';
+import { Copy, Globe } from 'lucide-react';
 import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
 
@@ -74,7 +75,7 @@ export default function BookingsView() {
         </section>
       )}
 
-      {tab === 'places' && <PlacesAndHours state={state} onSaved={() => load()} />}
+      {tab === 'places' && <div className="space-y-4"><PagePanel state={state} onSaved={() => load()} /><PlacesAndHours state={state} onSaved={() => load()} /></div>}
 
       {editing && <ResourceEditor state={state} existing={editing === 'new' ? undefined : editing} profile={state.profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
@@ -107,6 +108,38 @@ function PlacesAndHours({ state, onSaved }: { state: EngineState; onSaved: () =>
       </div>
       <div className="space-y-1.5"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Opening hours</span><WeekHours value={week} onChange={setWeek} /></div>
       <div className="flex items-center gap-3"><button type="button" onClick={save} className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold cursor-pointer">Save</button>{msg && <span className="text-xs text-slate-600" role="status">{msg}</span>}</div>
+    </section>
+  );
+}
+
+function PagePanel({ state, onSaved }: { state: EngineState; onSaved: () => void }) {
+  const cur = state.profile?.page;
+  const [page, setPage] = useState({ enabled: cur?.enabled ?? false, slug: cur?.slug || '', name: cur?.name || '', intro: cur?.intro || '', ackEmail: cur?.ackEmail ?? true });
+  const [msg, setMsg] = useState('');
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://frilensa.com';
+  const url = page.slug ? `${origin}/reserve/${page.slug}` : '';
+  const input = 'w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-200';
+  const save = async (enabled: boolean) => {
+    try { const r = await engine.savePage({ ...page, enabled, slug: page.slug.trim().toLowerCase() }); setPage({ ...page, ...r.page }); setMsg(enabled ? 'Your booking page is on.' : 'Saved. The page is off.'); onSaved(); }
+    catch (e) { setMsg(e instanceof EngineApiError ? e.message : 'Could not save.'); }
+  };
+  return (
+    <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 max-w-2xl">
+      <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2"><Globe className="w-4 h-4 text-sky-600" /> Online booking page</h3>
+      <p className="text-xs text-slate-500">Customers pick a thing and dates, see the price and send a booking. {state.features.instant ? 'Things set to instant booking confirm themselves when free.' : 'Requests wait for you to confirm them (instant booking is on Pro).'}</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="block"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Name customers see</span><input className={input} value={page.name} maxLength={80} onChange={e => setPage({ ...page, name: e.target.value })} /></label>
+        <label className="block"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Web address</span><span className="flex items-center border border-slate-200 rounded-xl overflow-hidden"><span className="px-2 text-[11px] text-slate-400 bg-slate-50 py-2 border-r border-slate-200">/reserve/</span><input className="flex-1 py-2 px-2 text-xs focus:outline-none" value={page.slug} maxLength={40} onChange={e => setPage({ ...page, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} /></span></label>
+      </div>
+      <label className="block"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Short welcome (optional)</span><textarea rows={2} className={input} value={page.intro} maxLength={600} onChange={e => setPage({ ...page, intro: e.target.value })} /></label>
+      <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={page.ackEmail} onChange={e => setPage({ ...page, ackEmail: e.target.checked })} /> Email customers a confirmation of what they booked</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => save(true)} className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold cursor-pointer">{page.enabled ? 'Save' : 'Turn on booking page'}</button>
+        {page.enabled && <button type="button" onClick={() => save(false)} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Turn off</button>}
+        {page.enabled && url && <button type="button" onClick={() => navigator.clipboard?.writeText(url).then(() => setMsg('Link copied.'))} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy link</button>}
+        {msg && <span className="text-xs text-slate-600" role="status">{msg}</span>}
+      </div>
+      {page.enabled && url && <p className="text-[11px] text-slate-500 break-all">{url}. On your own website, add <code>data-page="reserve"</code> to the booking widget snippet to open this page in a pop-up.</p>}
     </section>
   );
 }
