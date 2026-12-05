@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.45.0] - 2026-12-05
+
+### Added
+- **A proper front door for frilensa.com.** Visitors who aren't signed in now see a landing page instead of the sign-in form: what Frilensa does, who it's for (tour and hire operators, freelancers, consultants, trades, shops and cafés, bookkeepers), and how to ask for a beta place. Anyone signed in goes straight to the app, and every invite, sign-up, sign-in, shared-document and portal link works exactly as before.
+- Campaign links keep working: the tracking tags on a link carry through to "Join the beta", and a link ending in `?for=tourism` (or `freelance`, `consulting`, `trades`, `shops`, `bookkeepers`) opens the page with that kind of business first.
+- People outside Fiji can leave their email on the landing page to hear when Frilensa opens for them.
+- The page counts visits and button presses by name only (no names, emails or other details) so you can see how campaigns land.
+
 ## [4.44.0] - 2026-12-05
 
 ### Added

@@ -2476,6 +2476,24 @@ try {
     // Back to early access for anything after this.
     assert.equal((await setBilling({ enabled: false })).status, 200);
   });
+
+  await check('landing page: shown at "/", the app for app links, and counts by name only', async () => {
+    const home = await fetch(`${API}/`);
+    const html = await home.text();
+    assert.equal(home.status, 200);
+    assert.ok(html.includes('Retire the shoebox') && html.includes('href="/?beta=1"'), 'landing shown at /');
+    assert.ok(!html.includes('data:image'));
+    const tagged = await (await fetch(`${API}/?utm_campaign=first-invoice&utm_source=facebook`)).text();
+    assert.ok(tagged.includes('Retire the shoebox'), 'campaign tags keep the landing page');
+    const persona = await (await fetch(`${API}/?for=trades`)).text();
+    assert.ok(persona.includes('data-id="trades" open'));
+    for (const q of ['beta=1', 'invite=ABC&email=a%40b.fj', 'mode=signIn&oobCode=x', 'doc=abc', 'app=1', 'source=pwa']) {
+      const t = await (await fetch(`${API}/?${q}`)).text();
+      assert.ok(!t.includes('Retire the shoebox'), `?${q} opens the app`);
+    }
+    assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'view' }) })).status, 204);
+    assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'someone@example.com' }) })).status, 204);
+  });
 } finally {
   // Kill the whole process group (npx -> tsx -> node), not just npx.
   try { process.kill(-server.pid, 'SIGTERM'); } catch {}

@@ -33,6 +33,7 @@ import { createAccountRouter } from "./server/account";
 import { createAccountAccessRouter, createAdminAccessRouter, createPublicRegistrationRouter } from "./server/access";
 import { createAdminBetaRouter, createPublicBetaRouter } from "./server/betaAccess";
 import { createAdminRegionsRouter, createPublicRegionsRouter } from "./server/regions";
+import { landingHandler, createLandingEventsRouter } from "./server/landing";
 import { createAdminUpdatesRouter, createPublicUpdatesRouter } from "./server/updates";
 import { createPublicSignInLinkRouter } from "./server/signInLink";
 import { createAdminBrandingRouter, createPublicBrandingRouter, manifestHandler } from "./server/branding";
@@ -254,6 +255,8 @@ async function startServer() {
   app.use("/api/admin/branding", express.json({ limit: "700kb" }), createAdminBrandingRouter());
   app.use("/api/public/branding", createPublicBrandingRouter());
   app.get("/manifest.webmanifest", manifestHandler);
+  app.get("/", landingHandler);
+  app.use("/api/public/landing", express.json({ limit: "1kb" }), createLandingEventsRouter());
   app.use("/api/admin/platform-config", express.json({ limit: "100kb" }), createAdminPlatformConfigRouter());
   app.use("/api/admin/billing", express.json({ limit: "10kb" }), createAdminBillingRouter());
   app.use("/api/admin/analytics", createAdminAnalyticsRouter());
