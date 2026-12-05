@@ -70,6 +70,10 @@ export default function AuthView({
   // Invite Code State for Invite-Only Registration
   const [inviteCodeInput, setInviteCodeInput] = useState('');
   const [validatedInvite, setValidatedInvite] = useState<{ code: string; plan: string } | null>(null);
+  // Invite-only sign-up: people without a code are shown the beta request form first; the code box is a small link away.
+  const [betaFormOpen, setBetaFormOpen] = useState<boolean | null>(null);
+  const [showCodeBox, setShowCodeBox] = useState(false);
+  const gated = () => authMode === 'signup' && registrationMode === 'invite_only' && !validatedInvite;
   const [inviteError, setInviteError] = useState('');
 
   // Pending user session during verification
@@ -732,6 +736,7 @@ export default function AuthView({
                 </div>
               ) : (
                 <>
+                  {!gated() && (<>
                   {/* Google 1-Tap / Sign-In */}
                   <button
                     type="button"
@@ -775,17 +780,25 @@ export default function AuthView({
                     </div>
                   </div>
 
+                  </>)}
+
                   {/* SIGN UP FORM */}
                   {authMode === 'signup' && (
                     <form onSubmit={handleSignUp} className="space-y-3.5">
                       
                       {/* Invite Code (If Invite-Only) */}
-                      {registrationMode === 'invite_only' && (
+                      {registrationMode === 'invite_only' && !validatedInvite && (
+                        <BetaRequestForm primary onAvailable={setBetaFormOpen} />
+                      )}
+                      {registrationMode === 'invite_only' && !validatedInvite && betaFormOpen === true && !showCodeBox && (
+                        <button type="button" onClick={() => setShowCodeBox(true)} className="w-full text-center text-[11px] font-bold text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer">I already have an invite code</button>
+                      )}
+                      {registrationMode === 'invite_only' && (betaFormOpen === false || showCodeBox || !!validatedInvite) && (
                         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5 text-amber-900 font-bold text-xs">
                               <UserCheck className="w-3.5 h-3.5 text-amber-600" />
-                              <span>Invite code required</span>
+                              <span>{betaFormOpen === false ? 'Beta by invitation: enter your invite code' : 'Your invite code'}</span>
                             </div>
                           </div>
                           <div className="flex gap-1.5">
@@ -798,10 +811,12 @@ export default function AuthView({
                                 value={inviteCodeInput}
                                 onChange={(e) => {
                                   setInviteCodeInput(e.target.value.toUpperCase());
+                                  setShowCodeBox(true);
                                   setValidatedInvite(null);
                                   setInviteError('');
                                 }}
                                 placeholder="Invite code"
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); validateInviteCode(inviteCodeInput); } }}
                                 className="w-full bg-white border border-amber-200 rounded-xl py-1.5 pl-8 pr-2 text-xs font-mono font-bold text-slate-800 uppercase focus:outline-none focus:border-amber-500"
                               />
                             </div>
@@ -825,10 +840,7 @@ export default function AuthView({
                         </div>
                       )}
 
-                      {registrationMode === 'invite_only' && !validatedInvite && (
-                        <BetaRequestForm startOpen={!!new URLSearchParams(window.location.search).get('beta')} />
-                      )}
-
+                      {!gated() && (<>
                       {/* Full Name */}
                       <div>
                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
@@ -916,6 +928,7 @@ export default function AuthView({
                       <p className="text-[10.5px] text-slate-500 text-center leading-snug">
                         By creating an account you agree to the <a href="/terms" target="_blank" rel="noopener" className="underline font-semibold">Terms of use</a> and <a href="/privacy" target="_blank" rel="noopener" className="underline font-semibold">Privacy policy</a>.
                       </p>
+                      </>)}
                     </form>
                   )}
 

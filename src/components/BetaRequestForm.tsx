@@ -6,9 +6,9 @@ import { fetchBetaForm, requestBetaAccess } from '../lib/api';
  * Sign-up screen, invite-only mode: "No invite code? Request beta access." The person gives a name and email and
  * the server emails them a personal sign-up link. Only shown when an admin has switched the beta form on.
  */
-export default function BetaRequestForm({ startOpen = false }: { startOpen?: boolean }) {
+export default function BetaRequestForm({ startOpen = false, primary = false, onAvailable }: { startOpen?: boolean; /** The main thing on the page (campaign visitors), not a collapsed link. */ primary?: boolean; /** Tells the page whether the form is switched on. */ onAvailable?: (open: boolean) => void }) {
   const [form, setForm] = useState<{ open: boolean; token: string } | null>(null);
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState(startOpen || primary);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
@@ -16,7 +16,7 @@ export default function BetaRequestForm({ startOpen = false }: { startOpen?: boo
   const [error, setError] = useState('');
   const [sentTo, setSentTo] = useState('');
 
-  useEffect(() => { fetchBetaForm().then(setForm); }, []);
+  useEffect(() => { fetchBetaForm().then(f => { setForm(f); onAvailable?.(!!f?.open); }); }, []);
   if (!form?.open) return null;
 
   if (sentTo) {
@@ -43,13 +43,17 @@ export default function BetaRequestForm({ startOpen = false }: { startOpen?: boo
   const input = 'w-full bg-white border border-sky-200 rounded-xl py-1.5 px-2.5 text-xs text-slate-800 focus:outline-none focus:border-sky-500';
   return (
     <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 space-y-2">
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-        className="w-full flex items-center gap-1.5 text-sky-900 font-bold text-xs cursor-pointer text-left">
-        <Sparkles className="w-3.5 h-3.5 text-sky-600" /> No invite code? Request beta access
-      </button>
+      {primary ? (
+        <p className="flex items-center gap-1.5 text-sky-900 font-bold text-sm"><Sparkles className="w-4 h-4 text-sky-600" /> Join the Frilensa beta</p>
+      ) : (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          className="w-full flex items-center gap-1.5 text-sky-900 font-bold text-xs cursor-pointer text-left">
+          <Sparkles className="w-3.5 h-3.5 text-sky-600" /> No invite code? Request beta access
+        </button>
+      )}
       {open && (
         <form onSubmit={submit} className="space-y-2">
-          <p className="text-[11px] text-sky-900">Tell us who you are and we'll email you a personal sign-up link.</p>
+          <p className="text-[11px] text-sky-900">{primary ? 'Frilensa is in a small, invite-only beta for Fiji. Leave your name and email and we\'ll send you a personal sign-up link, usually within a minute.' : 'Tell us who you are and we\'ll email you a personal sign-up link.'}</p>
           <input className={input} value={name} onChange={e => setName(e.target.value)} placeholder="Your name" maxLength={80} required autoComplete="name" aria-label="Your name" />
           <input type="email" className={input} value={email} onChange={e => setEmail(e.target.value)} placeholder="Your email" maxLength={120} required autoComplete="email" aria-label="Your email" />
           {/* Hidden from people; bots fill it in. */}

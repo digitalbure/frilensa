@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.43.2] - 2026-12-05
+
+### Changed
+- **A clearer "Join the beta" page.** While sign-ups are by invitation, people without a code now see only a short form to request beta access (name and email), with "I already have an invite code" as a small link. The Google button and the name, email and password fields appear only once a valid invite code is entered, so nobody fills in a long form only to be turned away.
+
 ## [4.43.1] - 2026-12-05
 
 ### Fixed
