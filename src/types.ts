@@ -249,6 +249,7 @@ export interface Business {
   address: string;
   email: string;
   phone: string;
+  whatsapp?: string; // Set only on the client portal: digits of the business's WhatsApp number
   socials?: BusinessSocial[]; // Social handles & channels (Viber, WhatsApp, Facebook, Instagram, LinkedIn, TikTok, etc.)
   bankDetails?: string; // e.g., "Westpac Fiji, Acc: 12345678, Branch: Suva"
   colorTheme?: string; // Visual accent color for the business branding

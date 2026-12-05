@@ -2,6 +2,7 @@ import { serverFeatureProblem } from "./billing";
 import { notifyConsultant, later } from "./notify";
 import { sendDocumentFile } from "./files";
 import { syncBookingStages } from "./webhooks";
+import { phoneDigits } from "../src/lib/chase";
 import { loadWorkspace, writeWorkspace } from "./workspace";
 import { payOptions, createPaypalOrder, capturePaypalOrder, PayError } from "./payNow";
 import express, { type Response, type NextFunction } from "express";
@@ -320,9 +321,12 @@ export function createPortalRouter() {
     const messages = msgSnap.docs.map(d => d.data())
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
+    // The business's own WhatsApp number (its WhatsApp contact if it lists one, else its phone), for "Chat on WhatsApp".
+    const waSocial = (business?.socials || []).find((x: any) => x?.platform === "whatsapp");
+    const whatsapp = phoneDigits(String(waSocial?.handle || business?.phone || ""));
     res.json({
       client: pick(client, PUBLIC_CLIENT_FIELDS),
-      business: pick(business, PUBLIC_BUSINESS_FIELDS),
+      business: { ...pick(business, PUBLIC_BUSINESS_FIELDS), ...(whatsapp ? { whatsapp } : {}) },
       documents,
       projects: (ws.projects || []).filter((p: any) => p.clientId === client.id),
       services: (ws.services || []).map((s: any) => pick(s, PUBLIC_SERVICE_FIELDS)),

@@ -11,6 +11,7 @@ import {
   LayoutDashboard
 } from 'lucide-react';
 import { Business, SupportMessage, Project } from '../types';
+import { whatsappLink } from '../lib/chase';
 import {
   PortalSession,
   fetchPortalData,
@@ -1064,6 +1065,17 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
         >
+          {primaryBusiness.whatsapp && (
+            <a
+              href={whatsappLink(primaryBusiness.whatsapp, `Hi ${primaryBusiness.name}, it's ${clientAuth.clientName}.`)}
+              target="_blank" rel="noopener noreferrer"
+              aria-label={`Chat with ${primaryBusiness.name} on WhatsApp`}
+              className="pointer-events-auto mr-2 flex items-center gap-2 px-4 py-2.5 rounded-full text-white font-bold text-xs shadow-xl bg-emerald-600 border border-white/20"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span className="font-display tracking-tight">WhatsApp</span>
+            </a>
+          )}
           <motion.button
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.96 }}

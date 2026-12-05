@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.39.0] - 2026-12-05
+
+### Added
+- **Chat on WhatsApp** in the client portal: clients get a WhatsApp button beside Messages that opens a chat with the business, using the business's WhatsApp contact (or its phone number). It only appears when the business has a usable number.
+
 ## [4.38.1] - 2026-12-04
 
 ### Fixed
