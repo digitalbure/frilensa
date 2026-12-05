@@ -106,20 +106,7 @@ export function landingHtml(brand: AppBranding, vatRate: number, openPersona?: s
   </div>
 
   <div class="sheet-wrap" aria-label="An example invoice">
-    <div class="sheet">
-      <div class="sheet-top"><span class="sheet-biz">Kula Bay Dive Co.</span><span class="sheet-no">INV-0148</span></div>
-      <div class="sheet-meta"><div><small>Billed to</small>Moana Travel Ltd</div><div><small>Due</small>14 days</div></div>
-      <table>
-        <thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead>
-        <tbody>${inv.lines.map((l, i) => `<tr style="--i:${i}"><td>${esc(l.what)}</td><td>${l.qty}</td><td>${fjd(l.amount)}</td></tr>`).join("")}</tbody>
-      </table>
-      <dl class="sums">
-        <div><dt>Subtotal</dt><dd>${fjd(inv.subtotal)}</dd></div>
-        <div><dt>VAT ${inv.vatRate}%</dt><dd>${fjd(inv.vat)}</dd></div>
-        <div class="grand"><dt>Total</dt><dd>${fjd(inv.total)}</dd></div>
-      </dl>
-      <div class="stamp" aria-hidden="true">PAID</div>
-    </div>
+    <img class="sheet" src="/landing-app-invoice.png" width="672" height="482" alt="An invoice as the client sees it in Frilensa: Kula Bay Dive Co. to Moana Travel Ltd, three line items, VAT, a total and a Paid badge" decoding="async">
     <ol class="trail" aria-label="What happened to the invoice">
       <li><b>9:02</b> Sent to Moana Travel</li>
       <li><b>9:44</b> Paid with PayPal</li>
@@ -270,7 +257,7 @@ main{overflow-x:clip}
 .cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:16px 26px;margin-top:34px}
 .fine{font-size:14px;color:#94a3b8;margin:18px 0 0}
 .sheet-wrap{position:relative}
-.sheet{position:relative;background:var(--card);color:var(--ink);border-radius:24px;padding:28px 30px 26px;box-shadow:0 40px 80px -30px rgba(2,132,199,.55),0 0 0 1px rgba(255,255,255,.08);animation:settle .8s cubic-bezier(.2,.7,.2,1) both}
+.sheet{position:relative;display:block;width:100%;height:auto;background:var(--card);border-radius:24px;box-shadow:0 40px 80px -30px rgba(2,132,199,.55),0 0 0 1px rgba(255,255,255,.08);animation:settle .8s cubic-bezier(.2,.7,.2,1) both}
 @keyframes settle{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .sheet-top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:14px}
 .sheet-biz{font:700 20px/1 var(--display)}.sheet-no{font:600 12px var(--sans);color:var(--primary);background:#e0f2fe;padding:5px 10px;border-radius:999px}

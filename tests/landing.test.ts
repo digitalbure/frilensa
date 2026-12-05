@@ -38,5 +38,6 @@ assert.ok(!/\bpricing\b|\bper month\b|\/month/i.test(html));
 assert.ok(!html.includes("<b>\"Co") && html.includes("A&lt;b&gt;&quot;Co"));
 assert.ok(/<details class="persona" name="persona" data-id="trades" open>/.test(html));
 assert.ok(html.includes(PERSONAS.find(p => p.id === "trades")!.headline.replace(/'/g, "&#39;")));
-assert.ok(html.includes("VAT 12.5%"));
+// The hero shows a picture of the real invoice page, with a text alternative and a fixed size.
+assert.ok(/<img class="sheet" src="\/landing-app-invoice\.png" width="672" height="482" alt="[^"]+"/.test(html));
 console.log("landing tests passed");

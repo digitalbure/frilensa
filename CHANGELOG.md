@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.51.2] - 2026-12-05
+
+### Changed
+- The example invoice on the home page is now a picture of the real invoice page your clients see, instead of a drawing of one. It is still an invented business and invented figures.
+
 ## [4.51.1] - 2026-12-05
 
 ### Fixed
