@@ -16,6 +16,7 @@ export interface ModuleSettings {
   automation: { enabled: boolean; retainers: boolean; reminders: boolean };
   projects: { enabled: boolean };
   bookkeeping: { enabled: boolean };
+  bookingEngine: { enabled: boolean; freeResources: number; freeBookingsPerMonth: number; proResources: number; proBookingsPerMonth: number };
 }
 export type ModuleId = keyof ModuleSettings;
 
@@ -32,7 +33,9 @@ export const DEFAULT_MODULES: ModuleSettings = {
   documentEmails: { enabled: true },
   automation: { enabled: true, retainers: true, reminders: true },
   projects: { enabled: true },
-  bookkeeping: { enabled: true }
+  bookkeeping: { enabled: true },
+  // Off until a super admin switches it on; each business then sets it up the first time it opens the Bookings tab.
+  bookingEngine: { enabled: false, freeResources: 3, freeBookingsPerMonth: 15, proResources: 25, proBookingsPerMonth: 300 }
 };
 
 type Field = { key: string; label: string; help?: string } & ({ type: 'bool' } | { type: 'number'; min: number; max: number; zeroMeans?: string });
@@ -91,7 +94,17 @@ export const MODULE_INFO: Record<ModuleId, { name: string; description: string; 
     ]
   },
   projects: { name: 'Projects', description: 'Projects, tasks, scope of work and time tracking.', off: 'The Projects tab is hidden. Projects are kept.', fields: [] },
-  bookkeeping: { name: 'Finance and bookkeeping', description: 'Expenses, bank transactions and the VAT return.', off: 'The Finance tab is hidden. Records are kept.', fields: [] }
+  bookkeeping: { name: 'Finance and bookkeeping', description: 'Expenses, bank transactions and the VAT return.', off: 'The Finance tab is hidden. Records are kept.', fields: [] },
+  bookingEngine: {
+    name: 'Bookings (calendar and resources)', description: 'Things people book: equipment, vehicles, rides, accommodation, venues and timed services, with pick-up and drop-off points, opening hours and a booking calendar. Free plans get a lite version.',
+    off: 'The Bookings tab is hidden and its pages stop. Resources and bookings are kept.',
+    fields: [
+      { key: 'freeResources', label: 'Free plan: bookable things', type: 'number', min: 1, max: 1000 },
+      { key: 'freeBookingsPerMonth', label: 'Free plan: bookings a month', type: 'number', min: 1, max: 100000 },
+      { key: 'proResources', label: 'Pro plan: bookable things', type: 'number', min: 1, max: 1000 },
+      { key: 'proBookingsPerMonth', label: 'Pro plan: bookings a month', type: 'number', min: 1, max: 100000 }
+    ]
+  }
 };
 
 /** Tidies module settings; anything missing takes the default. */

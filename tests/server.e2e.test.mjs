@@ -1863,6 +1863,9 @@ try {
     await put(`beta_requests/${zhash}`, { email: z.email, name: 'Leaving', code: 'ZBETA' });
     await put(`platform_invites/ZBETA`, { code: 'ZBETA', email: z.email.toLowerCase(), name: 'Leaving', maxUses: 1, uses: 0 });
     await put(`marketplace_bookings/zhold`, { id: 'zhold', listingId: 'zl', ownerUid: z.uid, kind: 'block', from: '2026-12-01', to: '2026-12-01', quantity: 1, status: 'confirmed' });
+    await put(`be_resources/${z.uid}_zr`, { ownerUid: z.uid, resource: { id: 'zr' } });
+    await put(`be_bookings/${z.uid}_zb`, { ownerUid: z.uid, resourceId: 'zr', booking: { id: 'zb' } });
+    await put(`be_profiles/${z.uid}`, { setupDone: true });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
     assert.equal((await del({})).status, 400, 'deleted without typing DELETE');
@@ -1879,6 +1882,9 @@ try {
     assert.equal(await get(`beta_requests/${zhash}`), null, 'beta request left behind');
     assert.equal(await get(`platform_invites/ZBETA`), null, 'invite made for them left behind');
     assert.equal(await get(`marketplace_bookings/zhold`), null, 'rental calendar left behind');
+    assert.equal(await get(`be_resources/${z.uid}_zr`), null, 'bookable things left behind');
+    assert.equal(await get(`be_bookings/${z.uid}_zb`), null, 'bookings left behind');
+    assert.equal(await get(`be_profiles/${z.uid}`), null, 'bookings setup left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
     assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');
     assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
@@ -2475,6 +2481,84 @@ try {
 
     // Back to early access for anything after this.
     assert.equal((await setBilling({ enabled: false })).status, 200);
+  });
+
+  await check('bookings module: off by default, set up, resources, plan limits, availability and calendar', async () => {
+    const eng = (who, path, method = 'GET', body) => fetch(`${API}/api/engine${path}`, { method, headers: auth(who), body: body === undefined ? undefined : JSON.stringify(body) });
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const setModules = patch => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg0, modules: { ...cfg0.modules, ...patch } }) });
+    // Off by default.
+    const off = await j(await eng(B, '/state'));
+    assert.equal(off.status, 503); assert.equal(off.body.moduleOff, 'bookingEngine');
+    assert.equal((await fetch(`${API}/api/engine/state`)).status, 401);
+    assert.equal((await setModules({ bookingEngine: { enabled: true, freeResources: 2, freeBookingsPerMonth: 2 } })).status, 200);
+    const st = await j(await eng(B, '/state'));
+    assert.equal(st.status, 200); assert.equal(st.body.profile, null, 'setup not done yet'); assert.equal(st.body.resources.length, 0);
+
+    // First-time setup creates the chosen things.
+    const setup = await j(await eng(B, '/setup', 'POST', {
+      kinds: ['vehicle', 'stay'], address: 'Nadi', places: [{ name: 'Nadi Airport', address: 'Arrivals' }, { name: 'Suva depot' }], instant: false,
+      resources: [{ kind: 'vehicle', name: 'Corolla', rate: { amount: 120, unit: 'day' }, rental: { quantity: 2 } }, { kind: 'stay', name: 'Bure 1', rate: { amount: 150, unit: 'night' } }]
+    }));
+    assert.equal(setup.status, 200); assert.equal(setup.body.created, 2);
+    let state = (await j(await eng(B, '/state?from=2030-03-01&to=2030-03-31'))).body;
+    assert.equal(state.profile.setupDone, true); assert.equal(state.resources.length, 2);
+    const car = state.resources.find(r => r.kind === 'vehicle'), bure = state.resources.find(r => r.kind === 'stay');
+    assert.equal(car.rental.places.length, 2, 'pick-up points carried onto the vehicle');
+    assert.equal(bure.rental.places.length, 0);
+
+    // Plan limits (billing is off, so the full module is offered; the count limits still need billing on).
+    assert.equal(state.plan, 'premium');
+
+    // Prices come from the server; availability holds units.
+    const make = (extra) => eng(B, '/bookings', 'POST', { resourceId: car.id, from: '2030-03-04', to: '2030-03-06', customer: { name: 'Mere', email: 'mere@example.fj' }, pickup: car.rental.places[0].id, ...extra });
+    const first = await j(await make({ total: 1 }));
+    assert.equal(first.status, 200); assert.equal(first.body.booking.total, 360, 'price worked out on the server, not taken from the request');
+    assert.equal((await j(await make({ quantity: 1 }))).status, 200, 'second unit free');
+    const full = await j(await make({}));
+    assert.equal(full.status, 409); assert.match(full.body.error, /already booked/);
+    assert.equal((await j(await eng(B, '/bookings', 'POST', { resourceId: car.id, from: '2030-03-04', to: '2030-03-05', customer: {} }))).status, 400, 'a customer name is needed');
+    assert.equal((await j(await eng(A, '/bookings', 'POST', { resourceId: car.id, from: '2030-04-04', to: '2030-04-05', customer: { name: 'X' } }))).status, 404, "another business's resource");
+
+    // Cancelling frees the dates; blocks close them; a stay's check-out day is free.
+    assert.equal((await eng(B, `/bookings/${first.body.booking.id}`, 'PATCH', { status: 'cancelled' })).status, 200);
+    assert.equal((await j(await make({}))).status, 200);
+    const blk = await j(await eng(B, '/blocks', 'POST', { resourceId: bure.id, from: '2030-03-10', to: '2030-03-11' }));
+    assert.equal(blk.status, 200);
+    assert.equal((await j(await eng(B, '/bookings', 'POST', { resourceId: bure.id, from: '2030-03-09', to: '2030-03-11', customer: { name: 'Jone' } }))).status, 409, 'blocked night');
+    const stay1 = await j(await eng(B, '/bookings', 'POST', { resourceId: bure.id, from: '2030-03-12', to: '2030-03-14', customer: { name: 'Jone' } }));
+    assert.equal(stay1.status, 200); assert.equal(stay1.body.booking.total, 300);
+    assert.equal((await j(await eng(B, '/bookings', 'POST', { resourceId: bure.id, from: '2030-03-14', to: '2030-03-15', customer: { name: 'Same-day' } }))).status, 200, 'check-out day is free for the next guest');
+    state = (await j(await eng(B, '/state?from=2030-03-01&to=2030-03-31'))).body;
+    assert.ok(state.bookings.some(b => b.block) && state.bookings.length >= 5);
+    assert.equal((await eng(B, `/bookings/${stay1.body.booking.id}`, 'DELETE')).status, 400, 'bookings are cancelled, not deleted');
+
+    // Resources: validation, other people can't change them.
+    assert.equal((await j(await eng(B, '/resources', 'POST', { kind: 'item', rate: 5 }))).status, 400);
+    assert.equal((await eng(A, `/resources/${car.id}`, 'PUT', { kind: 'vehicle', name: 'Hacked', rate: 1 })).status, 404);
+    assert.equal((await j(await eng(B, `/resources/${car.id}`, 'DELETE'))).status, 409, 'upcoming bookings');
+
+    // Paid plans on: Free is the lite version.
+    const cfgNow = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfgNow, billing: { ...cfgNow.billing, enabled: true } }) });
+    const L = await user('lite@engine.fj');
+    const lite = (await j(await eng(L, '/state'))).body;
+    assert.equal(lite.plan, 'free'); assert.equal(lite.features.deposits, false);
+    const mk = (n, extra = {}) => eng(L, '/resources', 'POST', { kind: 'item', name: n, rate: 20, ...extra });
+    const t1 = await j(await mk('Tent')); assert.equal(t1.status, 200);
+    assert.equal((await mk('Table')).status, 200);
+    const third = await j(await mk('Chair'));
+    assert.equal(third.status, 402, 'two bookable things on Free'); assert.equal(third.body.limit, 'resources');
+    const dep = await j(await eng(L, `/resources/${t1.body.resource.id}`, 'PUT', { ...t1.body.resource, rental: { ...t1.body.resource.rental, deposit: { kind: 'bond', type: 'fixed', amount: 100 } } }));
+    assert.equal(dep.status, 402); assert.match(dep.body.error, /Pro plan/);
+    const lb = (day) => eng(L, '/bookings', 'POST', { resourceId: t1.body.resource.id, from: day, to: day, customer: { name: 'Over' } });
+    assert.equal((await lb('2030-05-04')).status, 200); assert.equal((await lb('2030-05-05')).status, 200);
+    const over = await j(await lb('2030-05-06'));
+    assert.equal(over.status, 402, 'bookings a month on Free'); assert.equal(over.body.limit, 'bookings');
+    await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfgNow, billing: { ...cfgNow.billing, enabled: false }, modules: { ...cfgNow.modules, bookingEngine: { ...cfgNow.modules.bookingEngine, enabled: true } } }) });
+    // Switched off again: refused.
+    assert.equal((await setModules({ bookingEngine: { enabled: false } })).status, 200);
+    assert.equal((await eng(B, '/state')).status, 503);
   });
 
   await check('landing page: shown at "/", the app for app links, and counts by name only', async () => {

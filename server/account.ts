@@ -45,10 +45,12 @@ const OWNED: [collection: string, field: string][] = [
   ["marketplace_bookings", "requesterUid"],
   ["subscription_payments", "uid"],
   ["ai_usage", "uid"],
-  ["app_activity", "uid"]
+  ["app_activity", "uid"],
+  ["be_resources", "ownerUid"],
+  ["be_bookings", "ownerUid"]
 ];
 /** Documents keyed by the user's id. */
-const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states", "analytics_users"];
+const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states", "analytics_users", "be_profiles"];
 
 async function deleteQuery(q: Query) {
   let removed = 0;

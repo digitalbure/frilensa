@@ -1,0 +1,36 @@
+import type { EngineBooking, EngineFeatures, Resource } from './bookingEngine';
+import type { Week } from './bookingEngine';
+
+// The Bookings module as the app sees it: calls to /api/engine (which checks everything again on the server).
+
+export interface EngineProfile { setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
+export interface EngineState {
+  profile: EngineProfile | null; resources: Resource[]; bookings: EngineBooking[]; from: string; to: string; today: string;
+  plan: 'free' | 'pro' | 'premium'; features: EngineFeatures; limits: { resources: number; bookingsPerMonth: number };
+  used: { resources: number; bookingsThisMonth: number };
+}
+
+export class EngineApiError extends Error { constructor(message: string, public status: number, public limit?: string) { super(message); } }
+
+async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const r = await fetch(`/api/engine${path}`, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new EngineApiError(d.error || 'Something went wrong.', r.status, d.limit);
+  return d as T;
+}
+
+export const engine = {
+  state: (from?: string, to?: string) => call<EngineState>(`/state${from && to ? `?from=${from}&to=${to}` : ''}`),
+  setup: (body: unknown) => call<{ ok: true; created: number }>('/setup', 'POST', body),
+  saveProfile: (body: unknown) => call<{ ok: true }>('/profile', 'PUT', body),
+  createResource: (r: unknown) => call<{ resource: Resource }>('/resources', 'POST', r),
+  updateResource: (id: string, r: unknown) => call<{ resource: Resource }>(`/resources/${encodeURIComponent(id)}`, 'PUT', r),
+  deleteResource: (id: string) => call<{ ok: true }>(`/resources/${encodeURIComponent(id)}`, 'DELETE'),
+  book: (b: unknown) => call<{ booking: EngineBooking }>('/bookings', 'POST', b),
+  block: (b: unknown) => call<{ booking: EngineBooking }>('/blocks', 'POST', b),
+  setStatus: (id: string, status: string) => call<{ booking: EngineBooking }>(`/bookings/${encodeURIComponent(id)}`, 'PATCH', { status }),
+  removeBlock: (id: string) => call<{ ok: true }>(`/bookings/${encodeURIComponent(id)}`, 'DELETE')
+};
+
+export const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Fiji', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const newPlaceId = () => `p${Math.random().toString(36).slice(2, 8)}`;

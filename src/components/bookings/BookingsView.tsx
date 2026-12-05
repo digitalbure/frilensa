@@ -1,0 +1,112 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CalendarDays, Package, MapPin, Plus, Trash2 } from 'lucide-react';
+import BookingSetup from './BookingSetup';
+import BookingCalendar from './BookingCalendar';
+import ResourceEditor from './ResourceEditor';
+import WeekHours from './WeekHours';
+import { kindInfo, type Resource } from '../../lib/bookingEngine';
+import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
+import { addDays } from '../../lib/marketplaceRental';
+
+type Tab = 'calendar' | 'things' | 'places';
+
+/** The Bookings tab: first-time setup, then the calendar, the things people can book, and the places and hours. */
+export default function BookingsView() {
+  const [state, setState] = useState<EngineState | null>(null);
+  const [problem, setProblem] = useState('');
+  const [tab, setTab] = useState<Tab>('calendar');
+  const [month, setMonth] = useState(() => fijiToday().slice(0, 7));
+  const [editing, setEditing] = useState<Resource | 'new' | null>(null);
+
+  const load = useCallback(async (m = month) => {
+    const from = addDays(`${m}-01`, -7), to = addDays(`${m}-01`, 40);
+    try { setState(await engine.state(from, to)); setProblem(''); }
+    catch (err) { setProblem(err instanceof EngineApiError ? err.message : 'Could not load your bookings.'); }
+  }, [month]);
+  useEffect(() => { load(month); }, [month]);
+
+  if (problem && !state) return <p className="text-sm text-rose-600 bg-white border border-rose-200 rounded-2xl p-4" role="alert">{problem}</p>;
+  if (!state) return <p className="text-sm text-slate-500 p-4">Loading…</p>;
+  if (!state.profile?.setupDone) return <BookingSetup state={state} onDone={() => load()} />;
+
+  const lite = state.plan === 'free';
+  const tabBtn = (id: Tab, label: string, Icon: typeof CalendarDays) => (
+    <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${tab === id ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'}`}><Icon className="w-3.5 h-3.5" /> {label}</button>
+  );
+  const waiting = state.bookings.filter(b => b.status === 'pending' && !b.block).length;
+
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-black text-slate-900">Bookings</h2>
+          <p className="text-xs text-slate-500">{waiting > 0 ? `${waiting} waiting for you · ` : ''}{state.used.bookingsThisMonth} booking{state.used.bookingsThisMonth === 1 ? '' : 's'} this month{state.limits.bookingsPerMonth >= 0 ? ` of ${state.limits.bookingsPerMonth}` : ''}{lite ? ' · lite version' : ''}</p>
+        </div>
+        <div role="tablist" className="flex gap-1.5">{tabBtn('calendar', 'Calendar', CalendarDays)}{tabBtn('things', 'Things to book', Package)}{tabBtn('places', 'Places and hours', MapPin)}</div>
+      </header>
+
+      {tab === 'calendar' && <BookingCalendar state={state} month={month} onMonth={setMonth} onChanged={() => load()} />}
+
+      {tab === 'things' && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500">{state.used.resources} of {state.limits.resources < 0 ? 'unlimited' : state.limits.resources} things{lite ? '. Pro adds deposits, add-ons, delivery, accommodation and more.' : ''}</p>
+            <button type="button" onClick={() => setEditing('new')} className="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> Add</button>
+          </div>
+          {state.resources.length === 0 ? <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-2xl p-5">Nothing to book yet. Add your first thing.</p> : (
+            <ul className="grid sm:grid-cols-2 gap-2.5">
+              {state.resources.map(r => (
+                <li key={r.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="text-sm font-black text-slate-800 truncate">{r.name}</p><p className="text-[11px] text-slate-500">{kindInfo(r.kind).label} · FJD {r.rate.amount.toFixed(2)} {r.rate.unit === 'person' ? 'per person' : `per ${r.rate.unit}`} · {r.rental.quantity} {r.mode === 'slot' ? 'seat' : 'unit'}{r.rental.quantity === 1 ? '' : 's'}</p></div>
+                    {!r.active && <span className="text-[9px] font-bold uppercase bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Off</span>}
+                  </div>
+                  {r.rental.places.length > 0 && <p className="text-[11px] text-slate-500">{kindInfo(r.kind).start}: {r.rental.places.map(p => p.name).join(', ')}</p>}
+                  <div className="flex gap-1.5 pt-1">
+                    <button type="button" onClick={() => setEditing(r)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">Change</button>
+                    <button type="button" onClick={async () => { if (!window.confirm(`Remove ${r.name}? Its past bookings are removed too.`)) return; try { await engine.deleteResource(r.id); await load(); } catch (e) { setProblem(e instanceof EngineApiError ? e.message : 'Could not remove it.'); } }} aria-label={`Remove ${r.name}`} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {problem && <p className="text-xs font-bold text-rose-600" role="alert">{problem}</p>}
+        </section>
+      )}
+
+      {tab === 'places' && <PlacesAndHours state={state} onSaved={() => load()} />}
+
+      {editing && <ResourceEditor state={state} existing={editing === 'new' ? undefined : editing} profile={state.profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </div>
+  );
+}
+
+/** Your usual pick-up and drop-off points and opening hours, used when adding new things. */
+function PlacesAndHours({ state, onSaved }: { state: EngineState; onSaved: () => void }) {
+  const p = state.profile!;
+  const [address, setAddress] = useState(p.address || '');
+  const [places, setPlaces] = useState(p.places || []);
+  const [week, setWeek] = useState(p.week);
+  const [msg, setMsg] = useState('');
+  const input = 'w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-200';
+  const save = async () => { try { await engine.saveProfile({ address, places: places.filter(x => x.name.trim()), week }); setMsg('Saved. New things start with these.'); onSaved(); } catch (e) { setMsg(e instanceof EngineApiError ? e.message : 'Could not save.'); } };
+  return (
+    <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 max-w-2xl">
+      <p className="text-xs text-slate-500">These are the starting points for new things. Each thing keeps its own places and hours once it is made (change them under "Things to book").</p>
+      <label className="block"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Business address</span><input className={input} value={address} maxLength={200} onChange={e => setAddress(e.target.value)} /></label>
+      <div className="space-y-2">
+        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Pick-up and drop-off points</span>
+        {places.map((x, i) => (
+          <div key={x.id} className="flex gap-2">
+            <input className={input} aria-label="Place name" value={x.name} maxLength={80} onChange={e => setPlaces(places.map((y, j) => j === i ? { ...y, name: e.target.value } : y))} />
+            <input className={input} aria-label="Address or directions" value={x.address} maxLength={200} onChange={e => setPlaces(places.map((y, j) => j === i ? { ...y, address: e.target.value } : y))} />
+            <button type="button" aria-label="Remove place" onClick={() => setPlaces(places.filter((_, j) => j !== i))} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+          </div>
+        ))}
+        {places.length < 10 && <button type="button" onClick={() => setPlaces([...places, { id: newPlaceId(), name: '', address: '' }])} className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> Add a point</button>}
+      </div>
+      <div className="space-y-1.5"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Opening hours</span><WeekHours value={week} onChange={setWeek} /></div>
+      <div className="flex items-center gap-3"><button type="button" onClick={save} className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold cursor-pointer">Save</button>{msg && <span className="text-xs text-slate-600" role="status">{msg}</span>}</div>
+    </section>
+  );
+}

@@ -25,7 +25,7 @@ import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/vent
 interface DashboardViewProps {
   data: CRMData;
   onUpdateData: (newData: CRMData) => void;
-  onNavigateToTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant', selectedDocId?: string) => void;
+  onNavigateToTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings', selectedDocId?: string) => void;
   onManualCloudSync?: () => Promise<void>;
 }
 

@@ -172,6 +172,12 @@ export async function serverLimitProblem(uid: string, kind: Exclude<LimitKind, "
   return limitProblem(plans[await planFor(uid)], kind, used);
 }
 
+/** The plan that decides what the Bookings module offers: everyone gets the full module until paid plans are switched on. */
+export async function enginePlanFor(uid: string): Promise<PlanTier> {
+  const { billing } = await settings();
+  return billing.enabled ? await planFor(uid) : "premium";
+}
+
 /** Whether the user's plan includes a feature (once paid plans are on). */
 export async function serverFeatureProblem(uid: string, feature: FeatureKey) {
   const { billing, plans } = await settings();

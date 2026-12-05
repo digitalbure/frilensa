@@ -3,11 +3,11 @@ import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
 import { tabVisible, type FocusProfile } from '../lib/focusProfile';
 import { motion } from 'motion/react';
-import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store } from 'lucide-react';
+import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store, CalendarDays } from 'lucide-react';
 
 interface BottomNavProps {
-  activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant';
-  onChangeTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant') => void;
+  activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
+  onChangeTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings') => void;
   /** Items waiting on the user, shown as a badge on the Hub tab. */
   dashboardBadge?: number;
   /** The person's walkthrough choices: screens they didn't pick are hidden. */
@@ -18,9 +18,10 @@ export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, 
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
   // In someone else's books (team access), the owner-only screens are hidden.
-  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant'].includes(id) ? false : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
+  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant', 'bookings'].includes(id) ? false : id === 'bookings' ? modules.bookingEngine.enabled : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
   const navItems = ([
     { id: 'dashboard' as const, label: 'Home', icon: LayoutDashboard },
+    { id: 'bookings' as const, label: 'Book', icon: CalendarDays },
     { id: 'marketplace' as const, label: 'Market', icon: Store },
     { id: 'projects' as const, label: 'Projects', icon: FolderKanban },
     { id: 'billing' as const, label: 'Billing', icon: Layers },

@@ -740,7 +740,7 @@ export interface AiMemoryItem {
   createdAt: string;
 }
 
-export type AppTab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant';
+export type AppTab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 
 export interface SupportMessage {
   id: string;

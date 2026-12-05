@@ -18,6 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.46.0] - 2026-12-05
+
+### Added
+- **Bookings module (new, off by default).** For anything people book by date or time: hire equipment and items, cars, vans and boats, rides and tours, rooms and bures, venues and services. An admin switches it on in Admin → Modules ("Bookings (calendar and resources)"); until then nobody sees it.
+- **First-time setup in five steps.** The first time someone opens Bookings they choose what they will book, add their address, pick-up and drop-off places and opening hours, decide how people book, and add their first things with prices already filled in. They can skip it and set things up later.
+- **Calendar.** A month calendar of confirmed, waiting and blocked days, with a day view where you confirm, complete or cancel bookings. Add bookings you take by phone or in person (with a live price), and block days for maintenance or personal use.
+- **Things to book.** Each thing has a price, how many you have, minimum hire, pick-up and drop-off places, opening hours per weekday, lead time and a gap between bookings.
+- **Lite version on the Free plan, full on Pro and Premium.** Free: up to 3 things and 15 bookings a month, day-based hire with places and hours. Pro and Premium add deposits, add-ons, delivery, drop-off at another place, accommodation, more time-based services and instant booking. The numbers are editable in Admin → Modules and apply when billing is on.
+
 ## [4.45.0] - 2026-12-05
 
 ### Added

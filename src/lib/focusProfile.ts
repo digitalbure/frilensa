@@ -60,6 +60,7 @@ export const FEATURES: FocusFeature[] = [
   { id: 'services', label: 'Services and rates', hint: 'My price list, rate card and booking page', tabs: ['catalogue'], widgets: [] },
   { id: 'finance', label: 'Money and tax', hint: 'Expenses, bills, VAT, payroll and reports', tabs: ['services'], widgets: ['takings', 'metrics'] },
   { id: 'projects', label: 'Projects and tasks', hint: 'Jobs, tasks and deadlines', tabs: ['projects'], widgets: ['projects'] },
+  { id: 'bookings', label: 'Bookings calendar', hint: 'Equipment, vehicles, rides, stays and venues people book', tabs: ['bookings'], widgets: [] },
   { id: 'marketplace', label: 'Marketplace', hint: 'List things for hire or sale', tabs: ['marketplace'], widgets: [] },
   { id: 'directory', label: 'Directory', hint: 'Get found and booked by new clients', tabs: ['directory'], widgets: ['directory'] },
   { id: 'assistant', label: 'Assistant', hint: 'Ask questions about my business', tabs: ['assistant'], widgets: [] }
@@ -87,7 +88,7 @@ const GOAL_FEATURES: Record<string, string[]> = {
   tax: ['finance', 'invoices'],
   payroll: ['finance'],
   projects: ['projects', 'clients'],
-  bookings: ['services', 'invoices', 'clients'],
+  bookings: ['services', 'invoices', 'clients', 'bookings'],
   rent_out: ['marketplace', 'services'],
   find_work: ['directory', 'services'],
   ai_help: ['assistant']
@@ -98,7 +99,7 @@ const ROLE_FEATURES: Record<string, string[]> = {
   freelancer: ['invoices', 'clients'],
   consultant: ['invoices', 'clients', 'projects'],
   small_business: ['invoices', 'clients', 'services', 'finance'],
-  rentals: ['invoices', 'clients', 'services', 'marketplace'],
+  rentals: ['invoices', 'clients', 'services', 'marketplace', 'bookings'],
   agency: ['invoices', 'clients', 'projects', 'finance'],
   bookkeeper: ['invoices', 'clients', 'finance']
 };

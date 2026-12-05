@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { setAnalyticsEnabled, trackScreen } from './lib/analytics';
 import ModuleGuard from './components/ModuleGuard';
+import BookingsView from './components/bookings/BookingsView';
 import { motion, AnimatePresence } from 'motion/react';
 import { Clock, LogOut, CheckCircle2, CloudOff } from 'lucide-react';
 import AuthView from './components/AuthView';
@@ -65,8 +66,8 @@ import LegalPage from './components/LegalPage';
 import MarketplaceView from './components/marketplace/MarketplaceView';
 import PublicMarketplace from './components/marketplace/PublicMarketplace';
 
-type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant';
-const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant'];
+type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
+const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant', 'bookings'];
 const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
 const SAVE_DEBOUNCE_MS = 1200;
 
@@ -553,7 +554,7 @@ export default function App() {
 
   // Safe navigation function with action payloads (e.g., jump from Dashboard click directly to Creator in Billing)
   const handleNavigateWithAction = (
-    tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant', 
+    tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings', 
     docActionId?: string
   ) => {
     setActiveTab(tab);
@@ -850,6 +851,12 @@ export default function App() {
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
             />
+            </ModuleGuard>
+          )}
+
+          {activeTab === 'bookings' && (
+            <ModuleGuard id="bookingEngine">
+              <BookingsView />
             </ModuleGuard>
           )}
 

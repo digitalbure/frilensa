@@ -9,7 +9,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 interface DesktopHeaderProps {
-  activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant';
+  activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
   crmData: CRMData;
   onOpenQuickPulse?: () => void;
   onOpenFxCalc?: () => void;

@@ -11,7 +11,7 @@ import RecordPaymentModal from './RecordPaymentModal';
 import { fetchQuoteRequests, resolveQuoteRequest, type QuoteRequest } from '../lib/rateCards';
 import { draftQuoteFromRequest } from '../lib/quoteRequests';
 
-type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant';
+type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 
 interface InboxPanelProps {
   data: CRMData;
