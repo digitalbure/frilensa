@@ -768,7 +768,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto relative">
                 <table className="w-full min-w-[720px] text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                     <tr>
@@ -863,7 +863,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto relative">
               <table className="w-full min-w-[640px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                   <tr>
@@ -916,7 +916,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
               What each item costs you against what you charge. Add a cost price to an item to see its margin.
             </p>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto relative">
               <table className="w-full min-w-[600px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                   <tr>

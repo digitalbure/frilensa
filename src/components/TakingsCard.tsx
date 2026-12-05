@@ -74,9 +74,9 @@ function TakingsForm({ data, onCancel, onSave }: { data: CRMData; onCancel: () =
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-amount">How much you took</label>
             <input id="tk-amount" type="number" inputMode="decimal" min="0" step="0.01" required autoFocus className={`${input} text-lg font-mono font-bold`} value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" /></div>
-          <div><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-date">Day</label>
-            <input id="tk-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
-          <div><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-method">Paid by</label>
+          <div className="min-w-0"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-date">Day</label>
+            <input id="tk-date" type="date" required className={`${input} block min-w-0 appearance-none`} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div className="min-w-0"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-method">Paid by</label>
             <select id="tk-method" className={input} value={method} onChange={e => setMethod(e.target.value)}>{TAKINGS_METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
           <div className="col-span-2"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-note">What for (optional)</label>
             <input id="tk-note" className={input} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Saturday market, lunch sales" /></div>

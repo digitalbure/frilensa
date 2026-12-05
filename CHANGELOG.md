@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.51.3] - 2026-12-05
+
+### Fixed
+- On a phone, Services → Rate tiers no longer makes the whole page slide sideways. Only the table scrolls.
+- On a phone, the Day and Paid by boxes in Record takings no longer overlap.
+- On a phone, Home's business card no longer lets Edit profile cover the brand name, and a long industry name wraps instead of being cut off.
+
 ## [4.51.2] - 2026-12-05
 
 ### Changed

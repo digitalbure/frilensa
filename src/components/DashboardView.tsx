@@ -998,8 +998,8 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
               )}
             </div>
 
-            <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+              <div className="flex items-center gap-2 min-w-0 flex-1 basis-40">
                 {/* Custom Branding Logo Indicator */}
                 {(!activeBusiness.logoType || activeBusiness.logoType === 'symbol') && (
                   <div 
@@ -1029,9 +1029,9 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                     referrerPolicy="no-referrer"
                   />
                 )}
-                <div>
+                <div className="min-w-0">
                   <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Brand</span>
-                  <span className="text-[11px] font-semibold text-slate-700 block truncate max-w-[150px]">
+                  <span className="text-[11px] font-semibold text-slate-700 block truncate">
                     {activeBusiness.brandSlogan ? `"${activeBusiness.brandSlogan}"` : 'No slogan yet'}
                   </span>
                 </div>
@@ -1069,7 +1069,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                 <span className="font-semibold block text-[10px] text-slate-400">
                   {activeBusiness.type === 'saas' ? 'CATEGORY' : 'INDUSTRY / VAT'}
                 </span>
-                <span className="font-semibold text-slate-700 truncate block">
+                <span className="font-semibold text-slate-700 block break-words leading-snug">
                   {activeBusiness.saasAppCategory || activeBusiness.category || `${data.userProfile.defaultVatRate ?? 12.5}% standard`}
                 </span>
               </div>
