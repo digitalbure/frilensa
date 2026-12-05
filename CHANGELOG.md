@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.46.1] - 2026-12-05
+
+### Changed
+- **The landing page now looks like the app.** Same navy and sky-blue colours, the same Inter and Space Grotesk type, rounded white cards and the same buttons, so what visitors see on frilensa.com matches what they find after signing in. It follows the colours set in Admin → Branding. The words and the sign-up flow are unchanged.
+
 ## [4.46.0] - 2026-12-05
 
 ### Added
