@@ -1,6 +1,6 @@
 // Unit tests for the AI usage maths. Run: npm run test:unit
 import assert from "node:assert/strict";
-import { DEFAULT_PRICES, addTally, buildMeterReport, cleanAiSettings, costMicro, dollars, effectivePrices, emptyTally, fromAnthropicUsage, fromGeminiUsage, metricKey, newAlertLevels, priceFor, tallyOf, type DayMeter } from "../src/lib/aiCost";
+import { DEFAULT_AI_LIMITS, DEFAULT_PRICES, checkAllowance, cleanLimits, limitMessage, pickModel, addTally, buildMeterReport, cleanAiSettings, costMicro, dollars, effectivePrices, emptyTally, fromAnthropicUsage, fromGeminiUsage, metricKey, newAlertLevels, priceFor, tallyOf, type DayMeter } from "../src/lib/aiCost";
 
 // Which price row a model uses
 assert.equal(priceFor("claude-opus-5-5")!.key, "opus"); assert.equal(priceFor("claude-sonnet-5-5")!.key, "sonnet"); assert.equal(priceFor("claude-haiku-5-5")!.key, "haiku");
@@ -39,7 +39,7 @@ assert.deepEqual(r.byFeature.map(f => f.name), ["assistant", "marketing_ideas"])
 assert.equal(r.month.costMicro, 3_000_000); assert.equal(r.month.daysIn, 3); assert.equal(r.month.daysInMonth, 31); assert.equal(r.month.projectedMicro, 31_000_000);
 
 // Settings and budget alerts
-assert.deepEqual(cleanAiSettings({}), { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, alerted: { month: "", levels: [] } });
+assert.deepEqual(cleanAiSettings({}), { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, alerted: { month: "", levels: [] }, limits: DEFAULT_AI_LIMITS });
 const s = cleanAiSettings({ monthlyBudgetUsd: "50.499", pauseWhenOver: true, prices: { Opus: { in: 6, out: "x", cacheRead: -1, cacheWrite: 1 }, bad: 5 }, alerted: { month: "2026-12", levels: [80, 7] } });
 assert.equal(s.monthlyBudgetUsd, 50.5); assert.equal(s.pauseWhenOver, true); assert.deepEqual(s.prices, { opus: { in: 6, out: 0, cacheRead: 0, cacheWrite: 1 } }); assert.deepEqual(s.alerted, { month: "2026-12", levels: [80] });
 assert.equal(effectivePrices(s).opus.in, 6); assert.equal(effectivePrices(s).sonnet.in, DEFAULT_PRICES.sonnet.in);
@@ -48,4 +48,25 @@ assert.deepEqual(newAlertLevels(40_000_000, 50, { month: "2026-12", levels: [80]
 assert.deepEqual(newAlertLevels(55_000_000, 50, { month: "2026-12", levels: [80] }, "2026-12"), [100]);
 assert.deepEqual(newAlertLevels(45_000_000, 50, { month: "2026-11", levels: [80, 100] }, "2026-12"), [80], "a new month starts over");
 assert.deepEqual(newAlertLevels(99_000_000, 0, { month: "", levels: [] }, "2026-12"), [], "no budget, no alerts");
+
+// Per-person allowances, feature caps and model routing
+const L = DEFAULT_AI_LIMITS;
+assert.deepEqual(cleanLimits(undefined), L, "no settings = the defaults");
+assert.equal(cleanAiSettings({}).limits.allowanceUsd.free, 2);
+const cl = cleanLimits({ enabled: false, allowanceUsd: { free: "3.456", pro: -1, premium: "x" }, featureCaps: { "Receipt OCR!": 5, bad: 0, worse: -2, nan: "x" }, downshiftPercent: 150 });
+assert.equal(cl.enabled, false); assert.deepEqual(cl.allowanceUsd, { free: 3.46, pro: 8, premium: 20 }, "bad numbers keep the default");
+assert.deepEqual(cl.featureCaps, { receipt_ocr_: 5 }, "0, negative and non-numeric caps are dropped, names are cleaned"); assert.equal(cl.downshiftPercent, 0, "out of range switches routing off");
+assert.deepEqual(cleanLimits({ featureCaps: {} }).featureCaps, {}, "an admin can clear every cap");
+const m = (usd: number, features: Record<string, number> = {}) => ({ costMicro: usd * 1_000_000, features });
+let c = checkAllowance(L, "free", m(0.5), "assistant"); assert.ok(c.ok && c.percent === 25 && !c.downshift);
+c = checkAllowance(L, "free", m(1.6), "assistant"); assert.ok(c.ok && c.percent === 80 && c.downshift, "80% of $2 moves to the cheaper model");
+c = checkAllowance(L, "free", m(2), "assistant"); assert.ok(c.ok === false && c.reason === "allowance");
+c = checkAllowance(L, "pro", m(2), "assistant"); assert.ok(c.ok, "the same use is fine on a bigger plan");
+c = checkAllowance(L, "free", m(0.1, { receipt_ocr: 100 }), "receipt_ocr"); assert.ok(c.ok === false && c.reason === "feature" && c.cap === 100);
+c = checkAllowance(L, "free", m(0.1, { receipt_ocr: 100 }), "assistant"); assert.ok(c.ok, "one feature's cap does not stop the others");
+c = checkAllowance({ ...L, enabled: false }, "free", m(99, { receipt_ocr: 999 }), "receipt_ocr"); assert.ok(c.ok, "limits off");
+c = checkAllowance({ ...L, allowanceUsd: { ...L.allowanceUsd, free: 0 } }, "free", m(0), "assistant"); assert.ok(!c.ok, "a $0 allowance means no AI on that plan");
+c = checkAllowance({ ...L, downshiftPercent: 0 }, "free", m(1.9), "assistant"); assert.ok(c.ok && !c.downshift, "routing off");
+assert.equal(pickModel("claude-sonnet-5-5", "claude-haiku-5-5", true), "claude-haiku-5-5"); assert.equal(pickModel("a", "b", false), "a"); assert.equal(pickModel("a", "", true), "a");
+const stopped = checkAllowance(L, "free", m(5), "assistant"); assert.ok(stopped.ok === false && /allowance/.test(limitMessage(stopped)));
 console.log("aiCost tests passed");

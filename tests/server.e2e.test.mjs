@@ -1559,7 +1559,7 @@ try {
     assert.ok(r0.report.byModel.some(m => m.name === 'test')); assert.ok(r0.report.total.calls >= 5 && r0.report.total.inTokens > 0);
     assert.ok(r0.unpriced.includes('test'), 'an unpriced model was not called out'); assert.equal(r0.report.days.length, 7);
     assert.ok(!JSON.stringify(r0).includes('wedding'), 'what someone typed leaked into the usage report');
-    assert.ok(r0.users.some(u => u.email === C.email), 'the assistant user is listed'); assert.deepEqual(r0.settings, { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {} });
+    assert.ok(r0.users.some(u => u.email === C.email), 'the assistant user is listed'); assert.deepEqual({ ...r0.settings, limits: undefined }, { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, limits: undefined }); assert.equal(r0.settings.limits.allowanceUsd.free, 2, 'the default allowances are not in the settings');
 
     // Price the model: spend shows up from then on, search counts included
     assert.equal((await ai(A, '/settings', 'PUT', { prices: { test: { in: 1000, out: 1000, cacheRead: 0, cacheWrite: 0 } } })).status, 200);
@@ -1580,8 +1580,24 @@ try {
     // Raising the budget lifts the pause; turning pausing off does too
     assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 100000 })).status, 200);
     assert.equal((await mk('/ideas/generate', 'POST', {})).status, 200);
-    // Tidy up: no budget, no price override
-    assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {} })).status, 200);
+    // Limits per person: a plan's monthly allowance and a feature's own cap stop that person's AI calls with a plain message
+    const chatC = async () => j(await fetch(`${API}/api/ai/assistant`, { method: 'POST', headers: auth(C), body: JSON.stringify({ message: 'Add a task to send the proofs by Friday please', history: [] }) }));
+    const meC = async () => j(await fetch(`${API}/api/ai/allowance`, { headers: auth(C) }));
+    assert.equal((await fetch(`${API}/api/ai/allowance`)).status, 401);
+    const m0 = await meC(); assert.equal(m0.status, 200); assert.equal(m0.body.limited, true); assert.equal(m0.body.used, false); assert.ok(!JSON.stringify(m0.body).includes('$'), 'dollars shown to a person');
+    assert.equal((await chatC()).status, 200, 'inside the allowance the assistant answers');
+    const L = (limits) => ai(A, '/settings', 'PUT', { limits });
+    assert.equal((await j(await L({ allowanceUsd: { free: 0, pro: 0, premium: 0 } }))).body.settings.limits.allowanceUsd.pro, 0);
+    const out = await chatC(); assert.equal(out.status, 429, JSON.stringify(out.body)); assert.equal(out.body.limit, 'allowance'); assert.match(out.body.error, /allowance/i); assert.ok(!out.body.paused);
+    assert.equal((await meC()).body.used, true); assert.equal((await meC()).body.percent, 100);
+    assert.equal((await L({ allowanceUsd: { free: 50, pro: 50, premium: 50 }, featureCaps: { assistant: 1 } })).status, 200);
+    const capped = await chatC(); assert.equal(capped.status, 429); assert.equal(capped.body.limit, 'feature'); assert.match(capped.body.error, /uses of this AI feature/);
+    assert.equal((await L({ featureCaps: {} })).status, 200); assert.equal((await chatC()).status, 200, 'clearing the caps lifts the stop');
+    assert.equal((await L({ enabled: false, allowanceUsd: { free: 0, pro: 0, premium: 0 } })).status, 200); assert.equal((await chatC()).status, 200, 'limits off');
+    assert.equal((await meC()).body.limited, false);
+    assert.equal((await ai(B, '/settings', 'PUT', { limits: { enabled: false } })).status, 403);
+    // Tidy up: no budget, no price override, default limits
+    assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, limits: { enabled: true, allowanceUsd: { free: 2, pro: 8, premium: 20 }, featureCaps: { receipt_ocr: 100 }, downshiftPercent: 80 } })).status, 200);
   });
   await check('branded emails: preview and test for admins, the branded layout, and business logos served for email apps', async () => {
     assert.equal((await fetch(`${API}/api/admin/email-preview`, { headers: auth(B) })).status, 403);

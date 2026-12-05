@@ -73,7 +73,7 @@ Check each is present on the Cloud Run service (Console → Cloud Run → your s
 
 - [ ] **[Beta]** Admin → AI usage: the monthly budget is set, and the 80% and 100% emails reach an admin inbox (send a test by lowering the budget briefly).
 - [ ] **[Beta]** Confirm the AI assistant answers and that its usage appears in Admin → AI usage by feature and model, with counts only.
-- [ ] **[Wider]** Per-person AI limits exist (backlog #22). Until they do, set the budget low enough that one heavy tester cannot spend it.
+- [ ] **[Beta]** Admin → AI usage → Limits per person: check the monthly allowance for each plan (starts at US$2 free, US$8 Pro, US$20 Premium), the feature caps and the point where the assistant moves to the cheaper model (80%). They are estimates from the price table, so keep that in line with your Anthropic and Google bills.
 - [ ] **[Wider]** Marketing posting is **off** until an admin switches it on. Switch it on only after you have approved at least one post by hand and seen it go out once.
 - [ ] **[Public]** Google Cloud budget alerts are set on the project (Billing → Budgets) at amounts you would be unhappy to see unexpectedly.
 
@@ -121,4 +121,4 @@ Write the answer next to each, with a date.
 
 ## Known gaps today
 
-These are open items from the backlog, not yet built: AI cost controls per person (#22), moving a business to another user (#25), a full data export and backup for users (#26), editing marketing campaigns by hand (#19), and the native iOS and Android apps (#20, #21). Each one is listed above where it blocks a step. The load test (#23) is built and its results and Cloud Run settings are in `docs/LOAD_TEST.md`; what is left is running it against the live site and setting the Cloud Run values.
+These are open items from the backlog, not yet built: moving a business to another user (#25), a full data export and backup for users (#26), editing marketing campaigns by hand (#19), and the native iOS and Android apps (#20, #21). Each one is listed above where it blocks a step. The load test (#23) is built and its results and Cloud Run settings are in `docs/LOAD_TEST.md`; what is left is running it against the live site and setting the Cloud Run values.

@@ -434,7 +434,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
 
       const replyData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw Object.assign(new Error(replyData?.error || 'The assistant did not respond'), { unavailable: Boolean(replyData?.unavailable), status: res.status });
+        throw Object.assign(new Error(replyData?.error || 'The assistant did not respond'), { unavailable: Boolean(replyData?.unavailable), status: res.status, monthly: Boolean(replyData?.limit || replyData?.paused) });
       }
 
       const aiMsg: AiChatMessage = {
@@ -495,7 +495,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
         sender: 'ai',
         text: err?.unavailable
           ? `### The assistant isn't set up yet\n\nIt needs an Anthropic API key on the server. If you run this Frilensa, add the key and deploy again (the deploy script asks for it).`
-          : `### The assistant didn't respond\n\n${err?.status === 429 ? 'You have reached the limit of questions for this hour. Try again later.' : err?.status === 503 ? 'It is busy right now. Send your message again in a minute.' : 'This is usually a connection problem. Send your message again to retry.'}`,
+          : `### The assistant didn't respond\n\n${err?.status === 429 && err?.monthly ? err.message : err?.status === 429 ? 'You have reached the limit of questions for this hour. Try again later.' : err?.status === 503 ? 'It is busy right now. Send your message again in a minute.' : 'This is usually a connection problem. Send your message again to retry.'}`,
         isFallback: true,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };

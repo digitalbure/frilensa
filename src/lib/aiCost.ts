@@ -126,10 +126,90 @@ export function buildMeterReport(docs: DayMeter[], from: string, to: string, mon
 
 function nextDay(date: string) { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }
 
+// ---------- Per-person allowances, feature caps and model routing ----------
+// Each person gets a monthly AI allowance (an estimate in US$, by plan) and each feature may have a monthly call cap.
+// Past a share of the allowance, the assistant moves to a cheaper model; at 100% a person's AI calls stop until next
+// month. These maths are pure; the server (server/aiMeter.ts) reads the person's month and enforces them.
+
+export type AiPlan = 'free' | 'pro' | 'premium';
+export const AI_PLANS: AiPlan[] = ['free', 'pro', 'premium'];
+
+export interface AiLimits {
+  /** Off = no per-person limits (the platform budget still applies). */
+  enabled: boolean;
+  /** US$ per person per month, by plan. 0 = no allowance, so that plan cannot use paid AI features. */
+  allowanceUsd: Record<AiPlan, number>;
+  /** Calls per person per month, by feature name. A feature with no entry has no cap of its own. */
+  featureCaps: Record<string, number>;
+  /** Share of the allowance (1 to 99) after which the assistant uses the cheaper model. 0 = never. */
+  downshiftPercent: number;
+}
+
+export const DEFAULT_AI_LIMITS: AiLimits = {
+  enabled: true,
+  allowanceUsd: { free: 2, pro: 8, premium: 20 },
+  featureCaps: { receipt_ocr: 100, bookkeeping_categorize: 200, suggest_category: 300, project_scope: 60 },
+  downshiftPercent: 80
+};
+
+export function cleanLimits(raw: any): AiLimits {
+  const d = DEFAULT_AI_LIMITS;
+  const allowanceUsd = { ...d.allowanceUsd };
+  for (const plan of AI_PLANS) {
+    const v = Number(raw?.allowanceUsd?.[plan]);
+    if (raw?.allowanceUsd?.[plan] !== undefined && Number.isFinite(v) && v >= 0 && v <= 10_000) allowanceUsd[plan] = Math.round(v * 100) / 100;
+  }
+  const featureCaps: Record<string, number> = {};
+  const source = raw?.featureCaps && typeof raw.featureCaps === 'object' ? raw.featureCaps : d.featureCaps;
+  for (const [k, v] of Object.entries(source)) {
+    const key = metricKey(k), cap = Math.floor(Number(v));
+    if (!Number.isFinite(cap) || cap <= 0 || cap > 1_000_000) continue; // 0 = no cap, so it is simply not stored
+    featureCaps[key] = cap;
+    if (Object.keys(featureCaps).length >= 40) break;
+  }
+  const dp = Math.round(Number(raw?.downshiftPercent));
+  return {
+    enabled: raw?.enabled !== false,
+    allowanceUsd, featureCaps,
+    downshiftPercent: raw?.downshiftPercent === undefined ? d.downshiftPercent : Number.isFinite(dp) && dp >= 1 && dp <= 99 ? dp : 0
+  };
+}
+
+/** What a person has used this month: cost in micro-dollars and calls per feature. */
+export interface PersonMonth { costMicro: number; features: Record<string, number> }
+
+export type AllowanceCheck =
+  | { ok: true; percent: number; downshift: boolean; allowanceUsd: number; usedUsd: number }
+  | { ok: false; reason: 'allowance' | 'feature'; feature: string; cap: number; allowanceUsd: number; usedUsd: number };
+
+export function checkAllowance(limits: AiLimits, plan: AiPlan, month: PersonMonth, feature: string): AllowanceCheck {
+  const allowanceUsd = limits.allowanceUsd[plan] ?? 0, usedUsd = dollars(n(month.costMicro));
+  if (!limits.enabled) return { ok: true, percent: 0, downshift: false, allowanceUsd, usedUsd };
+  const key = metricKey(feature);
+  const cap = limits.featureCaps[key] || 0;
+  if (cap > 0 && n(month.features[key]) >= cap) return { ok: false, reason: 'feature', feature: key, cap, allowanceUsd, usedUsd };
+  if (usedUsd >= allowanceUsd) return { ok: false, reason: 'allowance', feature: key, cap, allowanceUsd, usedUsd };
+  const percent = Math.floor(usedUsd / allowanceUsd * 100);
+  return { ok: true, percent, downshift: limits.downshiftPercent > 0 && percent >= limits.downshiftPercent, allowanceUsd, usedUsd };
+}
+
+/** The model a call should use: the cheaper one once the person is past the downshift point. */
+export const pickModel = (wanted: string, cheaper: string, downshift: boolean) => downshift && cheaper ? cheaper : wanted;
+
+/** For Gemini calls (a list of models tried in turn): the cheaper "lite" models first once the person is past the downshift point. */
+export const routeModels = (models: string[], downshift: boolean) => downshift ? [...models].sort((a, b) => Number(/lite/i.test(b)) - Number(/lite/i.test(a))) : models;
+
+/** The words a person sees when a limit stops an AI call. */
+export function limitMessage(c: Extract<AllowanceCheck, { ok: false }>): string {
+  return c.reason === 'feature'
+    ? `You've used this month's ${c.cap} uses of this AI feature. It starts again at the start of next month.`
+    : "You've used this month's AI allowance. It starts again at the start of next month.";
+}
+
 // ---------- Budget ----------
 
-export interface AiSettings { monthlyBudgetUsd: number; pauseWhenOver: boolean; prices: PriceTable; alerted: { month: string; levels: number[] } }
-export const DEFAULT_AI_SETTINGS: AiSettings = { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, alerted: { month: '', levels: [] } };
+export interface AiSettings { monthlyBudgetUsd: number; pauseWhenOver: boolean; prices: PriceTable; alerted: { month: string; levels: number[] }; limits: AiLimits }
+export const DEFAULT_AI_SETTINGS: AiSettings = { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, alerted: { month: '', levels: [] }, limits: DEFAULT_AI_LIMITS };
 
 export function cleanAiSettings(raw: any): AiSettings {
   const prices: PriceTable = {};
@@ -147,7 +227,8 @@ export function cleanAiSettings(raw: any): AiSettings {
     monthlyBudgetUsd: Number.isFinite(budget) && budget > 0 && budget <= 1_000_000 ? Math.round(budget * 100) / 100 : 0,
     pauseWhenOver: raw?.pauseWhenOver === true,
     prices,
-    alerted: { month: /^\d{4}-\d{2}$/.test(String(raw?.alerted?.month || '')) ? raw.alerted.month : '', levels }
+    alerted: { month: /^\d{4}-\d{2}$/.test(String(raw?.alerted?.month || '')) ? raw.alerted.month : '', levels },
+    limits: cleanLimits(raw?.limits)
   };
 }
 

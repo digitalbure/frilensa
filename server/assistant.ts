@@ -2,7 +2,8 @@ import { moduleSettings } from "./platformConfig";
 import { getAdminDb } from "./security";
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
-import { assertAiBudget, metered } from "./aiMeter";
+import { assertAiBudget, assertAiAllowance, metered } from "./aiMeter";
+import { pickModel } from "../src/lib/aiCost";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -196,7 +197,8 @@ function toolResult(value: unknown) {
   return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}… (truncated; narrow the filters)` : text;
 }
 
-export async function runAssistant(uid: string, body: any) {
+/** `lighter`: the person is close to their monthly AI allowance, so the cheaper model answers. */
+export async function runAssistant(uid: string, body: any, lighter = false) {
   const ws = await readWorkspace(uid);
   if (!ws) throw new api.ApiError(404, "Your workspace isn't set up yet.");
   const memories = (Array.isArray(body?.memories) ? body.memories : []).map((m: any) => String(typeof m === "string" ? m : m?.fact || "")).filter(Boolean);
@@ -211,8 +213,9 @@ export async function runAssistant(uid: string, body: any) {
   let reply = "";
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const res: any = await metered({ provider: "anthropic", model: MODEL(), feature: "assistant", uid }, () => anthropic().messages.create({
-      model: MODEL(), max_tokens: 2000, system, messages,
+    const model = pickModel(MODEL(), MEMORY_MODEL(), lighter);
+    const res: any = await metered({ provider: "anthropic", model, feature: "assistant", uid }, () => anthropic().messages.create({
+      model, max_tokens: 2000, system, messages,
       tools, ...(round === MAX_TOOL_ROUNDS ? { tool_choice: { type: "none" } } : {})
     } as any), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));
     const text = res.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").trim();
@@ -277,6 +280,9 @@ export function createAssistantRouter() {
       if (!assistantConfigured()) {
         return res.status(503).json({ error: "The assistant isn't set up on this server yet.", unavailable: true });
       }
+      // The person's monthly AI allowance (Admin → AI usage), checked before the message is counted.
+      await assertAiBudget();
+      const { downshift } = await assertAiAllowance(req.user!.uid, "assistant");
       // A monthly message allowance per user, when super admins set one (Admin → Modules).
       const cap = (await moduleSettings()).assistant.messagesPerMonth;
       if (cap > 0) {
@@ -286,8 +292,7 @@ export function createAssistantRouter() {
         if (used >= cap) return res.status(429).json({ error: `You've used this month's ${cap} assistant messages. They reset at the start of next month.` });
         await ref.set({ uid: req.user!.uid, month, assistantMessages: used + 1 }, { merge: true });
       }
-      await assertAiBudget();
-      const result = await runAssistant(req.user!.uid, req.body);
+      const result = await runAssistant(req.user!.uid, req.body, downshift);
       const newMemories = req.body?.skipMemory ? [] : await extractMemories(String(req.body?.message || ""), result.reply, req.user!.uid);
       res.json({ ...result, newMemories });
     } catch (err) {
@@ -309,6 +314,7 @@ export function createAssistantRouter() {
 
   router.use((err: any, _req: any, res: Response, _next: NextFunction) => {
     if (err?.name === "AiPausedError") return res.status(429).json({ error: err.message, paused: true });
+    if (err?.name === "AiLimitError") return res.status(429).json({ error: err.message, limit: err.reason });
     if (err instanceof api.ApiError) return res.status(err.status).json({ error: err.message });
     if (err instanceof WorkspaceMissing) return res.status(404).json({ error: err.message });
     const status = err?.status === 429 || err?.status === 529 ? 503 : 500;

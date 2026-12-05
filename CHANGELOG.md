@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.52.0] - 2026-12-05
+
+### Added
+- Limits on AI use for each person (Admin → AI usage → Limits per person). Everyone has a monthly AI allowance by plan, an estimate in US$ worked out from the price table: **US$2 on Free, US$8 on Pro and US$20 on Premium** to start with, all editable. When it is used up, their AI features pause until next month: the assistant says so, and receipt scanning, categorising and scope writing fall back to their basic readers. People see a plain message, never dollar amounts. The platform-wide monthly budget still applies on top.
+- Caps on how often each AI feature can be used per person per month (receipt scanning 100, categorising 200, category suggestions 300, project scopes 60 to start with), set per feature.
+- Cheaper model when someone is close to their allowance: from 80% (editable, or off) the assistant answers with the lighter Claude model, and receipt scanning and categorising try the lighter Gemini model first.
+
+### Fixed
+- When the assistant's monthly message limit was reached, it said "limit of questions for this hour". It now says it is the monthly limit.
+
 ## [4.51.4] - 2026-12-05
 
 ### Changed

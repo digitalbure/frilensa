@@ -4,8 +4,9 @@ import { getAuth } from "firebase-admin/auth";
 import { getAdminApp, getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { requireAdmin } from "./admin";
 import { notifyEmail, later } from "./notify";
+import { planFor } from "./billing";
 import {
-  DEFAULT_AI_SETTINGS, DEFAULT_PRICES, buildMeterReport, cleanAiSettings, dollars, effectivePrices, metricKey, newAlertLevels, priceFor, tallyOf,
+  DEFAULT_AI_SETTINGS, DEFAULT_PRICES, buildMeterReport, checkAllowance, limitMessage, type PersonMonth, cleanAiSettings, dollars, effectivePrices, metricKey, newAlertLevels, priceFor, tallyOf,
   type AiEvent, type AiSettings, type DayMeter, type Tally
 } from "../src/lib/aiCost";
 import { fijiDate } from "../src/lib/analyticsEngine";
@@ -47,7 +48,7 @@ export function recordAi(e: AiEvent, uid?: string) {
     await db.collection(METER).doc(date).set({ date, ...inc(t), models: { [metricKey(e.model)]: inc(t) }, features: { [metricKey(e.feature)]: inc(t) } }, { merge: true });
     if (uid) {
       const month = new Date().toISOString().slice(0, 7);
-      await db.collection("ai_usage").doc(`${uid}_${month}`).set({ uid, month, aiCalls: FieldValue.increment(1), aiIn: FieldValue.increment(t.inTokens + t.cacheRead + t.cacheWrite), aiOut: FieldValue.increment(t.outTokens), aiCostMicro: FieldValue.increment(t.costMicro) }, { merge: true });
+      await db.collection("ai_usage").doc(`${uid}_${month}`).set({ uid, month, aiCalls: FieldValue.increment(1), aiIn: FieldValue.increment(t.inTokens + t.cacheRead + t.cacheWrite), aiOut: FieldValue.increment(t.outTokens), aiCostMicro: FieldValue.increment(t.costMicro), features: { [metricKey(e.feature)]: { calls: FieldValue.increment(1) } } }, { merge: true });
     }
   })().catch(err => console.warn("[ai-meter] Couldn't record an AI call:", err?.message || err));
 }
@@ -93,6 +94,33 @@ export async function assertAiBudget() {
   if (dollars(await monthSpend(fijiDate().slice(0, 7))) >= s.monthlyBudgetUsd) throw new AiPausedError();
 }
 
+export class AiLimitError extends Error {
+  status = 429; name = "AiLimitError";
+  constructor(message: string, public reason: "allowance" | "feature") { super(message); }
+}
+
+/** One person's AI use this month (cost and calls per feature), from the counters recordAi keeps. */
+async function personMonth(uid: string): Promise<PersonMonth> {
+  const d = (await getAdminDb().collection("ai_usage").doc(`${uid}_${fijiDate().slice(0, 7)}`).get()).data() || {};
+  const features: Record<string, number> = {};
+  for (const [k, v] of Object.entries((d.features || {}) as Record<string, any>)) features[k] = Number(v?.calls) || 0;
+  return { costMicro: Number(d.aiCostMicro) || 0, features };
+}
+
+/**
+ * Call before an AI request made for a person. Refuses it (AiLimitError, 429) when their plan's monthly allowance or the
+ * feature's monthly cap is used, and says whether to use the cheaper model (past the downshift point). Anything not made
+ * for a person (the marketing tools) goes through assertAiBudget only.
+ */
+export async function assertAiAllowance(uid: string, feature: string): Promise<{ downshift: boolean }> {
+  const limits = (await aiSettings()).limits;
+  if (!limits.enabled) return { downshift: false };
+  const [plan, month] = await Promise.all([planFor(uid), personMonth(uid)]);
+  const c = checkAllowance(limits, plan, month, feature);
+  if (c.ok === false) throw new AiLimitError(limitMessage(c), c.reason);
+  return { downshift: c.downshift };
+}
+
 const adminEmails = () => String(process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
 
 /** Emails the admins once when the month's spend first passes 80% and 100% of the budget. */
@@ -125,6 +153,23 @@ async function topUsers(month: string) {
   return rows.map(r => ({ uid: String(r.uid), email: emails.get(String(r.uid)) || "", calls: Number(r.aiCalls) || 0, tokens: (Number(r.aiIn) || 0) + (Number(r.aiOut) || 0), costMicro: Number(r.aiCostMicro) || 0 }));
 }
 
+/** GET /api/ai/allowance: how much of this month's AI allowance the signed-in person has used (a percentage and plain words, never dollars). */
+export function createAiAllowanceRouter() {
+  const router = express.Router();
+  router.use(requireUser, rateLimit({ name: "ai-allowance", max: 60, windowMs: 60_000 }));
+  router.get("/", async (req: AuthedRequest, res, next) => {
+    try {
+      const limits = (await aiSettings()).limits;
+      if (!limits.enabled) return res.json({ limited: false });
+      const [plan, month] = await Promise.all([planFor(req.user!.uid), personMonth(req.user!.uid)]);
+      const allowance = limits.allowanceUsd[plan] || 0;
+      const percent = allowance > 0 ? Math.min(100, Math.floor(dollars(month.costMicro) / allowance * 100)) : 100;
+      res.json({ limited: true, plan, percent, used: percent >= 100, lighter: percent >= limits.downshiftPercent && limits.downshiftPercent > 0 });
+    } catch (err) { next(err); }
+  });
+  return router;
+}
+
 export function createAdminAiUsageRouter() {
   const router = express.Router();
   router.use(requireUser, requireAdmin, rateLimit({ name: "admin-ai-usage", max: 120, windowMs: 60_000 }));
@@ -139,7 +184,7 @@ export function createAdminAiUsageRouter() {
     const report = buildMeterReport(docs.filter(d => d.date >= from), from, today, docs.filter(d => d.date.startsWith(month)), today);
     const prices = effectivePrices(settings);
     res.json({
-      report, users, settings: { monthlyBudgetUsd: settings.monthlyBudgetUsd, pauseWhenOver: settings.pauseWhenOver, prices: settings.prices },
+      report, users, settings: { monthlyBudgetUsd: settings.monthlyBudgetUsd, pauseWhenOver: settings.pauseWhenOver, prices: settings.prices, limits: settings.limits },
       defaults: DEFAULT_PRICES,
       unpriced: report.byModel.filter(m => !priceFor(m.name, prices)).map(m => m.name),
       configured: { claude: Boolean(process.env.ANTHROPIC_API_KEY?.trim()), gemini: Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()) }
@@ -149,10 +194,10 @@ export function createAdminAiUsageRouter() {
   router.put("/settings", wrap(async (req, res) => {
     const b = req.body || {};
     const current = await aiSettings();
-    const next = cleanAiSettings({ ...current, ...(b.monthlyBudgetUsd !== undefined ? { monthlyBudgetUsd: b.monthlyBudgetUsd } : {}), ...(b.pauseWhenOver !== undefined ? { pauseWhenOver: b.pauseWhenOver } : {}), ...(b.prices !== undefined ? { prices: b.prices } : {}) });
+    const next = cleanAiSettings({ ...current, ...(b.monthlyBudgetUsd !== undefined ? { monthlyBudgetUsd: b.monthlyBudgetUsd } : {}), ...(b.pauseWhenOver !== undefined ? { pauseWhenOver: b.pauseWhenOver } : {}), ...(b.prices !== undefined ? { prices: b.prices } : {}), ...(b.limits !== undefined ? { limits: b.limits } : {}) });
     await saveSettings(next, req.user!.email || "");
     spendCache = null;
-    res.json({ settings: { monthlyBudgetUsd: next.monthlyBudgetUsd, pauseWhenOver: next.pauseWhenOver, prices: next.prices } });
+    res.json({ settings: { monthlyBudgetUsd: next.monthlyBudgetUsd, pauseWhenOver: next.pauseWhenOver, prices: next.prices, limits: next.limits } });
   }));
 
   return router;

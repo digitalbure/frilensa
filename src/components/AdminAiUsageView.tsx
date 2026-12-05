@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Cpu, RefreshCw, Save } from 'lucide-react';
-import { dollars, type MeterReport, type ModelPrice, type PriceTable, type Tally } from '../lib/aiCost';
+import { AI_PLANS, dollars, type AiLimits, type MeterReport, type ModelPrice, type PriceTable, type Tally } from '../lib/aiCost';
 import { trackAction } from '../lib/analytics';
 
 // Admin → AI usage: what the platform's AI calls (Claude and Gemini) use and cost. Counts and names only. Costs are
@@ -9,7 +9,7 @@ import { trackAction } from '../lib/analytics';
 interface Data {
   report: MeterReport;
   users: { uid: string; email: string; calls: number; tokens: number; costMicro: number }[];
-  settings: { monthlyBudgetUsd: number; pauseWhenOver: boolean; prices: PriceTable };
+  settings: { monthlyBudgetUsd: number; pauseWhenOver: boolean; prices: PriceTable; limits: AiLimits };
   defaults: PriceTable;
   unpriced: string[];
   configured: { claude: boolean; gemini: boolean };
@@ -93,6 +93,7 @@ export default function AdminAiUsageView({ showToast }: { showToast: (m: string)
         )}
       </div>
 
+      <Limits data={data} onSaved={st => { setData({ ...data, settings: st }); showToast('Saved.'); }} showToast={showToast} />
       <Budget data={data} onSaved={s => { setData({ ...data, settings: s }); showToast('Saved.'); load(); }} showToast={showToast} />
     </div>
   );
@@ -115,6 +116,51 @@ function Breakdown({ title, rows, total, mono }: { title: string; rows: ({ name:
               <td className={`font-mono ${t.errors ? 'text-amber-300' : ''}`}>{t.errors}</td><td className="font-mono">{avgMs(t)}</td><td className="font-mono text-right text-slate-100">{usd(t.costMicro)}</td>
             </tr>))}</tbody></table></div>
       )}
+    </div>
+  );
+}
+
+function Limits({ data, onSaved, showToast }: { data: Data; onSaved: (s: Data['settings']) => void; showToast: (m: string) => void }) {
+  const l = data.settings.limits;
+  const [enabled, setEnabled] = useState(l.enabled);
+  const [allowance, setAllowance] = useState<Record<string, string>>(() => Object.fromEntries(AI_PLANS.map(p => [p, String(l.allowanceUsd[p])])));
+  const [caps, setCaps] = useState<[string, string][]>(() => Object.entries(l.featureCaps).map(([k, v]) => [k, String(v)]));
+  const [down, setDown] = useState(String(l.downshiftPercent));
+  const [newFeature, setNewFeature] = useState('');
+  const [busy, setBusy] = useState(false);
+  const known = useMemo(() => data.report.byFeature.map(f => f.name).filter(n => !caps.some(([k]) => k === n)), [data, caps]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const limits = { enabled, allowanceUsd: Object.fromEntries(AI_PLANS.map(p => [p, Number(allowance[p]) || 0])), featureCaps: Object.fromEntries(caps.map(([k, v]) => [k, Number(v) || 0])), downshiftPercent: Number(down) || 0 };
+      const r = await call<{ settings: Data['settings'] }>('/settings', { method: 'PUT', body: JSON.stringify({ limits }) });
+      trackAction('ai_limits_saved'); onSaved(r.settings);
+    } catch (e: any) { showToast(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className={box}>
+      <p className="text-xs font-bold text-slate-200">Limits per person</p>
+      <label className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Limit each person's AI use by plan</label>
+      <p className="text-[11px] text-slate-400">Each person has a monthly allowance, an estimate in US$ worked out from the price table below, by the plan they are on. When it is used up their AI features stop until next month (receipt scanning and categorising fall back to the basic reader). People see a percentage, never dollars. The platform budget below still applies on top.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        {AI_PLANS.map(p => <label key={p} className="text-[10px] text-slate-400 capitalize">{p} (US$ a month)<input aria-label={`${p} allowance`} inputMode="decimal" className={`${input} block w-28`} value={allowance[p]} onChange={e => setAllowance(a => ({ ...a, [p]: e.target.value }))} /></label>)}
+        <label className="text-[10px] text-slate-400">Cheaper model from (% used, 0 = never)<input aria-label="Cheaper model from" inputMode="numeric" className={`${input} block w-28`} value={down} onChange={e => setDown(e.target.value)} /></label>
+      </div>
+      <p className="text-[11px] text-slate-400">From that share of the allowance the assistant answers with the cheaper Claude model and the scanning tools try the lighter Gemini model first.</p>
+      <p className="text-[10px] uppercase tracking-wider text-slate-500">Uses per person per month, by feature (empty or 0 = no cap of its own)</p>
+      <div className="flex flex-wrap gap-2">
+        {caps.map(([k, v], i) => (
+          <label key={k} className="text-[10px] text-slate-400 font-mono">{pretty(k)}
+            <span className="flex gap-1"><input aria-label={`${k} cap`} inputMode="numeric" className={`${input} block w-20`} value={v} onChange={e => setCaps(c => c.map((x, j) => j === i ? [x[0], e.target.value] : x))} />
+              <button type="button" aria-label={`Remove ${k} cap`} onClick={() => setCaps(c => c.filter((_, j) => j !== i))} className="px-2 rounded-lg bg-slate-800 text-slate-300 text-xs cursor-pointer">×</button></span>
+          </label>))}
+      </div>
+      <div className="flex flex-wrap gap-2 items-center">
+        <input aria-label="Feature name" list="ai-features" className={`${input} w-44`} placeholder="Add a feature, e.g. assistant" value={newFeature} onChange={e => setNewFeature(e.target.value)} />
+        <datalist id="ai-features">{known.map(n => <option key={n} value={n} />)}</datalist>
+        <button type="button" disabled={!newFeature.trim()} onClick={() => { const k = newFeature.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_'); if (k && !caps.some(([x]) => x === k)) setCaps(c => [...c, [k, '100']]); setNewFeature(''); }} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-100 text-xs font-bold cursor-pointer disabled:opacity-40">Add cap</button>
+        <button type="button" disabled={busy} onClick={save} className="ml-auto px-4 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"><Save className="w-3.5 h-3.5" /> Save limits</button>
+      </div>
     </div>
   );
 }

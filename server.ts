@@ -26,8 +26,8 @@ import { createPublicBookingRouter, createBookingPageRouter } from "./server/boo
 import { createWebhooksRouter, createEventsRouter, startWebhookRetries } from "./server/webhooks";
 import { createAdminRouter } from "./server/admin";
 import { createAdminMarketingRouter } from "./server/marketing";
-import { createAdminAiUsageRouter, assertAiBudget, metered } from "./server/aiMeter";
-import { fromGeminiUsage } from "./src/lib/aiCost";
+import { createAdminAiUsageRouter, createAiAllowanceRouter, assertAiBudget, assertAiAllowance, metered } from "./server/aiMeter";
+import { fromGeminiUsage, routeModels } from "./src/lib/aiCost";
 import { createAdminMarketplaceRouter, createMarketplaceRouter, createPublicMarketplaceRouter } from "./server/marketplace";
 import { createAccountRouter } from "./server/account";
 import { createAccountAccessRouter, createAdminAccessRouter, createPublicRegistrationRouter } from "./server/access";
@@ -61,8 +61,10 @@ const VISION_OCR_MODELS = modelList(process.env.GEMINI_VISION_MODELS, ["gemini-f
 
 async function generateContentWithFallback(ai: GoogleGenAI, models: string[], config: any, meta: { feature: string; uid?: string } = { feature: "other" }) {
   await assertAiBudget();
+  // For a person's own call: their plan's monthly allowance and this feature's cap, and the cheaper model first once they are close to the allowance.
+  const { downshift } = meta.uid ? await assertAiAllowance(meta.uid, meta.feature) : { downshift: false };
   let lastError: any = null;
-  for (const model of models) {
+  for (const model of routeModels(models, downshift)) {
     try {
       // Each attempt is recorded (tokens, cost, failures) for Admin → AI usage; never what was sent or returned.
       const result = await metered({ provider: "gemini", model, feature: meta.feature, uid: meta.uid }, () => ai.models.generateContent({
@@ -279,6 +281,7 @@ async function startServer() {
   // Marketplace: photo uploads need more room than other requests.
   app.use("/api/admin/marketplace", express.json({ limit: "3mb" }), createAdminMarketplaceRouter());
   app.use("/api/admin/marketing", express.json({ limit: "40kb" }), createAdminMarketingRouter());
+  app.use("/api/ai/allowance", createAiAllowanceRouter());
   app.use("/api/admin/ai-usage", express.json({ limit: "10kb" }), createAdminAiUsageRouter());
   app.use("/api/public/marketplace", createPublicMarketplaceRouter());
   app.use("/api/marketplace", express.json({ limit: "3mb" }), createMarketplaceRouter());
@@ -1502,6 +1505,7 @@ For each section, provide:
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Unhandled API error:", err?.message || err);
     if (err?.name === "AiPausedError") return res.status(429).json({ error: err.message, paused: true });
+    if (err?.name === "AiLimitError") return res.status(429).json({ error: err.message, limit: err.reason });
     if (err?.type === "entity.too.large") return res.status(413).json({ error: "That upload is too large." });
     res.status(500).json({ error: "Something went wrong. Please try again." });
   });
