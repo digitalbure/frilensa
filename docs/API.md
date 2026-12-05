@@ -50,6 +50,9 @@ Tools:
 | `list_projects` | read | Projects with status, budget and open tasks |
 | `get_booking_form` | read | A business's bookable services, booking questions, terms and messages |
 | `list_booking_requests` | read | Booking requests from every channel with their stage; filter by `since`, `app`, `channel`, `businessId` |
+| `list_bookables` | read | Things the business takes calendar bookings for (Bookings module) |
+| `get_bookable_availability` | read | Free units per day (or start times and seats on one day) for one bookable thing |
+| `list_calendar_bookings` | read | Bookings in the Bookings module with status, customer and price; filter by `from`, `to`, `resourceId`, `status` |
 | `get_booking_request` | read | One booking request with its quote, invoices and stage |
 | `list_tasks` | read | Tasks across projects; filter by `projectId`, `status` (`open` = not done), `dueBefore` |
 | `get_summary` | read | Cash-basis summary for a period: received, expenses, profit, outstanding, overdue, VAT collected vs claimable |
@@ -238,6 +241,9 @@ drafts** key named after the app (for example "Soqo Stream") and give the develo
 | `GET /api/v1/booking-form?businessId=` | read | Everything needed to render the form. `businessId` is optional when the account has one business. Works whether or not the public rate card link is on |
 | `POST /api/v1/booking-requests` | drafts | Send a booking request (below). `201` when created, `200` with the existing request when the same `source.app` + `source.reference` was sent before |
 | `GET /api/v1/booking-requests/{id}` | read | The request and its progress |
+| `GET /api/v1/bookables` | read | Bookings module: the things that can be booked (`503` with `moduleOff` while the module is off) |
+| `GET /api/v1/bookables/{id}/availability?from=&to=&date=` | read | Free units per day (up to 62 days), or start times on `date` for time-slot things |
+| `GET /api/v1/engine-bookings?from=&to=&resourceId=&status=&limit=` | read | Bookings made in the Bookings module (not service booking requests); owner blocks are left out. Read only: nothing here can make, confirm or change a booking |
 | `GET /api/v1/booking-requests?since=&app=&channel=&businessId=&limit=` | read | Most recently changed first. `since` (ISO 8601) compares against the worked-out `updatedAt`, so poll with the time of your last check |
 
 **Booking form** (`GET /api/v1/booking-form`):

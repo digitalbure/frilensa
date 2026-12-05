@@ -9,6 +9,7 @@ import { cors } from "./oauth";
 import { WorkspaceMissing } from "./workspace";
 import * as api from "./apiService";
 import * as bookings from "./bookings";
+import * as engine from "./bookingEngineApi";
 
 // MCP server (Streamable HTTP, stateless) so AI assistants such as Claude can work with a
 // Frilensa workspace. Authenticated with the same personal API keys as the REST API; tools that
@@ -98,6 +99,24 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     description: "Booking requests from every channel (rate card, directory, apps, booking page, website widget), most recently changed first, each with its stage (new, quoted, quote_accepted, invoiced, part_paid, paid, dismissed, cancelled). Filter by since, app, channel or businessId.",
     inputSchema: bookings.listBookingsInput, annotations: readOnly
   }, args => run(() => bookings.listBookingRequests(uid, args)));
+
+  server.registerTool("list_bookables", {
+    title: "List bookable things",
+    description: "What the business takes calendar bookings for in Frilensa Bookings (equipment, vehicles, rooms, rides, venues…): id, kind, price, units and whether it follows synced gear.",
+    inputSchema: engine.listBookablesInput, annotations: readOnly
+  }, () => run(() => engine.listBookables(uid)));
+
+  server.registerTool("get_bookable_availability", {
+    title: "Availability of a bookable thing",
+    description: "Free units for each day of a window (up to 62 days) for one bookable thing, or the start times and seats left on one day for a time-slot thing. Counts only, no customer details.",
+    inputSchema: engine.bookableAvailabilityInput, annotations: readOnly
+  }, args => run(() => engine.bookableAvailability(uid, args)));
+
+  server.registerTool("list_calendar_bookings", {
+    title: "List calendar bookings",
+    description: "Bookings in Frilensa Bookings (not service booking requests), by date, with their status, customer and price. Filter by from, to, resourceId or status. Blocks are left out.",
+    inputSchema: engine.listEngineBookingsInput, annotations: readOnly
+  }, args => run(() => engine.listEngineBookings(uid, args)));
 
   server.registerTool("get_booking_request", {
     title: "Get a booking request",

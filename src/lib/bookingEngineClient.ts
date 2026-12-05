@@ -13,6 +13,9 @@ export interface EngineState {
   used: { resources: number; bookingsThisMonth: number };
 }
 
+export interface GearOption { id: string; source: string; sourceName: string; externalId: string; name: string; brand: string; category: string; quantity: number; dayRate: number; currency: string; status: string; resourceId: string }
+export interface WaitingPerson { id: string; resourceId: string; resourceName: string; from: string; to: string; startTime?: string; quantity: number; name: string; email: string; phone: string; status: 'waiting' | 'told'; createdAt: string; fits: boolean }
+
 export class EngineApiError extends Error { constructor(message: string, public status: number, public limit?: string) { super(message); } }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -40,6 +43,11 @@ export const engine = {
   syncImport: (id: string) => call<{ import: CalendarImport }>(`/imports/${encodeURIComponent(id)}/sync`, 'POST'),
   unlinkImport: (id: string) => call<{ ok: true }>(`/imports/${encodeURIComponent(id)}`, 'DELETE'),
   report: (from: string, to: string) => call<{ report: EngineReport }>(`/report?from=${from}&to=${to}`),
+  gear: () => call<{ gear: GearOption[] }>('/gear'),
+  gearToResource: (id: string) => call<{ resource: Resource; created: boolean }>(`/gear/${encodeURIComponent(id)}/resource`, 'POST'),
+  waitlist: () => call<{ waitlist: WaitingPerson[] }>('/waitlist'),
+  tellWaiting: (id: string) => call<{ ok: true }>(`/waitlist/${encodeURIComponent(id)}/notify`, 'POST'),
+  removeWaiting: (id: string) => call<{ ok: true }>(`/waitlist/${encodeURIComponent(id)}`, 'DELETE'),
   removeBlock: (id: string) => call<{ ok: true }>(`/bookings/${encodeURIComponent(id)}`, 'DELETE')
 };
 

@@ -6,6 +6,7 @@ import { readWorkspace } from "./workspace";
 import { businessEmailBrand, notifyConsultant, notifyEmail, later } from "./notify";
 import { formToken, checkFormToken, verifyTurnstile, slugProblem, PageError } from "./bookingPage";
 import { createBooking, EngineError, text, loadResources, loadBookings, allowance, PROFILES, RESOURCES, BOOKINGS } from "./bookingEngine";
+import { addWaiting } from "./bookingEngineWaitlist";
 import { createDraftDocument, createClient, ApiError } from "./apiService";
 import { dayCells, slotsOn, unitsFree, quoteBooking, kindInfo, type EngineBooking, type Resource } from "../src/lib/bookingEngine";
 import { addDays, isDate } from "../src/lib/marketplaceRental";
@@ -186,6 +187,32 @@ export function createPublicReserveRouter() {
       actionLabel: "Open Bookings", actionPath: "/?tab=bookings"
     }));
     res.json({ ok: true, ref, status: booking.status });
+  }));
+
+  // Someone who wants dates or a time that are taken can ask to be told. Only while it really is taken, and nothing is
+  // emailed now: the owner decides when to tell them (docs/BOOKING_MODULE.md).
+  router.post("/:slug/waitlist", rateLimit({ name: "reserve-wait", max: Number(process.env.BOOKING_PAGE_IP_LIMIT ?? 5), windowMs: 60 * 60_000, key: req => req.ip || "anon" }), handler(async (req, res) => {
+    const slug = String(req.params.slug);
+    const found = await loadPage(slug);
+    if (!found) return res.status(404).json({ error: "This booking page isn't available." });
+    const body = req.body || {};
+    if (body.website) return res.json({ ok: true });
+    checkFormToken(slug, body.formToken);
+    await verifyTurnstile(body.turnstileToken, req.ip);
+    const name = text(body.customer?.name, 80);
+    const email = isEmail(body.customer?.email) ? String(body.customer.email).trim().toLowerCase() : "";
+    if (!name || !email) throw new PageError(400, "Please add your name and email.");
+    const { uid } = found;
+    const cap = Math.min(DAILY_CAP(), (await moduleSettings()).bookingPage.dailyCapPerBusiness);
+    if (!underDailyCap(`reserve-wait:${uid}`, cap)) throw new PageError(429, "Please contact this business directly.");
+    const r = (await loadResources(uid)).find(x => x.id === String(body.resourceId || "") && x.active);
+    if (!r) throw new PageError(404, "That isn't available to book.");
+    const request = requestOf(body);
+    const quote = quoteBooking(r, request, fijiDay());
+    if (typeof quote === "string") throw new PageError(400, quote);
+    if (!(await availabilityProblem(uid, r, request, quote.quantity))) throw new PageError(409, "That's free right now. You can book it.");
+    await addWaiting(uid, { resourceId: r.id, from: request.from, to: request.to, ...(r.mode === "slot" ? { startTime: request.pickupTime } : {}), quantity: quote.quantity, name, email, phone: text(body.customer?.phone, 30) });
+    res.json({ ok: true });
   }));
 
   router.use((err: any, _req: any, res: Response, _next: NextFunction) => {

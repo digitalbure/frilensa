@@ -88,7 +88,8 @@ Shown the first time the module is opened. Nothing is created until the last ste
 | 1 | 4.46.0 | Module (off by default), plan limits, resource and booking engine (pure library with tests), server routes, setup flow, resource manager, owner calendar with manual bookings and blocks, places and hours |
 | 2 | 4.47.0 (done) | Public booking page and widget for resources: availability calendar, quote, request or instant booking, emails, deposit invoice from a confirmed booking |
 | 3 | 4.49.0 (done) | Slot resources with seats, accommodation nights, iCal feed in and out, reports (utilisation, revenue by resource), journal and VAT through invoices |
-| 4 | later | Packer Tools gear as resources, marketplace listings linked to resources, API and MCP tools, team access, customer self-service changes, waitlist |
+| 4a | 4.50.0 (done) | Packer Tools gear as resources (away dates become blocks), waitlist released by the owner, read-only API and MCP tools |
+| 4b | later | Marketplace listings linked to resources, team access, customer self-service changes |
 
 ## Not in scope
 

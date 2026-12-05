@@ -4,6 +4,7 @@ import { requireApiKey, apiRateLimit, type ApiRequest } from "./apiKeys";
 import { WorkspaceMissing } from "./workspace";
 import * as api from "./apiService";
 import * as bookings from "./bookings";
+import * as engine from "./bookingEngineApi";
 import { addGearApiRoutes } from "./gearSync";
 
 // Public REST API, authenticated with a personal API key. See docs/API.md.
@@ -82,6 +83,10 @@ export function createApiV1Router() {
     }
   });
   router.get("/booking-requests", ...read, handle(req => bookings.listBookingRequests(uid(req), query(req))));
+  // The Bookings module (calendar and resources): read only.
+  router.get("/bookables", ...read, handle(req => engine.listBookables(uid(req))));
+  router.get("/bookables/:id/availability", ...read, handle(req => engine.bookableAvailability(uid(req), { ...query(req), resourceId: String(req.params.id) })));
+  router.get("/engine-bookings", ...read, handle(req => engine.listEngineBookings(uid(req), query(req))));
   router.get("/booking-requests/:id", ...read, handle(req => bookings.getBookingRequest(uid(req), String(req.params.id))));
 
   return router;

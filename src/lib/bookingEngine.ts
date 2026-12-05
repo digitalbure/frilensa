@@ -58,6 +58,8 @@ export interface Resource {
   /** A request confirms itself when still free. */
   instant: boolean;
   active: boolean;
+  /** Set when this was made from synced gear (Packer Tools): which item it follows for dates it is away. */
+  gear?: { source: string; externalId: string };
   createdAt?: string;
 }
 
@@ -162,6 +164,7 @@ export function cleanResource(raw: any, existingId?: string): Resource | string 
     slot: { minutes, every: int(r.slot?.every, 10, 1440, minutes) },
     instant: r.instant === true,
     active: r.active !== false,
+    ...(r.gear && typeof r.gear.source === 'string' && typeof r.gear.externalId === 'string' && r.gear.source && r.gear.externalId ? { gear: { source: str(r.gear.source, 40), externalId: str(r.gear.externalId, 120) } } : {}),
     ...(typeof r.createdAt === 'string' ? { createdAt: r.createdAt } : {})
   };
 }

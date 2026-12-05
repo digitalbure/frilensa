@@ -2,6 +2,7 @@ import crypto from "crypto";
 import express, { type NextFunction, type Response } from "express";
 import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import type { ApiRequest } from "./apiKeys";
+import { syncGearResources } from "./bookingEngineGear";
 import { MAX_BATCH, MAX_SYNCED_GEAR, autoServicesOn, cleanGearItem, planGearServices, sourceName, sourceSlug, type SyncedGear } from "../src/lib/gearSync";
 import { updateWorkspace, WorkspaceMissing } from "./workspace";
 
@@ -103,6 +104,7 @@ export async function upsertGear(uid: string, source: unknown, sourceLabel: unkn
   });
   await batch.commit();
   const services = await applyGearServices(uid, slug, written);
+  await syncGearResources(uid, written).catch(err => console.warn("[gear] Booking resources not updated:", err?.message || err));
   return { added: adding, updated: ok.length - adding, errors, services };
 }
 
@@ -147,6 +149,7 @@ export function addGearApiRoutes(router: express.Router, read: any[], draft: any
     await ref.update({ removed: true, syncedAt });
     // Its services become inactive (unless the user edited them).
     await applyGearServices(uid(req), sourceSlug(req.query.source), [{ ...(snap.data() as SyncedGear), removed: true, syncedAt }]);
+    await syncGearResources(uid(req), [{ ...(snap.data() as SyncedGear), removed: true, syncedAt }]).catch(err => console.warn("[gear] Booking resources not updated:", err?.message || err));
     return { ok: true };
   }));
 }

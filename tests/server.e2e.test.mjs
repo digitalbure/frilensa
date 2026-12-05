@@ -1867,6 +1867,7 @@ try {
     await put(`be_bookings/${z.uid}_zb`, { ownerUid: z.uid, resourceId: 'zr', booking: { id: 'zb' } });
     await put(`be_profiles/${z.uid}`, { setupDone: true });
     await put(`be_slugs/zz-hire`, { uid: z.uid });
+    await put(`be_waitlist/${z.uid}_zw`, { ownerUid: z.uid, status: 'waiting', entry: { id: 'zw' } });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
     assert.equal((await del({})).status, 400, 'deleted without typing DELETE');
@@ -1887,6 +1888,7 @@ try {
     assert.equal(await get(`be_bookings/${z.uid}_zb`), null, 'bookings left behind');
     assert.equal(await get(`be_profiles/${z.uid}`), null, 'bookings setup left behind');
     assert.equal(await get(`be_slugs/zz-hire`), null, 'booking page address left behind');
+    assert.equal(await get(`be_waitlist/${z.uid}_zw`), null, 'waitlist left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
     assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');
     assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
@@ -2711,6 +2713,82 @@ try {
       assert.equal((await j(await eng(L, '/imports', 'POST', { resourceId: 'x', name: 'n', url: 'http://127.0.0.1:3394/cal.ics' }))).status, 402);
     } finally {
       cal.close();
+      await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } });
+    }
+  });
+
+  await check('bookings stage 4: gear becomes bookable things, read-only API, waitlist the owner releases', async () => {
+    const eng = (who, path, method = 'GET', body) => fetch(`${API}/api/engine${path}`, { method, headers: auth(who), body: body === undefined ? undefined : JSON.stringify(body) });
+    const pub = (path, body) => fetch(`${API}/api/public/reserve${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const put = cfg => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify(cfg) });
+    await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } });
+    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    let mon = 60; while (new Date(day(mon) + 'T00:00:00Z').getUTCDay() !== 1) mon++;
+    const [d1, d2, d3] = [day(mon), day(mon + 1), day(mon + 2)];
+    const sendGear = body => fetch(`${API}/api/v1/gear/fx3`, { method: 'PUT', headers: keyAuth(bobKey), body: JSON.stringify({ source: 'rent_app', name: 'FX3 Kit', brand: 'Sony', category: 'cameras', quantity: 1, dayRate: 250, status: 'available', ...body }) });
+    try {
+      // Gear from another app is offered, then made bookable once.
+      assert.equal((await sendGear({ unavailable: [{ from: d1, to: d2, reason: 'Shoot' }] })).status, 200);
+      const offered = (await j(await eng(B, '/gear'))).body.gear.find(g => g.externalId === 'fx3');
+      assert.ok(offered && offered.resourceId === '', 'offered, not yet bookable');
+      assert.equal((await j(await eng(A, '/gear'))).body.gear.some(g => g.externalId === 'fx3'), false, "another business's gear");
+      assert.equal((await eng(A, `/gear/${offered.id}/resource`, 'POST')).status, 404, "can't use someone else's gear");
+      const made = await j(await eng(B, `/gear/${offered.id}/resource`, 'POST'));
+      assert.equal(made.status, 200); assert.equal(made.body.created, true);
+      assert.equal(made.body.resource.rate.amount, 250); assert.equal(made.body.resource.gear.externalId, 'fx3');
+      assert.equal((await j(await eng(B, `/gear/${offered.id}/resource`, 'POST'))).body.created, false, 'once per item');
+      const fx = made.body.resource;
+
+      // Away dates close here; read-only API sees the same.
+      assert.equal((await eng(B, '/bookings', 'POST', { resourceId: fx.id, from: d1, to: d1, customer: { name: 'Clash' } })).status, 409, 'away in the other app');
+      const things = await j(await fetch(`${API}/api/v1/bookables`, { headers: keyAuth(bobKey) }));
+      assert.equal(things.status, 200); assert.ok(things.body.bookables.some(b => b.id === fx.id && b.syncedFrom === 'rent_app'));
+      const av = await j(await fetch(`${API}/api/v1/bookables/${fx.id}/availability?from=${d1}&to=${d3}`, { headers: keyAuth(bobKey) }));
+      assert.equal(av.status, 200); assert.equal(av.body.days.find(c => c.date === d1).free, 0); assert.equal(av.body.days.find(c => c.date === d3).free, 1);
+      assert.equal((await fetch(`${API}/api/v1/bookables/${fx.id}/availability`, { headers: keyAuth(aliceKey) })).status, 404, "another business's thing");
+      assert.equal((await fetch(`${API}/api/v1/bookables`, { method: 'POST', headers: keyAuth(bobKey), body: '{}' })).status, 404, 'no way to change through the API');
+      assert.equal((await fetch(`${API}/api/v1/bookables`)).status, 401);
+      // Dates freed in the other app open up here.
+      await sendGear({ unavailable: [] });
+      const av2 = await j(await fetch(`${API}/api/v1/bookables/${fx.id}/availability?from=${d1}&to=${d1}`, { headers: keyAuth(bobKey) }));
+      assert.equal(av2.body.days[0].free, 1, 'freed in the other app');
+      // Retired in the other app: switched off here.
+      await sendGear({ status: 'retired' });
+      assert.equal((await j(await eng(B, '/state'))).body.resources.find(r => r.id === fx.id).active, false);
+
+      // Waitlist: taken dates only, nothing emailed until the owner says so.
+      assert.equal((await j(await eng(B, '/page', 'PUT', { enabled: true, slug: 'wait-hire', name: 'Wait Hire' }))).status, 200);
+      const van = (await j(await eng(B, '/resources', 'POST', { kind: 'vehicle', name: 'Wait Van', rate: { amount: 90, unit: 'day' }, rental: { quantity: 1 } }))).body.resource;
+      const held = (await j(await eng(B, '/bookings', 'POST', { resourceId: van.id, from: d2, to: d3, customer: { name: 'First', email: 'first@guest.fj' } }))).body.booking;
+      const page = await j(await pub('/wait-hire'));
+      await new Promise(r => setTimeout(r, 400));
+      const ask = extra => pub('/wait-hire/waitlist', { resourceId: van.id, from: d2, to: d3, customer: { name: 'Sala', email: 'sala@wait.fj' }, formToken: page.body.formToken, ...extra });
+      assert.equal((await j(await pub('/wait-hire/waitlist', { resourceId: van.id, from: d2, to: d3, customer: { name: 'X', email: 'x@y.fj' }, formToken: 'nope' }))).status, 400, 'form token needed');
+      assert.equal((await j(await ask({ customer: { name: '', email: 'bad' } }))).status, 400);
+      assert.equal((await j(await ask({ from: d1, to: d1 }))).status, 409, 'free dates can just be booked');
+      assert.equal((await j(await ask({}))).status, 200);
+      assert.equal((await j(await ask({}))).status, 200, 'asking twice keeps one');
+      assert.equal((await j(await ask({ website: 'spam', customer: { name: 'Bot', email: 'bot@x.fj' } }))).body.ok, true);
+      assert.ok(!emails.some(e => e.to === 'sala@wait.fj'), 'nothing emailed when they join');
+      const list = (await j(await eng(B, '/waitlist'))).body.waitlist;
+      assert.equal(list.length, 1, 'one person, once; the bot is not listed'); assert.equal(list[0].fits, false);
+      assert.equal((await eng(A, '/waitlist')).status, 200); assert.equal((await j(await eng(A, '/waitlist'))).body.waitlist.length, 0, "another business's waitlist");
+      assert.equal((await j(await eng(B, `/waitlist/${list[0].id}/notify`, 'POST'))).status, 409, 'still taken');
+      // A cancellation makes it fit; the owner tells them, once.
+      assert.equal((await eng(B, `/bookings/${held.id}`, 'PATCH', { status: 'cancelled' })).status, 200);
+      assert.equal((await j(await eng(B, '/waitlist'))).body.waitlist[0].fits, true);
+      assert.equal((await eng(A, `/waitlist/${list[0].id}/notify`, 'POST')).status, 404, "another business's person");
+      assert.equal((await j(await eng(B, `/waitlist/${list[0].id}/notify`, 'POST'))).status, 200);
+      assert.equal((await j(await eng(B, `/waitlist/${list[0].id}/notify`, 'POST'))).status, 409, 'told once');
+      assert.match((await emailTo('sala@wait.fj', /is free/)).subject, /Wait Van is free/);
+      assert.equal(emails.filter(e => e.to === 'sala@wait.fj').length, 1, 'told once');
+      assert.equal((await eng(B, `/waitlist/${list[0].id}`, 'DELETE')).status, 200);
+      assert.equal((await j(await eng(B, '/waitlist'))).body.waitlist.length, 0);
+      assert.equal((await fetch(`${API}/api/engine/waitlist`)).status, 401);
+      const readList = await j(await fetch(`${API}/api/v1/engine-bookings?from=${d1}&to=${d3}`, { headers: keyAuth(bobKey) }));
+      assert.equal(readList.status, 200); assert.ok(readList.body.bookings.some(b => b.customer.name === 'First' && b.status === 'cancelled'));
+    } finally {
       await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } });
     }
   });

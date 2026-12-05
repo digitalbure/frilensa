@@ -49,6 +49,7 @@ const OWNED: [collection: string, field: string][] = [
   ["be_resources", "ownerUid"],
   ["be_slugs", "uid"],
   ["be_ical", "uid"],
+  ["be_waitlist", "ownerUid"],
   ["be_bookings", "ownerUid"]
 ];
 /** Documents keyed by the user's id. */

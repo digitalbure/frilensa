@@ -51,7 +51,7 @@ export async function allowance(uid: string) {
 }
 
 /** A resource from a form, checked against the plan and the number allowed. Throws what is wrong. */
-async function checkedResource(uid: string, raw: any, existing?: Resource): Promise<Resource> {
+export async function checkedResource(uid: string, raw: any, existing?: Resource): Promise<Resource> {
   const cleaned = cleanResource(raw, existing?.id);
   if (typeof cleaned === "string") throw new EngineError(400, cleaned);
   const { plan, limits } = await allowance(uid);
@@ -63,7 +63,7 @@ async function checkedResource(uid: string, raw: any, existing?: Resource): Prom
   return { ...cleaned, id: existing?.id || newId("r"), createdAt: existing?.createdAt || new Date().toISOString() };
 }
 
-async function saveResource(uid: string, r: Resource) {
+export async function saveResource(uid: string, r: Resource) {
   await getAdminDb().collection(RESOURCES).doc(`${uid}_${r.id}`).set({ ownerUid: uid, resource: r, updatedAt: new Date().toISOString() });
 }
 

@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.50.0] - 2026-12-05
+
+### Added
+- **Your Packer Tools gear can be booked.** Under Bookings → Things to book, gear synced from Packer Tools (or another app) is listed with a "Make bookable" button. The booking keeps the price, number of units and kit, and the dates the item is away in the other app close here on their own. If the item is retired, lost or removed there, it switches off here. Your own changes to the price, hours and name are never overwritten.
+- **Waitlist.** When the dates or time a customer wants are taken, your booking page now offers to take their name and email. Nothing is emailed automatically: under Bookings → Waitlist you see who is waiting and which requests would fit now (after a cancellation), and "Tell them" emails that one person once, with a link to book.
+- **Bookings for AI assistants and scripts.** Read-only: `list_bookables`, `get_bookable_availability` and `list_calendar_bookings` in the MCP server, and `/api/v1/bookables`, `/api/v1/bookables/{id}/availability` and `/api/v1/engine-bookings` in the API. They can't make, change or confirm a booking or email anyone.
+
+### Changed
+- The list of things to book now shows prices in your own currency.
+
 ## [4.49.0] - 2026-12-05
 
 ### Added

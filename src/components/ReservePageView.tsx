@@ -101,6 +101,16 @@ export default function ReservePageView({ slug, embed, host }: { slug: string; e
     if (!from || to || date <= from) { setFrom(date); setTo(''); } else setTo(date);
   };
 
+  const [waited, setWaited] = useState(false);
+  const [waitError, setWaitError] = useState('');
+  const join = async () => {
+    if (!body || !info) return;
+    setBusy(true); setWaitError('');
+    try { await api(`${base}/waitlist`, { ...body, customer: { name: who.name, email: who.email, phone: who.phone }, website: who.website, formToken: info.formToken, turnstileToken }); setWaited(true); }
+    catch (err: any) { setWaitError(err.message); } finally { setBusy(false); }
+  };
+  useEffect(() => { setWaited(false); setWaitError(''); }, [from, to, start, qty, rid]);
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!body || !info) return;
@@ -236,6 +246,20 @@ export default function ReservePageView({ slug, embed, host }: { slug: string; e
                   {quote.included.length > 0 && <p className="text-xs text-slate-500 mt-1">Included: {quote.included.join(', ')}</p>}
                 </> : <p className="text-sm text-slate-500">{quoteMsg || 'Working out your price…'}</p>}
                 {quote && quoteMsg && <p className="mt-2 text-sm text-rose-600 flex gap-1.5"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{quoteMsg}</p>}
+                {quote && quoteMsg && body && (
+                  waited ? <p className="mt-3 text-sm text-emerald-700 flex gap-1.5"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />You're on the waitlist. {info.name} can email you if it frees up.</p> : (
+                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-slate-600">Want us to tell you if it frees up?</p>
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <input aria-label="Your name" placeholder="Name" className={field} value={who.name} onChange={e => setWho({ ...who, name: e.target.value })} maxLength={80} autoComplete="name" />
+                        <input aria-label="Your email" type="email" placeholder="Email" className={field} value={who.email} onChange={e => setWho({ ...who, email: e.target.value })} maxLength={120} autoComplete="email" />
+                      </div>
+                      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] w-px h-px opacity-0" value={who.website} onChange={e => setWho({ ...who, website: e.target.value })} />
+                      {waitError && <p className="text-xs text-rose-600">{waitError}</p>}
+                      <button type="button" disabled={busy || !who.name || !who.email || (!!info.turnstileSiteKey && !turnstileToken)} onClick={join} className="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50">Join the waitlist</button>
+                    </div>
+                  )
+                )}
               </section>
             )}
 
