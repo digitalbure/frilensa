@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.51.1] - 2026-12-05
+
+### Fixed
+- The Frilensa name at the top of the home page was dark on a dark background and hard to see. It now shows in white.
+- "Retire the shoebox" in the home page headline no longer runs under the example invoice on smaller screens: it wraps onto the next line instead.
+
 ## [4.51.0] - 2026-12-05
 
 ### Added

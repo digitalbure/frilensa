@@ -249,7 +249,9 @@ h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;letter-spacing:-.03
 .nav-actions{margin-left:auto;display:flex;align-items:center;gap:18px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none}
 .mark-text{font:700 23px/1 var(--display);letter-spacing:-.03em}.mark-dot{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--primary),var(--accent));box-shadow:0 6px 16px -6px var(--primary)}
-.mark-img{height:28px;width:auto;display:block}.mark-icon{border-radius:8px}
+.mark-img{height:28px;width:auto;display:block}
+/* The uploaded wordmark is dark ink made for light pages; on the navy bar it is shown in white so it can be read. */
+.nav-bar .mark-img{filter:brightness(0) invert(1)}.mark-icon{border-radius:8px}
 .link{font-size:15px;font-weight:600;text-decoration:none;color:#e2e8f0}.link:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
 .btn{display:inline-flex;align-items:center;justify-content:center;border-radius:14px;padding:12px 20px;font:700 15px/1 var(--sans);text-decoration:none;border:0;cursor:pointer;transition:transform .15s,background .15s,box-shadow .15s}
 .btn:hover{transform:translateY(-1px)}.btn:active{transform:none}
@@ -261,8 +263,9 @@ main{overflow-x:clip}
 .eyebrow{display:inline-flex;align-items:center;gap:10px;font:600 12.5px/1 var(--sans);text-transform:uppercase;letter-spacing:.1em;color:#cbd5e1;margin:0 0 24px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
 .pulse{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 2.4s ease-out infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 60%,transparent)}80%,100%{box-shadow:0 0 0 10px transparent}}
-.hero h1{font-size:clamp(40px,6vw,78px);line-height:1.02;max-width:12.5em;color:#fff}
-.hero h1 span{display:block}.hero h1 em{display:inline-block;font-style:normal;background:linear-gradient(90deg,var(--sky),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+.hero>*{min-width:0}
+.hero h1{font-size:clamp(38px,5.2vw,72px);line-height:1.04;max-width:12.5em;color:#fff;text-wrap:balance}
+.hero h1 span{display:block}.hero h1 em{display:block;font-style:normal;background:linear-gradient(90deg,var(--sky),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.08em}
 .lede{font-size:clamp(18px,1.6vw,21px);color:#cbd5e1;max-width:33em;margin:26px 0 0}
 .cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:16px 26px;margin-top:34px}
 .fine{font-size:14px;color:#94a3b8;margin:18px 0 0}
