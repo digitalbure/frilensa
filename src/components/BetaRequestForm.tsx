@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Send, Sparkles } from 'lucide-react';
-import { fetchBetaForm, requestBetaAccess } from '../lib/api';
+import { fetchBetaForm, fetchOpenRegions, rememberCountry, rememberedCountry, requestBetaAccess } from '../lib/api';
+import CountrySelect from './CountrySelect';
+import UpdatesForm from './UpdatesForm';
 
 /**
  * Sign-up screen, invite-only mode: "No invite code? Request beta access." The person gives a name and email and
@@ -9,6 +11,8 @@ import { fetchBetaForm, requestBetaAccess } from '../lib/api';
 export default function BetaRequestForm({ startOpen = false, primary = false, onAvailable }: { startOpen?: boolean; /** The main thing on the page (campaign visitors), not a collapsed link. */ primary?: boolean; /** Tells the page whether the form is switched on. */ onAvailable?: (open: boolean) => void }) {
   const [form, setForm] = useState<{ open: boolean; token: string } | null>(null);
   const [open, setOpen] = useState(startOpen || primary);
+  const [country, setCountry] = useState(rememberedCountry() || 'FJ');
+  const [openIn, setOpenIn] = useState<string[]>(['FJ']);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
@@ -16,6 +20,8 @@ export default function BetaRequestForm({ startOpen = false, primary = false, on
   const [error, setError] = useState('');
   const [sentTo, setSentTo] = useState('');
 
+  useEffect(() => { fetchOpenRegions().then(setOpenIn); }, []);
+  useEffect(() => { rememberCountry(country); }, [country]);
   useEffect(() => { fetchBetaForm().then(f => { setForm(f); onAvailable?.(!!f?.open); }); }, []);
   if (!form?.open) return null;
 
@@ -52,7 +58,10 @@ export default function BetaRequestForm({ startOpen = false, primary = false, on
         </button>
       )}
       {open && (
-        <form onSubmit={submit} className="space-y-2">
+        <div className="space-y-2">
+          <CountrySelect value={country} onChange={setCountry} />
+          {!openIn.includes(country) ? <UpdatesForm country={country} initialEmail={email} /> : (
+          <form onSubmit={submit} className="space-y-2">
           <p className="text-[11px] text-sky-900">{primary ? 'Frilensa is in a small, invite-only beta for Fiji. Leave your name and email and we\'ll send you a personal sign-up link, usually within a minute.' : 'Tell us who you are and we\'ll email you a personal sign-up link.'}</p>
           <input className={input} value={name} onChange={e => setName(e.target.value)} placeholder="Your name" maxLength={80} required autoComplete="name" aria-label="Your name" />
           <input type="email" className={input} value={email} onChange={e => setEmail(e.target.value)} placeholder="Your email" maxLength={120} required autoComplete="email" aria-label="Your email" />
@@ -62,7 +71,9 @@ export default function BetaRequestForm({ startOpen = false, primary = false, on
           <button type="submit" disabled={busy} className="w-full bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer">
             <Send className="w-3.5 h-3.5" /> {busy ? 'Sending…' : 'Email me my sign-up link'}
           </button>
-        </form>
+          </form>
+          )}
+        </div>
       )}
     </div>
   );

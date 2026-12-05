@@ -2,6 +2,8 @@ import express, { type Response, type NextFunction } from "express";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { requireAdmin } from "./admin";
+import { cleanCountry, isOpenIn, regionMessage } from "../src/lib/regions";
+import { readRegions } from "./regions";
 
 // Who may start using Frilensa. Signing up (Firebase Auth) is open, but a new account can only create
 // its workspace once the server has approved it here: firestore.rules let a user write
@@ -98,10 +100,14 @@ export function createAccountAccessRouter() {
     const slug = (v: unknown, max: number) => typeof v === "string" && /^[a-z0-9_-]{1,80}$/.test(v) ? v.slice(0, max) : "";
     const campaign = slug(req.body?.campaign?.campaign, 80);
     const from = campaign ? { campaign, campaignSource: slug(req.body?.campaign?.source, 30) || "other" } : {};
+    // Where they say their business is based (self-declared). Missing means an older app: treated as Fiji, noted as assumed.
+    const declared = cleanCountry(req.body?.country);
+    const where = declared ? { country: declared } : { country: "FJ", countryAssumed: true };
     const mode = await registrationMode();
     if (mode === "disabled") return res.status(403).json({ error: "New sign-ups are closed right now.", mode });
     if (mode === "open") {
-      await ref.set({ email, via: "open", approvedAt: now, ...from });
+      if (declared && !isOpenIn(await readRegions(), declared)) return res.status(403).json({ error: regionMessage(declared).title + ". Ask to be told when it opens.", mode, region: true, country: declared });
+      await ref.set({ email, via: "open", approvedAt: now, ...from, ...where });
       return res.json({ ok: true, plan: null });
     }
     // Invite only: use one place on the invite, in a transaction so two people can't take the last one.
@@ -114,7 +120,7 @@ export function createAccountAccessRouter() {
       const problem = inviteProblem(inv, email);
       if (problem) return { problem };
       tx.update(invRef, { uses: inv!.uses + 1, usedBy: [...(inv!.usedBy || []), { email, uid, at: now }] });
-      tx.set(ref, { email, via: "invite", inviteCode: code, plan: inv!.plan, approvedAt: now, ...from });
+      tx.set(ref, { email, via: "invite", inviteCode: code, plan: inv!.plan, approvedAt: now, ...from, ...(declared ? { country: declared } : {}) });
       return { plan: inv!.plan };
     });
     if ("problem" in result) return res.status(403).json({ error: result.problem, mode, needsInvite: true });

@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.44.0] - 2026-12-05
+
+### Added
+- **Frilensa opens in Fiji first.** When sign-ups are open, the sign-up page asks where the business is based. If it is outside the countries switched on, the person sees "Frilensa isn't in your country yet" instead of a sign-up form. Invitations you send always work, and a Fiji-registered business whose owner lives overseas can choose Fiji.
+- **A "Get updates" list.** People outside Fiji can leave their email and country to hear when Frilensa opens for them. They confirm by email first and can unsubscribe from any email.
+- **Admin → Access → Regions.** Switch countries on as you roll out across the Pacific (no code change), see how many people are waiting in each, download their emails as a CSV, and press "Tell them" to email everyone waiting for a country once it opens.
+
+### Security
+- Deleting an account also removes that person's place on the updates list.
+
 ## [4.43.2] - 2026-12-05
 
 ### Changed

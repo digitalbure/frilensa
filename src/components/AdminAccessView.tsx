@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import AdminRegionsSection from './AdminRegionsSection';
 import { Ban, Copy, KeyRound, Lock, Mail, Send, Sparkles, Trash2, Unlock, UserPlus } from 'lucide-react';
 
 type Mode = 'open' | 'invite_only' | 'disabled';
@@ -116,6 +117,8 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
         </div>
         <p className="text-[11px] text-slate-500">Checked by the server and the database rules, so it can't be bypassed from the browser. Platform admins can always sign up.</p>
       </section>
+
+      <AdminRegionsSection onNote={m => showToast(m)} />
 
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Mail className="w-4 h-4 text-emerald-400" /> Invite a tester</h3>

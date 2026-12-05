@@ -6,8 +6,10 @@ import {
   UserPlus, UserCheck, Ban, Key, Eye, EyeOff, Clock, ShieldAlert, X, Copy
 } from 'lucide-react';
 import { UserProfile, PlatformSettings } from '../types';
-import { fetchRegistrationMode, checkInviteCode, rememberInviteCode, requestSignInLink } from '../lib/api';
+import { fetchRegistrationMode, checkInviteCode, rememberInviteCode, requestSignInLink, rememberCountry, rememberedCountry, fetchOpenRegions } from '../lib/api';
 import BetaRequestForm from './BetaRequestForm';
+import CountrySelect from './CountrySelect';
+import UpdatesForm from './UpdatesForm';
 import { DEFAULT_PLATFORM_SETTINGS } from '../data/mockData';
 import { 
   auth,
@@ -73,7 +75,13 @@ export default function AuthView({
   // Invite-only sign-up: people without a code are shown the beta request form first; the code box is a small link away.
   const [betaFormOpen, setBetaFormOpen] = useState<boolean | null>(null);
   const [showCodeBox, setShowCodeBox] = useState(false);
-  const gated = () => authMode === 'signup' && registrationMode === 'invite_only' && !validatedInvite;
+  // Open sign-up: where the business is based. Outside the open countries, the person is offered the updates list instead.
+  const [country, setCountry] = useState(rememberedCountry() || 'FJ');
+  const [openIn, setOpenIn] = useState<string[]>(['FJ']);
+  useEffect(() => { fetchOpenRegions().then(setOpenIn); }, []);
+  useEffect(() => { rememberCountry(country); }, [country]);
+  const regionBlocked = () => authMode === 'signup' && registrationMode === 'open' && !openIn.includes(country);
+  const gated = () => (authMode === 'signup' && registrationMode === 'invite_only' && !validatedInvite) || regionBlocked();
   const [inviteError, setInviteError] = useState('');
 
   // Pending user session during verification
@@ -105,6 +113,10 @@ export default function AuthView({
     const emailParam = (params.get('email') || '').trim();
     if (emailParam && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailParam)) setEmail(emailParam);
     if (params.get('beta')) setAuthMode('signup');
+    const upd = params.get('updates');
+    if (upd === 'confirmed') setSuccessInfo('Thanks! You are on the list. We will email you when Frilensa opens for you.');
+    else if (upd === 'unsubscribed') setSuccessInfo('You have been unsubscribed. We will not email you again.');
+    else if (upd === 'invalid') setError('That link is not valid any more.');
     if (inviteParam) {
       const code = inviteParam.trim().toUpperCase();
       setInviteCodeInput(code);
@@ -736,6 +748,8 @@ export default function AuthView({
                 </div>
               ) : (
                 <>
+                  {authMode === 'signup' && registrationMode === 'open' && <CountrySelect value={country} onChange={setCountry} className="mb-3" />}
+                  {regionBlocked() && <UpdatesForm country={country} initialEmail={email} />}
                   {!gated() && (<>
                   {/* Google 1-Tap / Sign-In */}
                   <button

@@ -384,7 +384,7 @@ export class AccessDenied extends Error {
 
 /** Asks the server to approve this account (once); returns the plan an invite gives, if any. */
 export async function registerAccount(inviteCode?: string): Promise<{ plan: string | null }> {
-  const r = await fetch('/api/account/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inviteCode: inviteCode || rememberedInviteCode(), campaign: rememberedCampaign() }) });
+  const r = await fetch('/api/account/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inviteCode: inviteCode || rememberedInviteCode(), campaign: rememberedCampaign(), country: rememberedCountry() }) });
   const b = await r.json().catch(() => ({}));
   if (r.status === 403) throw new AccessDenied(b?.error || 'Sign-ups are closed.', !!b?.needsInvite, b?.mode || '');
   if (!r.ok) throw new Error(b?.error || `Could not set up your account (${r.status}).`);
@@ -423,4 +423,34 @@ export async function reportFocus(focus: unknown): Promise<void> {
   try {
     await fetch('/api/account/focus', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await requireIdToken()}` }, body: JSON.stringify({ focus }) });
   } catch { /* the view is saved with the workspace either way */ }
+}
+
+// ---- Where the business is based, and the "Get updates" list ----
+
+const COUNTRY_KEY = 'frilensa_country';
+/** The country picked on the sign-up form, kept so it is sent when the account is registered (also after Google sign-in). */
+export function rememberCountry(code: string) { try { localStorage.setItem(COUNTRY_KEY, code); } catch (_) {} }
+export function rememberedCountry(): string { try { return localStorage.getItem(COUNTRY_KEY) || ''; } catch (_) { return ''; } }
+
+/** Countries where sign-up is open. Fiji alone if the answer can't be read. */
+export async function fetchOpenRegions(): Promise<string[]> {
+  try {
+    const r = await fetch('/api/public/regions');
+    const b = await r.json().catch(() => ({}));
+    return Array.isArray(b?.enabled) && b.enabled.length ? b.enabled.map(String) : ['FJ'];
+  } catch (_) { return ['FJ']; }
+}
+
+export async function fetchUpdatesForm(): Promise<{ token: string; consent: string } | null> {
+  try {
+    const r = await fetch('/api/public/updates/form');
+    const b = await r.json().catch(() => ({}));
+    return r.ok && typeof b?.token === 'string' ? { token: b.token, consent: String(b.consent || '') } : null;
+  } catch (_) { return null; }
+}
+
+export async function subscribeToUpdates(input: { name: string; email: string; country: string; role: string; consent: boolean; formToken: string; website: string }): Promise<void> {
+  const r = await fetch('/api/public/updates/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, campaign: rememberedCampaign() }) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(b?.error || 'Couldn’t sign you up. Please try again.');
 }

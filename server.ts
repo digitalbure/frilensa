@@ -32,6 +32,8 @@ import { createAdminMarketplaceRouter, createMarketplaceRouter, createPublicMark
 import { createAccountRouter } from "./server/account";
 import { createAccountAccessRouter, createAdminAccessRouter, createPublicRegistrationRouter } from "./server/access";
 import { createAdminBetaRouter, createPublicBetaRouter } from "./server/betaAccess";
+import { createAdminRegionsRouter, createPublicRegionsRouter } from "./server/regions";
+import { createAdminUpdatesRouter, createPublicUpdatesRouter } from "./server/updates";
 import { createPublicSignInLinkRouter } from "./server/signInLink";
 import { createAdminBrandingRouter, createPublicBrandingRouter, manifestHandler } from "./server/branding";
 import { createAdminPlatformConfigRouter, createPublicPlatformConfigRouter, moduleGate } from "./server/platformConfig";
@@ -260,6 +262,8 @@ async function startServer() {
   app.use("/api/public/platform-config", createPublicPlatformConfigRouter());
   app.use("/api/admin/access", express.json({ limit: "10kb" }), createAdminAccessRouter());
   app.use("/api/admin/beta", express.json({ limit: "10kb" }), createAdminBetaRouter());
+  app.use("/api/admin/regions", express.json({ limit: "2kb" }), createAdminRegionsRouter());
+  app.use("/api/admin/updates", express.json({ limit: "4kb" }), createAdminUpdatesRouter());
   // Marketplace: photo uploads need more room than other requests.
   app.use("/api/admin/marketplace", express.json({ limit: "3mb" }), createAdminMarketplaceRouter());
   app.use("/api/admin/marketing", express.json({ limit: "40kb" }), createAdminMarketingRouter());
@@ -268,6 +272,8 @@ async function startServer() {
   app.use("/api/marketplace", express.json({ limit: "3mb" }), createMarketplaceRouter());
   app.use("/api/public/registration", express.json({ limit: "2kb" }), createPublicRegistrationRouter());
   app.use("/api/public/beta", express.json({ limit: "4kb" }), createPublicBetaRouter());
+  app.use("/api/public/regions", express.json({ limit: "2kb" }), createPublicRegionsRouter());
+  app.use("/api/public/updates", express.json({ limit: "4kb" }), createPublicUpdatesRouter());
   app.use("/api/public/sign-in-link", express.json({ limit: "2kb" }), createPublicSignInLinkRouter());
   app.use("/api/account", express.json({ limit: "2kb" }), createAccountAccessRouter());
   app.use("/api/account", express.json({ limit: "2kb" }), createAccountRouter());
