@@ -6,7 +6,7 @@ import { requireAdmin } from "./admin";
 import { listWorkspaceSummaries } from "./workspace";
 import { plansFor } from "./billing";
 import { ACTIVITY, FACTS, DAILY, allAccounts, buildRollup, factsFrom, noteSeen, purgeOldRollups, rebuildAnalytics, trimActiveDays } from "./analyticsFacts";
-import { addDays, buildAttribution, buildCohorts, buildFunnel, fijiDate, sumRollups, weekStart, type DayRollup, type UserFacts } from "../src/lib/analyticsEngine";
+import { addDays, buildAttribution, buildCohorts, buildFunnel, buildSetupReport, fijiDate, sumRollups, weekStart, type DayRollup, type UserFacts } from "../src/lib/analyticsEngine";
 
 // Analytics for platform admins (Admin → Analytics), and the app's usage events behind them.
 // - The app sends which screens and actions people use (names only, never what they typed). They're kept as
@@ -136,6 +136,7 @@ export async function buildReport(days: number) {
   const signedUp = people.filter(f => f.created >= from && f.created <= today);
   const funnel = buildFunnel(signedUp);
   const attribution = buildAttribution(signedUp);
+  const setup = buildSetupReport(signedUp);
   const cohorts = buildCohorts(people, today);
 
   // Workspaces and plans
@@ -217,7 +218,7 @@ export async function buildReport(days: number) {
       trackingSince: firstRollup
     },
     rollups: { days: inPeriod.length, of: days, firstDay: firstRollup, peopleTracked: people.length },
-    funnel, attribution, truncated: peopleSnap.size >= 30000,
+    funnel, attribution, setup, truncated: peopleSnap.size >= 30000,
     retention: cohorts,
     workspaces: { total: summaries.length, withDocuments: withDocs, avgClients: avg("clients"), avgDocuments: avg("documents"), avgProjects: avg("projects"), plans: planCount, createdDocsInRange: docOwners.size },
     documents: { byType, invoiceStatus: byStatus, money, invoicedByMonth, quotes: quotes.length, quotesWon, quoteWinRate: quotes.length ? Math.round(quotesWon / quotes.length * 100) : null },
@@ -237,7 +238,7 @@ export async function buildReport(days: number) {
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const toCsv = (rows: Record<string, unknown>[], columns: string[]) => [columns.join(","), ...rows.map(r => columns.map(c => csvCell(r[c])).join(","))].join("\n");
 
-export const DATASETS = ["users", "journeys", "activity", "documents", "bookings", "listings"] as const;
+export const DATASETS = ["users", "journeys", "activity", "documents", "bookings", "listings", "setup"] as const;
 
 /** One anonymised dataset as CSV: no names, emails or free text; people appear as anonymous ids. */
 export async function exportDataset(dataset: string, days: number): Promise<{ csv: string; rows: number }> {
@@ -255,6 +256,12 @@ export async function exportDataset(dataset: string, days: number): Promise<{ cs
     const gap = (from: string, to: string) => from && to ? Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)) : "";
     const rows = snap.docs.map(d => factsFrom(d.id, d.data())).map(f => ({ user: anonId(f.uid), signed_up: f.created, campaign: f.campaign || "direct", campaign_source: f.source, verified: f.verified, days_to_open: gap(f.created, f.firstSeen), days_to_client: gap(f.created, f.clientAt), days_to_document: gap(f.created, f.documentAt), days_to_invoice: gap(f.created, f.invoiceAt), days_to_paid: gap(f.created, f.paidAt), active_days_90: f.activeDates.length, last_seen: f.lastSeen }));
     return { csv: toCsv(rows, ["user", "signed_up", "campaign", "campaign_source", "verified", "days_to_open", "days_to_client", "days_to_document", "days_to_invoice", "days_to_paid", "active_days_90", "last_seen"]), rows: rows.length };
+  }
+  if (dataset === "setup") {
+    // What each (anonymous) person chose in the first-login walkthrough, with their first steps. No names or typed text.
+    const snap = await getAdminDb().collection(FACTS).where("created", ">=", from).limit(50000).get();
+    const rows = snap.docs.map(d => factsFrom(d.id, d.data())).filter(f => f.setup).map(f => ({ user: anonId(f.uid), signed_up: f.created, campaign: f.campaign || "direct", status: f.setup!.status, mode: f.setup!.mode, use_case: f.setup!.role, heard_from: f.setup!.heardFrom, goals: f.setup!.goals.join(" "), features: f.setup!.features.join(" "), made_document: !!f.documentAt, invoiced: !!f.invoiceAt, paid_plan: !!f.paidAt, active_days_90: f.activeDates.length }));
+    return { csv: toCsv(rows, ["user", "signed_up", "campaign", "status", "mode", "use_case", "heard_from", "goals", "features", "made_document", "invoiced", "paid_plan", "active_days_90"]), rows: rows.length };
   }
   if (dataset === "activity") {
     const rows = (await inRange(ACTIVITY, "date", from, today, 50000)).map((a: any) => ({ user: anonId(a.uid), date: a.date, device: a.device, app_version: a.version, events: a.events, screens: a.screens || {}, actions: a.actions || {} }));

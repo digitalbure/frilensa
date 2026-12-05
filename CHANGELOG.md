@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.42.0] - 2026-12-05
+
+### Added
+- **A welcome walkthrough for new accounts.** Right after you set up your business, Frilensa asks a few quick questions: what you do, what you want to get done, and which parts of Frilensa you need (we tick the ones that fit your answers). Then you choose to see **only what you picked** or **everything your plan includes**. You can skip it and see everything.
+- **Settings → My features.** Change your choices, or switch between "only my features" and full mode, at any time. This only changes what you see; your plan still decides what is available, and nothing is deleted.
+- **Admin → Analytics → What people said they need.** The use case, goals and features people choose, how they heard about Frilensa, and how people on each view get started. A new "Setup choices" export is anonymous.
+
+### Changed
+- On the sign-in page, the invite tab is now called "Join the beta".
+
+### Fixed
+- The install-app banner no longer covers the Privacy and Terms links on the sign-in page.
+
 ## [4.41.1] - 2026-12-05
 
 ### Fixed

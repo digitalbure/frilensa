@@ -521,7 +521,7 @@ export default function AuthView({
       className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 sm:p-6 font-sans select-none relative overflow-hidden"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)'
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6.5rem)'
       }}
     >
       {/* Background Subtle Ambient Glows */}
@@ -692,7 +692,7 @@ export default function AuthView({
                 >
                   {registrationMode === 'invite_only' && <UserPlus className="w-3.5 h-3.5 text-amber-500" />}
                   {registrationMode === 'disabled' && <Ban className="w-3.5 h-3.5 text-rose-400" />}
-                  <span>{registrationMode === 'invite_only' ? 'Sign up with invite' : 'Create account'}</span>
+                  <span>{registrationMode === 'invite_only' ? 'Join the beta' : 'Create account'}</span>
                 </button>
                 <button
                   type="button"

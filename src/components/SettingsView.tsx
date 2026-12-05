@@ -4,6 +4,7 @@ import { allowFeature } from '../lib/billingClient';
 import PlanCard from './PlanCard';
 import SectionedLayout, { type LayoutSection } from './SectionedLayout';
 import TeamCard from './TeamCard';
+import MyFeaturesCard from './MyFeaturesCard';
 import { trackScreen } from '../lib/analytics';
 import { motion } from 'motion/react';
 import { 
@@ -913,6 +914,11 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       { id: 'team', label: 'Team and accountant', icon: Users, group: 'Account', description: 'Give your accountant or team access to your books', keywords: 'members invite accountant viewer editor share', render: () => (
 <>
 <TeamCard />
+</>
+      ) },
+      { id: 'features', label: 'My features', icon: Sliders, group: 'Account', description: 'Choose which parts of Frilensa you see, or switch to full mode', keywords: 'focus simplify hide show modules widgets walkthrough setup', render: () => (
+<>
+<MyFeaturesCard data={data} onUpdateData={onUpdateData} />
 </>
       ) },
       { id: 'plan', label: 'Plan and usage', icon: Gauge, group: 'Account', description: 'Your plan, renewal and what you have used', keywords: 'subscription billing upgrade limits pro premium', render: () => (

@@ -21,6 +21,7 @@ export interface UserProfile {
   accountType?: 'free' | 'business';
   inactivityTimeoutMinutes?: number; // Minutes of inactivity before auto-logout (e.g. 5, 15, 30, 60, or 0 for disabled)
   emailNotifications?: boolean; // Email me when clients act (payments, quotes, messages, bookings). Default on.
+  focus?: import("./lib/focusProfile").FocusProfile; // First-login walkthrough choices: which parts of the app to show
   automation?: AutomationSettings; // Daily server job: retainer emails and overdue reminders (both off by default)
 }
 

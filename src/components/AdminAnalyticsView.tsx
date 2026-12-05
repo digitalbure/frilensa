@@ -20,11 +20,14 @@ interface Report {
   rollups: { days: number; of: number; firstDay: string | null; peopleTracked: number };
   funnel: { steps: { id: string; name: string; count: number; ofSignups: number | null; ofPrevious: number | null }[]; signups: number; medianDaysToDocument: number | null; medianDaysToPaid: number | null };
   attribution: { campaign: string; source: string; signups: number; activated: number; paid: number; activationRate: number | null; paidRate: number | null }[];
+  setup: { people: number; done: number; skipped: number; notYet: number; byRole: SetupRow[]; byGoal: SetupRow[]; byFeature: SetupRow[]; byHeard: SetupRow[]; modes: { mode: string; people: number; madeDocument: number | null; invoiced: number | null; paid: number | null }[]; roleFeatures: { role: string; label: string; people: number; features: SetupRow[] }[] };
   truncated: boolean;
 }
+interface SetupRow { id: string; label: string; count: number; share: number | null }
 
 const DATASETS = [
   { id: 'journeys', name: 'Sign-up journeys', note: 'Days from sign-up to each first step, by campaign' },
+  { id: 'setup', name: 'Setup choices', note: 'Use case, goals, chosen features and view, with first steps' },
   { id: 'users', name: 'Users', note: 'Sign-up and last sign-in dates, plan, verified' },
   { id: 'activity', name: 'App use by day', note: 'Screens and actions per person per day' },
   { id: 'documents', name: 'Documents', note: 'Type, status, currency, totals, month' },
@@ -244,6 +247,49 @@ export default function AdminAnalyticsView() {
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className={card}>
+            <h3 className={h}>What people said they need</h3>
+            <p className="text-[11px] text-slate-400">From the first-login walkthrough, for the {n(report.setup.people)} people who signed up in this period: {n(report.setup.done)} answered, {n(report.setup.skipped)} skipped, {n(report.setup.notYet)} haven't seen it yet. Shares are of those who answered.</p>
+            {report.setup.done === 0 ? <p className="text-xs text-slate-500">No answers yet.</p> : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {([['Use case', report.setup.byRole], ['Goals', report.setup.byGoal], ['Features chosen', report.setup.byFeature], ['Heard about us', report.setup.byHeard]] as [string, SetupRow[]][]).map(([title, rows]) => (
+                    <div key={title}>
+                      <p className="text-[10px] uppercase text-slate-500 mb-1">{title}</p>
+                      {rows.length === 0 && <p className="text-xs text-slate-500">None</p>}
+                      {rows.map(r => (
+                        <div key={r.id} className="flex items-center gap-2 text-xs text-slate-300 py-0.5">
+                          <span className="w-40 truncate">{r.label}</span>
+                          <span className="flex-1 h-1.5 rounded bg-slate-800"><span className="block h-1.5 rounded bg-sky-500" style={{ width: `${r.share ?? 0}%` }} /></span>
+                          <span className="font-mono w-16 text-right">{n(r.count)}{r.share !== null ? <span className="text-slate-500"> · {r.share}%</span> : null}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-slate-300">
+                    <thead><tr className="text-[10px] uppercase text-slate-500"><th className="text-left py-1">View chosen</th><th className="text-right">People</th><th className="text-right">Made a document</th><th className="text-right">Issued an invoice</th><th className="text-right">Paying</th></tr></thead>
+                    <tbody>
+                      {report.setup.modes.map(m => (
+                        <tr key={m.mode} className="border-t border-slate-800">
+                          <td className="py-1">{m.mode === 'focused' ? 'Only my features' : 'Full mode'}</td><td className="text-right font-mono">{n(m.people)}</td>
+                          {[m.madeDocument, m.invoiced, m.paid].map((v, i) => <td key={i} className="text-right font-mono">{v === null ? '' : `${v}%`}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-slate-500 mb-1">Most chosen features, by use case</p>
+                  {report.setup.roleFeatures.map(r => (
+                    <p key={r.role} className="text-xs text-slate-300 py-0.5"><b className="text-slate-200">{r.label}</b> <span className="text-slate-500">({n(r.people)})</span>: {r.features.map(f => `${f.label} ${f.share ?? 0}%`).join(', ') || 'none'}</p>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

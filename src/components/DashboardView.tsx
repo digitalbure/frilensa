@@ -17,6 +17,7 @@ import EditVentureModal from './EditVentureModal';
 import QuickAccessPrompt from './QuickAccessPrompt';
 import ProjectCurrencyDisplay from './ProjectCurrencyDisplay';
 import RecentActivityLog from './RecentActivityLog';
+import { widgetVisible } from '../lib/focusProfile';
 import MultiCurrencyBreakdownModal from './MultiCurrencyBreakdownModal';
 import { resolveProjectCurrency, calculateBusinessFinancialStats, getDocumentHomeValues, getCurrencyConfig } from '../lib/currencies';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
@@ -30,6 +31,7 @@ interface DashboardViewProps {
 
 export default function DashboardView({ data, onUpdateData, onNavigateToTab, onManualCloudSync }: DashboardViewProps) {
   const [isSyncing, setIsSyncing] = useState(false);
+  const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget);
   const [syncSuccess, setSyncSuccess] = useState(false);
 
   const handleManualSync = async () => {
@@ -459,13 +461,13 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       </div>
 
       {/* Client actions waiting on the consultant */}
-      <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />
+      {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}
 
       {/* Who owes you, with WhatsApp and SMS reminders */}
-      <WhoOwesCard data={data} onOpenInvoice={docId => onNavigateToTab?.('billing', docId)} />
+      {show('whoOwes') && <WhoOwesCard data={data} onOpenInvoice={docId => onNavigateToTab?.('billing', docId)} />}
 
       {/* Cash and card sales without an invoice */}
-      <TakingsCard data={data} onUpdateData={onUpdateData} />
+      {show('takings') && <TakingsCard data={data} onUpdateData={onUpdateData} />}
 
       {/* Global Universal Search Bar (Invoices, Clients, Projects) */}
       <div ref={searchContainerRef} className="relative z-30">
@@ -1073,7 +1075,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       </div>
 
       {/* Financial Metrics Section */}
-      <div>
+      <div className={show('metrics') ? undefined : 'hidden'}>
         {activeBusiness?.type && activeBusiness.type !== 'studio' && (
           <div className="flex bg-slate-100 p-0.5 rounded-xl text-[10px] font-bold mb-3 border border-slate-200/40">
             <button
@@ -1245,7 +1247,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       </div>
 
       {/* Quick Actions (Bento Grid Style) */}
-      <div>
+      <div className={show('quickActions') ? undefined : 'hidden'}>
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-3">Quick actions</h3>
         <div className="grid grid-cols-5 gap-2 sm:gap-3">
           <button
@@ -1303,6 +1305,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       {/* Fiji Directory & Booking Discovery Card */}
       <div 
         onClick={() => onNavigateToTab('directory')}
+        hidden={!show('directory')}
         className="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white rounded-2xl p-4.5 border border-sky-900/50 shadow-xs cursor-pointer hover:border-sky-500/50 transition-all flex items-center justify-between group"
       >
         <div className="flex items-center gap-3.5">
@@ -1330,7 +1333,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Active Projects & Milestones Widget */}
-        <div>
+        <div className={show('projects') ? undefined : 'hidden'}>
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wide">Projects</h3>
             <button 

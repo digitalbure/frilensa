@@ -2142,7 +2142,18 @@ try {
     const rep2 = (await j(await fetch(`${API}/api/admin/analytics?days=30&fresh=1`, { headers: auth(A) }))).body;
     assert.ok(rep2.rollups.days >= 1 && rep2.rollups.peopleTracked >= 3);
     assert.ok(rep2.attribution.every(a => typeof a.signups === 'number'));
-    for (const ds of ['users', 'journeys', 'activity', 'documents', 'bookings', 'listings']) {
+    // First-login walkthrough: names only are kept, unknown ids are dropped, a pending one isn't saved.
+    const focus = body => fetch(`${API}/api/account/focus`, { method: 'POST', headers: auth(C), body: JSON.stringify(body) });
+    assert.equal((await fetch(`${API}/api/account/focus`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+    assert.equal((await focus({ focus: { status: 'pending' } })).status, 400);
+    assert.equal((await focus({ focus: { status: 'done', mode: 'focused', role: 'freelancer', goals: ['get_paid', 'x@evil.com'], features: ['invoices', 'clients', 'nope'], heardFrom: 'a typed sentence' } })).status, 200);
+    const sRow = await get(`analytics_users/${C.uid}`);
+    assert.deepEqual(sRow.setup.features, ['invoices', 'clients']); assert.deepEqual(sRow.setup.goals, ['get_paid']); assert.equal(sRow.setup.heardFrom, ''); assert.equal(sRow.setup.mode, 'focused');
+    const rep3 = (await j(await fetch(`${API}/api/admin/analytics?days=30&fresh=1`, { headers: auth(A) }))).body;
+    assert.ok(rep3.setup && typeof rep3.setup.done === 'number');
+    const sExport = await (await fetch(`${API}/api/admin/analytics/export/setup?days=30`, { headers: auth(A) })).text();
+    assert.ok(sExport.startsWith('user,'), 'setup export has a header'); assert.ok(!sExport.includes('@'), 'no emails in the setup export');
+    for (const ds of ['users', 'journeys', 'activity', 'documents', 'bookings', 'listings', 'setup']) {
       const res = await fetch(`${API}/api/admin/analytics/export/${ds}?days=30`, { headers: auth(A) });
       assert.equal(res.status, 200, ds); assert.match(res.headers.get('content-type'), /text\/csv/);
       const csv = await res.text();

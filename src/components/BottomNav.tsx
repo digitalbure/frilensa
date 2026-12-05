@@ -1,6 +1,7 @@
 import React from 'react';
 import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
+import { tabVisible, type FocusProfile } from '../lib/focusProfile';
 import { motion } from 'motion/react';
 import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store } from 'lucide-react';
 
@@ -9,13 +10,15 @@ interface BottomNavProps {
   onChangeTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant') => void;
   /** Items waiting on the user, shown as a badge on the Hub tab. */
   dashboardBadge?: number;
+  /** The person's walkthrough choices: screens they didn't pick are hidden. */
+  focus?: FocusProfile;
 }
 
-export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0 }: BottomNavProps) {
+export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, focus }: BottomNavProps) {
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
   // In someone else's books (team access), the owner-only screens are hidden.
-  const tabOn = (id: string) => sharedWorkspace() && ['marketplace', 'directory', 'assistant'].includes(id) ? false : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
+  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant'].includes(id) ? false : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
   const navItems = ([
     { id: 'dashboard' as const, label: 'Home', icon: LayoutDashboard },
     { id: 'marketplace' as const, label: 'Market', icon: Store },

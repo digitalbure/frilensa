@@ -4,6 +4,8 @@ import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import type { Query } from "firebase-admin/firestore";
 import { getAdminApp, getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
+import { cleanFocus } from "../src/lib/focusProfile";
+import { fijiDate } from "../src/lib/analyticsEngine";
 
 // DELETE /api/account: the signed-in user deletes their account and everything stored for it.
 // Needs a sign-in within the last 10 minutes, so a session left open can't be used to do it.
@@ -103,6 +105,19 @@ export function createAccountRouter() {
       const email = String(req.user!.email || "").toLowerCase();
       const removed = await deleteAccountData(uid, email);
       console.log(JSON.stringify({ severity: "NOTICE", message: "[account] Account deleted", uid, removed }));
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+  // The first-login walkthrough: keeps what the person chose (names from fixed lists, never typed text) on their
+  // analytics row so Admin → Analytics can report on it. The view itself is saved with their workspace.
+  router.post("/focus", requireUser, rateLimit({ name: "account-focus", max: 30, windowMs: 60 * 60_000 }), async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    try {
+      const f = cleanFocus(req.body?.focus);
+      if (!f || f.status === "pending") return res.status(400).json({ error: "Nothing to save." });
+      const setup = { status: f.status, mode: f.mode, role: f.role, goals: f.goals, features: f.features, heardFrom: f.heardFrom || "", at: fijiDate() };
+      await getAdminDb().collection("analytics_users").doc(req.user!.uid).set({ uid: req.user!.uid, setup }, { merge: true });
       res.json({ ok: true });
     } catch (err) {
       next(err);

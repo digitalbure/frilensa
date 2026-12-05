@@ -2,6 +2,8 @@
 // done (a "fact" row), turned into a sign-up funnel, weekly cohorts and campaign attribution; and a day's
 // usage records added up into one rollup. Names and counts only: nothing here holds what anyone typed.
 
+import { USE_CASES, GOALS, FEATURES, HEARD_FROM } from "./focusProfile";
+
 /** What the platform knows about one person. Dates are YYYY-MM-DD (Fiji time); "" means not yet. */
 export interface UserFacts {
   uid: string;
@@ -18,7 +20,11 @@ export interface UserFacts {
   documentAt: string;
   invoiceAt: string;
   paidAt: string;
+  /** What they chose in the first-login walkthrough (names only, from the lists in focusProfile). */
+  setup?: SetupFacts;
 }
+
+export interface SetupFacts { status: "done" | "skipped"; mode: "focused" | "full"; role: string; goals: string[]; features: string[]; heardFrom: string; at: string }
 
 export const ACTIVE_DAYS_KEPT = 90;
 
@@ -187,4 +193,48 @@ export function sumRollups(days: DayRollup[]) {
     addInto(total.screens, d.screens); addInto(total.actions, d.actions); addInto(total.devices, d.devices); addInto(total.versions, d.versions);
   }
   return total;
+}
+
+// ---------- Setup choices (first-login walkthrough) ----------
+
+export interface SetupRow { id: string; label: string; count: number; share: number | null }
+export interface SetupModeRow { mode: "focused" | "full"; people: number; madeDocument: number | null; invoiced: number | null; paid: number | null }
+export interface SetupReport {
+  people: number; done: number; skipped: number; notYet: number;
+  byRole: SetupRow[]; byGoal: SetupRow[]; byFeature: SetupRow[]; byHeard: SetupRow[];
+  modes: SetupModeRow[];
+  /** For each use case, the features its people chose most. */
+  roleFeatures: { role: string; label: string; people: number; features: SetupRow[] }[];
+}
+
+const tally = (items: string[], labels: Record<string, string>, of: number): SetupRow[] => {
+  const counts: Record<string, number> = {};
+  items.forEach(i => { counts[i] = (counts[i] || 0) + 1; });
+  return Object.entries(counts).map(([id, count]) => ({ id, label: labels[id] || id, count, share: pct(count, of) })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+};
+
+/** What people said they do, want and need, and how the two views compare on getting started. Skipped walkthroughs are counted but hold no choices. */
+export function buildSetupReport(users: UserFacts[]): SetupReport {
+  const done = users.filter(u => u.setup?.status === "done");
+  const skipped = users.filter(u => u.setup?.status === "skipped").length;
+  const label = (list: { id: string; label: string }[]) => Object.fromEntries(list.map(o => [o.id, o.label]));
+  const n = done.length;
+  const modeRow = (mode: "focused" | "full"): SetupModeRow => {
+    const g = done.filter(u => u.setup!.mode === mode);
+    const rate = (f: (u: UserFacts) => boolean) => pct(g.filter(f).length, g.length);
+    return { mode, people: g.length, madeDocument: rate(u => !!u.documentAt), invoiced: rate(u => !!u.invoiceAt), paid: rate(u => !!u.paidAt) };
+  };
+  const roles = tally(done.map(u => u.setup!.role).filter(Boolean), label(USE_CASES), n);
+  return {
+    people: users.length, done: n, skipped, notYet: users.length - n - skipped,
+    byRole: roles,
+    byGoal: tally(done.flatMap(u => u.setup!.goals), label(GOALS), n),
+    byFeature: tally(done.flatMap(u => u.setup!.features), label(FEATURES), n),
+    byHeard: tally(done.map(u => u.setup!.heardFrom).filter(Boolean), label(HEARD_FROM), n),
+    modes: [modeRow("focused"), modeRow("full")],
+    roleFeatures: roles.map(r => {
+      const g = done.filter(u => u.setup!.role === r.id);
+      return { role: r.id, label: r.label, people: g.length, features: tally(g.flatMap(u => u.setup!.features), label(FEATURES), g.length).slice(0, 5) };
+    })
+  };
 }

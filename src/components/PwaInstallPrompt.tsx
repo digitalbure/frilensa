@@ -9,9 +9,11 @@ import { useBranding } from '../lib/branding';
 
 interface PwaInstallPromptProps {
   onDismiss?: () => void;
+  /** On screens with no bottom navigation (sign-in, setup, portal) the banner sits at the very bottom instead of above the nav bar. */
+  lowered?: boolean;
 }
 
-export default function PwaInstallPrompt({ onDismiss }: PwaInstallPromptProps) {
+export default function PwaInstallPrompt({ onDismiss, lowered = false }: PwaInstallPromptProps) {
   const brand = useBranding();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isIOS, setIsIOS] = useState(false);
@@ -159,7 +161,7 @@ export default function PwaInstallPrompt({ onDismiss }: PwaInstallPromptProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 260, damping: 20 }}
-            className="fixed bottom-20 left-3 right-3 z-40 max-w-md mx-auto bg-gradient-to-r from-slate-900 via-slate-900 to-slate-900 text-white p-3.5 rounded-2xl shadow-2xl border border-sky-500/30 backdrop-blur-xl"
+            className={`fixed ${lowered ? 'bottom-3' : 'bottom-20'} left-3 right-3 z-40 max-w-md mx-auto bg-gradient-to-r from-slate-900 via-slate-900 to-slate-900 text-white p-3.5 rounded-2xl shadow-2xl border border-sky-500/30 backdrop-blur-xl`}
           >
             <div className="flex items-center justify-between gap-3">
               <BrandMark size={40} />

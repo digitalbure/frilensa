@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
+import { tabVisible, type FocusProfile } from '../lib/focusProfile';
 import { allowAnother } from '../lib/billingClient';
 import { inboxDocumentCount } from '../lib/inbox';
 import { motion, AnimatePresence } from 'motion/react';
@@ -39,8 +40,9 @@ export default function DesktopSidebar({
 }: DesktopSidebarProps) {
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
+  const focus = crmData.userProfile?.focus;
   // In someone else's books (team access), the owner-only screens are hidden.
-  const tabOn = (id: string) => sharedWorkspace() && ['marketplace', 'directory', 'assistant'].includes(id) ? false : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
+  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant'].includes(id) ? false : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
   const brand = useBranding();
   const online = useOnlineStatus();
   const plan = crmData.platformSettings?.activePlan || 'free';

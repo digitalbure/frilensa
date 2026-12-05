@@ -19,6 +19,9 @@ import AdminPanelView from './components/AdminPanelView';
 import AiAssistantView from './components/AiAssistantView';
 import DirectoryView from './components/DirectoryView';
 import OnboardingWizard from './components/OnboardingWizard';
+import FocusWalkthrough from './components/FocusWalkthrough';
+import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
+import { reportFocus } from './lib/api';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import PublicDocumentView from './components/PublicDocumentView';
 import RateCardPublicView from './components/RateCardPublicView';
@@ -622,7 +625,7 @@ export default function App() {
             }}
           />
         </div>
-        <PwaInstallPrompt />
+        <PwaInstallPrompt lowered />
       </div>
     );
   }
@@ -661,7 +664,7 @@ export default function App() {
           onClearLogoutReason={() => setLogoutReason(null)}
           initialMode={authInitialMode}
         />
-        <PwaInstallPrompt />
+        <PwaInstallPrompt lowered />
       </>
     );
   }
@@ -713,11 +716,12 @@ export default function App() {
         <OnboardingWizard
           initialData={crmData}
           onCompleteOnboarding={(completedData) => {
-            handleUpdateData(completedData);
+            // New accounts are walked through choosing what to see, right after setup.
+            handleUpdateData({ ...completedData, userProfile: { ...completedData.userProfile, focus: completedData.userProfile.focus || { version: 1, status: 'pending', mode: 'full', role: '', goals: [], features: [] } } });
           }}
           onSignOut={handleSignOut}
         />
-        <PwaInstallPrompt />
+        <PwaInstallPrompt lowered />
       </>
     );
   }
@@ -734,6 +738,10 @@ export default function App() {
         onSignOut={handleSignOut}
         onOpenAdminPanel={canAdmin ? () => setShowAdminPanel(true) : undefined}
       />
+
+      {needsWalkthrough(crmData.userProfile?.focus) && !sharedBooks && (
+        <FocusWalkthrough mode="first" onDone={(focus: FocusProfile) => { handleUpdateData({ ...crmData, userProfile: { ...crmData.userProfile, focus } }); void reportFocus(focus); }} />
+      )}
 
       {/* Main Content Workspace Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen md:h-screen md:overflow-hidden bg-slate-50">
@@ -879,7 +887,7 @@ export default function App() {
         </main>
 
         {/* Fixed Mobile Bottom Tab Bar (hidden on md+) */}
-        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} dashboardBadge={inboxDocumentCount(crmData)} />
+        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} dashboardBadge={inboxDocumentCount(crmData)} focus={crmData.userProfile?.focus} />
       </div>
 
       {/* Install PWA Prompt Banner & Offline Status */}

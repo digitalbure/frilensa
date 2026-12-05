@@ -64,3 +64,21 @@ assert.equal(t.events, 13); assert.equal(t.screens.billing, 8);
 assert.deepEqual(rollupDay("2026-11-04", []).screens, {});
 
 console.log("analytics engine checks passed");
+
+// Setup choices report
+{
+  const { buildSetupReport, blankFacts } = await import('../src/lib/analyticsEngine');
+  const mk = (uid: string, setup: any, documentAt = '') => ({ ...blankFacts(uid, '2026-01-01'), documentAt, setup });
+  const r = buildSetupReport([
+    mk('a', { status: 'done', mode: 'focused', role: 'freelancer', goals: ['get_paid'], features: ['invoices', 'clients'], heardFrom: 'facebook', at: '2026-01-01' }, '2026-01-02'),
+    mk('b', { status: 'done', mode: 'full', role: 'freelancer', goals: ['expenses'], features: ['invoices', 'finance'], heardFrom: '', at: '2026-01-01' }),
+    mk('c', { status: 'skipped', mode: 'full', role: '', goals: [], features: [], heardFrom: '', at: '2026-01-01' }),
+    blankFacts('d', '2026-01-01')
+  ]);
+  assert.equal(r.done, 2); assert.equal(r.skipped, 1); assert.equal(r.notYet, 1);
+  assert.equal(r.byRole[0].id, 'freelancer'); assert.equal(r.byRole[0].share, 100);
+  assert.equal(r.byFeature[0].id, 'invoices'); assert.equal(r.byFeature[0].count, 2);
+  assert.equal(r.modes[0].madeDocument, 100); assert.equal(r.modes[1].madeDocument, 0);
+  assert.equal(r.byHeard.length, 1);
+  console.log('setup report checks passed');
+}

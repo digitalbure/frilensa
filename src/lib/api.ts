@@ -417,3 +417,10 @@ export async function requestSignInLink(email: string): Promise<void> {
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(b?.error || 'Couldn\u2019t send the link. Please try again.');
 }
+
+/** Tells the server what the person chose in the first-login walkthrough (names only), for Admin → Analytics. Best effort. */
+export async function reportFocus(focus: unknown): Promise<void> {
+  try {
+    await fetch('/api/account/focus', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await requireIdToken()}` }, body: JSON.stringify({ focus }) });
+  } catch { /* the view is saved with the workspace either way */ }
+}
