@@ -74,7 +74,7 @@ export interface EngineBooking {
   note?: string;
   quote?: RentalQuote;
   total?: number;
-  source?: 'owner' | 'page';
+  source?: 'owner' | 'page' | 'import';
   invoiceId?: string;
   createdAt?: string;
 }

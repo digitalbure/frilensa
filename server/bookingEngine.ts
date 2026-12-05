@@ -2,6 +2,7 @@ import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
+import { readWorkspace } from "./workspace";
 import { enginePlanFor } from "./billing";
 import {
   cleanResource, engineLimits, kindInfo, planProblem, quoteBooking, slotsOn, unitsFree, weekOf, ENGINE_FEATURES, KIND_IDS,
@@ -169,7 +170,10 @@ export function createEngineRouter() {
     const [profileSnap, resources, bookings, allow, used] = await Promise.all([
       getAdminDb().collection(PROFILES).doc(uid).get(), loadResources(uid), loadBookings(uid, from, to), allowance(uid), bookingsThisMonth(uid)
     ]);
+    const ws = await readWorkspace(uid);
+    const biz = ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
     res.json({
+      currency: biz?.currency || ws?.data.userProfile?.defaultCurrency || "FJD",
       profile: profileSnap.exists ? profileSnap.data() : null, resources, bookings, from, to, today: fijiDay(),
       plan: allow.plan, features: allow.features, limits: allow.limits, used: { resources: resources.length, bookingsThisMonth: used }
     });
@@ -200,7 +204,7 @@ export function createEngineRouter() {
         throw e;
       }
     }
-    await getAdminDb().collection(PROFILES).doc(uid).set(profile);
+    await getAdminDb().collection(PROFILES).doc(uid).set(profile, { merge: true });
     res.json({ ok: true, created: made.length });
   }));
 

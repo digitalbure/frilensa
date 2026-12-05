@@ -7,10 +7,10 @@ import { addDays, type RentalQuote } from '../lib/marketplaceRental';
 // Shows free and busy days only. The price is shown from the server's own quote, and checked again when sent.
 
 type PublicResource = Pick<Resource, 'id' | 'kind' | 'mode' | 'name' | 'description' | 'rate' | 'rental' | 'week' | 'leadDays' | 'maxAdvanceDays' | 'slot' | 'instant'>;
-interface PageInfo { name: string; intro: string; address: string; places: { id: string; name: string; address: string }[]; today: string; resources: PublicResource[]; formToken: string; turnstileSiteKey: string | null }
+interface PageInfo { currency: string; name: string; intro: string; address: string; places: { id: string; name: string; address: string }[]; today: string; resources: PublicResource[]; formToken: string; turnstileSiteKey: string | null }
 interface Cell { date: string; open: boolean; free: number; total: number }
 
-const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (currency: string, n: number) => `${currency} ${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const api = async (url: string, body?: unknown) => {
   const r = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -112,6 +112,7 @@ export default function ReservePageView({ slug, embed, host }: { slug: string; e
     } catch (err: any) { setFormError(err.message); } finally { setBusy(false); }
   };
 
+  const money = (n: number) => fmt(info?.currency || 'FJD', n);
   const brand = '#0284c7';
   if (error) return <div className="min-h-screen bg-slate-50 grid place-items-center p-6"><p className="text-sm text-slate-600 max-w-sm text-center flex gap-2"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p></div>;
   if (!info) return <div className="min-h-screen bg-slate-50 grid place-items-center text-sm text-slate-400">Loading…</div>;

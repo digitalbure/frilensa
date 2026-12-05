@@ -41,7 +41,7 @@ function privateAddress(ip: string) {
 }
 
 /** Rejects non-https URLs and ones that point at private or internal addresses. */
-async function checkUrl(raw: string) {
+export async function checkUrl(raw: string) {
   let u: URL;
   try { u = new URL(raw); } catch { throw new HookError(400, "Enter a full https:// URL."); }
   if (allowPrivate()) return u;

@@ -2639,6 +2639,82 @@ try {
     await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } }) });
   });
 
+  await check('bookings calendar: private feed, linked calendars close dates, report and CSV, Pro only', async () => {
+    const eng = (who, path, method = 'GET', body) => fetch(`${API}/api/engine${path}`, { method, headers: auth(who), body: body === undefined ? undefined : JSON.stringify(body) });
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const put = cfg => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify(cfg) });
+    await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } });
+    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const compact = d => d.replace(/-/g, '');
+    const [d1, d2, d3, d4] = [day(40), day(41), day(42), day(43)];
+    // A calendar from "another site", served locally.
+    let ics = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ext1\r\nDTSTART;VALUE=DATE:${compact(d1)}\r\nDTEND;VALUE=DATE:${compact(d4)}\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+    const cal = http.createServer((req, res) => {
+      if (req.url === '/cal.ics') { res.setHeader('Content-Type', 'text/calendar'); return res.end(ics); }
+      res.end('<html>not a calendar</html>');
+    });
+    await new Promise(r => cal.listen(3394, '127.0.0.1', r));
+    try {
+      const rs = (await j(await eng(B, '/state'))).body.resources;
+      const hilux = rs.find(r => r.name === 'Hilux');
+
+      // The feed: private address, confirmed bookings only, no imported events.
+      const tok = await j(await eng(B, '/ical', 'POST'));
+      assert.equal(tok.status, 200); assert.ok(tok.body.token.length >= 20);
+      const feed = await fetch(`${API}/api/public/reserve/feed/${tok.body.token}.ics`);
+      assert.equal(feed.status, 200); assert.match(feed.headers.get('content-type'), /text\/calendar/);
+      const body = await feed.text();
+      assert.ok(body.startsWith('BEGIN:VCALENDAR') && body.includes('SUMMARY:Hilux: Mere'), 'a confirmed booking is in the feed');
+      assert.ok(!body.includes('Jone'), 'a pending request is not');
+      assert.equal((await fetch(`${API}/api/public/reserve/feed/not-a-real-token-at-all-1234.ics`)).status, 404);
+      const tok2 = await j(await eng(B, '/ical', 'POST'));
+      assert.equal((await fetch(`${API}/api/public/reserve/feed/${tok.body.token}.ics`)).status, 404, 'the old address stops working');
+      assert.equal((await fetch(`${API}/api/public/reserve/feed/${tok2.body.token}.ics`)).status, 200);
+
+      // Linked calendar: blocks the dates, once, and refreshes.
+      assert.equal((await j(await eng(B, '/imports', 'POST', { resourceId: hilux.id, name: 'Airbnb', url: `http://127.0.0.1:3394/other.html` }))).status, 400, 'not a calendar');
+      assert.equal((await j(await eng(B, '/imports', 'POST', { resourceId: 'nope', name: 'X', url: 'http://127.0.0.1:3394/cal.ics' }))).status, 404);
+      const imp = await j(await eng(B, '/imports', 'POST', { resourceId: hilux.id, name: 'Airbnb', url: 'http://127.0.0.1:3394/cal.ics' }));
+      assert.equal(imp.status, 200); assert.equal(imp.body.import.count, 1);
+      const blocks = async () => (await j(await eng(B, `/state?from=${d1}&to=${d4}`))).body.bookings.filter(b => b.source === 'import');
+      assert.equal((await blocks()).length, 1);
+      assert.equal((await blocks())[0].to, d3, 'all-day end is exclusive');
+      assert.equal((await j(await eng(B, '/bookings', 'POST', { resourceId: hilux.id, from: d2, to: d2, customer: { name: 'Clash' } }))).status, 409, 'dates from the other calendar are closed');
+      assert.ok(!(await (await fetch(`${API}/api/public/reserve/feed/${tok2.body.token}.ics`)).text()).includes('Reserved'), 'imported events are not echoed back out');
+      const again = await j(await eng(B, `/imports/${imp.body.import.id}/sync`, 'POST'));
+      assert.equal(again.status, 200); assert.equal((await blocks()).length, 1, 'syncing twice makes no duplicates');
+      ics = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n';
+      await eng(B, `/imports/${imp.body.import.id}/sync`, 'POST');
+      assert.equal((await blocks()).length, 0, 'a removed event frees the dates');
+      ics = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ext1\r\nDTSTART;VALUE=DATE:${compact(d1)}\r\nDTEND;VALUE=DATE:${compact(d2)}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+      await eng(B, `/imports/${imp.body.import.id}/sync`, 'POST');
+      assert.equal((await blocks()).length, 1);
+      assert.equal((await eng(A, `/imports/${imp.body.import.id}/sync`, 'POST')).status, 404, "another business's calendar link");
+      assert.equal((await eng(B, `/imports/${imp.body.import.id}`, 'DELETE')).status, 200);
+      assert.equal((await blocks()).length, 0, 'unlinking removes its blocks');
+
+      // Report and CSV.
+      const rep = await j(await eng(B, `/report?from=${day(-30)}&to=${day(120)}`));
+      assert.equal(rep.status, 200);
+      const row = rep.body.report.resources.find(r => r.name === 'Hilux');
+      assert.ok(row.bookings >= 1 && row.revenue >= 200 && row.capacity > 0, 'the Hilux booking is counted');
+      assert.equal(rep.body.report.resources.length >= 2, true);
+      const csv = await eng(B, `/report?from=${day(-30)}&to=${day(120)}&format=csv`);
+      assert.match(csv.headers.get('content-type'), /text\/csv/);
+      assert.ok((await csv.text()).startsWith('Thing,Bookings'));
+      assert.equal((await fetch(`${API}/api/engine/report`)).status, 401);
+
+      // Free is the lite version: no feed or linked calendars.
+      await put({ ...cfg0, billing: { ...cfg0.billing, enabled: true }, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } });
+      const L = await user('lite@engine.fj');
+      const f1 = await j(await eng(L, '/ical', 'POST')); assert.equal(f1.status, 402); assert.match(f1.body.error, /Pro/);
+      assert.equal((await j(await eng(L, '/imports', 'POST', { resourceId: 'x', name: 'n', url: 'http://127.0.0.1:3394/cal.ics' }))).status, 402);
+    } finally {
+      cal.close();
+      await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } });
+    }
+  });
+
   await check('landing page: shown at "/", the app for app links, and counts by name only', async () => {
     const home = await fetch(`${API}/`);
     const html = await home.text();

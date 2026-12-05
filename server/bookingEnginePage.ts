@@ -86,9 +86,10 @@ export function createPublicReserveRouter() {
     if (!found) return res.status(404).json({ error: "This booking page isn't available. Contact the business directly." });
     const resources = (await loadResources(found.uid)).filter(r => r.active);
     const { features } = await allowance(found.uid);
+    const business = await businessFor(found.uid, found.page);
     res.setHeader("Cache-Control", "no-store");
     res.json({
-      name: found.page.name, intro: found.page.intro, address: found.profile.address || "", places: found.profile.places || [], today: fijiDay(),
+      currency: business?.currency || "FJD", name: found.page.name, intro: found.page.intro, address: found.profile.address || "", places: found.profile.places || [], today: fijiDay(),
       resources: resources.map(r => ({ ...publicResource(r), instant: r.instant && features.instant })),
       formToken: formToken(found.page.slug), turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null
     });

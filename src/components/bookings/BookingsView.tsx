@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Package, MapPin, Plus, Trash2 } from 'lucide-react';
+import { BarChart3, CalendarDays, Package, MapPin, Plus, Trash2 } from 'lucide-react';
+import BookingReport from './BookingReport';
+import CalendarSync from './CalendarSync';
 import BookingSetup from './BookingSetup';
 import BookingCalendar from './BookingCalendar';
 import ResourceEditor from './ResourceEditor';
@@ -9,7 +11,7 @@ import { Copy, Globe } from 'lucide-react';
 import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
 
-type Tab = 'calendar' | 'things' | 'places';
+type Tab = 'calendar' | 'things' | 'places' | 'reports';
 
 /** The Bookings tab: first-time setup, then the calendar, the things people can book, and the places and hours. */
 export default function BookingsView() {
@@ -43,7 +45,7 @@ export default function BookingsView() {
           <h2 className="text-lg font-black text-slate-900">Bookings</h2>
           <p className="text-xs text-slate-500">{waiting > 0 ? `${waiting} waiting for you · ` : ''}{state.used.bookingsThisMonth} booking{state.used.bookingsThisMonth === 1 ? '' : 's'} this month{state.limits.bookingsPerMonth >= 0 ? ` of ${state.limits.bookingsPerMonth}` : ''}{lite ? ' · lite version' : ''}</p>
         </div>
-        <div role="tablist" className="flex gap-1.5">{tabBtn('calendar', 'Calendar', CalendarDays)}{tabBtn('things', 'Things to book', Package)}{tabBtn('places', 'Places and hours', MapPin)}</div>
+        <div role="tablist" className="flex gap-1.5">{tabBtn('calendar', 'Calendar', CalendarDays)}{tabBtn('things', 'Things to book', Package)}{tabBtn('places', 'Places and hours', MapPin)}{tabBtn('reports', 'Reports', BarChart3)}</div>
       </header>
 
       {tab === 'calendar' && <BookingCalendar state={state} month={month} onMonth={setMonth} onChanged={() => load()} />}
@@ -75,7 +77,8 @@ export default function BookingsView() {
         </section>
       )}
 
-      {tab === 'places' && <div className="space-y-4"><PagePanel state={state} onSaved={() => load()} /><PlacesAndHours state={state} onSaved={() => load()} /></div>}
+      {tab === 'places' && <div className="space-y-4"><PagePanel state={state} onSaved={() => load()} /><CalendarSync state={state} onChanged={() => load()} /><PlacesAndHours state={state} onSaved={() => load()} /></div>}
+      {tab === 'reports' && <BookingReport currency={state.currency || 'FJD'} />}
 
       {editing && <ResourceEditor state={state} existing={editing === 'new' ? undefined : editing} profile={state.profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>

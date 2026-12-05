@@ -1,13 +1,15 @@
 import type { EngineBooking, EngineFeatures, Resource } from './bookingEngine';
 import type { Week } from './bookingEngine';
+import type { EngineReport } from './bookingReport';
 
 // The Bookings module as the app sees it: calls to /api/engine (which checks everything again on the server).
 
 export interface EnginePage { enabled: boolean; slug: string; name: string; intro: string; ackEmail: boolean }
-export interface EngineProfile { page?: EnginePage; setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
+export interface CalendarImport { id: string; resourceId: string; name: string; url: string; lastSyncedAt?: string; lastError?: string; count?: number }
+export interface EngineProfile { icalToken?: string; imports?: CalendarImport[]; page?: EnginePage; setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
 export interface EngineState {
   profile: EngineProfile | null; resources: Resource[]; bookings: EngineBooking[]; from: string; to: string; today: string;
-  plan: 'free' | 'pro' | 'premium'; features: EngineFeatures; limits: { resources: number; bookingsPerMonth: number };
+  currency?: string; plan: 'free' | 'pro' | 'premium'; features: EngineFeatures; limits: { resources: number; bookingsPerMonth: number };
   used: { resources: number; bookingsThisMonth: number };
 }
 
@@ -32,6 +34,12 @@ export const engine = {
   setStatus: (id: string, status: string) => call<{ booking: EngineBooking }>(`/bookings/${encodeURIComponent(id)}`, 'PATCH', { status }),
   savePage: (p: EnginePage) => call<{ page: EnginePage }>('/page', 'PUT', p),
   invoice: (id: string, kind: 'full' | 'deposit') => call<{ document: { id: string; documentNumber?: string }; created: boolean }>(`/bookings/${encodeURIComponent(id)}/invoice`, 'POST', { kind }),
+  newFeed: () => call<{ token: string }>('/ical', 'POST'),
+  stopFeed: () => call<{ ok: true }>('/ical', 'DELETE'),
+  addImport: (b: { resourceId: string; name: string; url: string }) => call<{ import: CalendarImport }>('/imports', 'POST', b),
+  syncImport: (id: string) => call<{ import: CalendarImport }>(`/imports/${encodeURIComponent(id)}/sync`, 'POST'),
+  unlinkImport: (id: string) => call<{ ok: true }>(`/imports/${encodeURIComponent(id)}`, 'DELETE'),
+  report: (from: string, to: string) => call<{ report: EngineReport }>(`/report?from=${from}&to=${to}`),
   removeBlock: (id: string) => call<{ ok: true }>(`/bookings/${encodeURIComponent(id)}`, 'DELETE')
 };
 

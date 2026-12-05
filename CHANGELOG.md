@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.49.0] - 2026-12-05
+
+### Added
+- **Reports for Bookings.** A new Reports tab shows, for the last 30 or 90 days, this month or last month, how many bookings each thing had, how much of it was booked (days, nights or seats out of what was available), a usage bar, and what it earned. Download it as a CSV for your spreadsheet.
+- **Your bookings in Google, Apple or Outlook Calendar (Pro).** Make a private calendar feed under Bookings → Places and hours and subscribe to it from any calendar app. It shows confirmed bookings and your blocked days. Make a new address any time and the old one stops working.
+- **Stop double bookings from other sites (Pro).** Paste the calendar (.ics) address from Airbnb, Booking.com or Google for a thing, and its bookings close the same dates in Frilensa. It refreshes every day, or when you press Sync, and unlinking removes its blocked days.
+
+### Fixed
+- The online booking page now shows prices with your currency (for example FJD 180.00) instead of a plain dollar sign.
+
 ## [4.48.0] - 2026-12-05
 
 ### Added
