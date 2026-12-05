@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.41.1] - 2026-12-05
+
+### Fixed
+- Frilensa's emails now show your uploaded Frilensa logo with the name beside it, in a neat white tile on the header, instead of a plain square around the logo.
+
 ## [4.41.0] - 2026-12-05
 
 ### Added

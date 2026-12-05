@@ -16,6 +16,8 @@ export interface EmailBrand {
   footerNote?: string;
   /** Social pages for the footer: label and https link, e.g. Facebook, Instagram. */
   socials?: { label: string; url: string }[];
+  /** Show the name beside an image logo (Frilensa's own emails; a business's logo usually has its name already). */
+  showNameWithLogo?: boolean;
 }
 
 export interface EmailContent {
@@ -59,7 +61,9 @@ export function renderEmail(brand: EmailBrand, c: EmailContent): { html: string;
   const support = brand.supportEmail && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(brand.supportEmail) ? brand.supportEmail : '';
 
   const header = logo
-    ? `<img src="${esc(logo)}" alt="${esc(name)}" height="40" style="display:block;height:40px;width:auto;max-width:200px;border:0;outline:none">`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td bgcolor="#ffffff" style="background:#ffffff;border-radius:10px;padding:5px;line-height:0"><img src="${esc(logo)}" alt="${esc(name)}" height="36" style="display:block;height:36px;width:auto;max-width:${brand.showNameWithLogo ? 36 : 160}px;border:0;outline:none"></td>
+${brand.showNameWithLogo ? `<td style="padding-left:12px;font:700 18px/1.2 Arial,Helvetica,sans-serif;color:${onPrimary}">${esc(name)}</td>` : ''}</tr></table>`
     : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td bgcolor="${onPrimary === '#ffffff' ? '#ffffff' : '#0f172a'}" style="background:${onPrimary === '#ffffff' ? '#ffffff' : '#0f172a'};border-radius:8px;padding:6px 9px;font:700 14px/1 Arial,Helvetica,sans-serif;color:${primary}">${esc(initials)}</td>
 <td style="padding-left:10px;font:700 16px/1.2 Arial,Helvetica,sans-serif;color:${onPrimary}">${esc(name)}</td></tr></table>`;
