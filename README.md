@@ -1,16 +1,29 @@
-# Frilensa — Fiji Freelancer CRM
+# Frilensa
 
-CRM, quotes and invoicing, bookkeeping, project tracking and a client portal for freelancers and small businesses in Fiji and the Pacific. React 19 + Vite on the front end, an Express server for AI, email and the client portal, and Firebase Auth + Firestore for data.
+Invoicing, bookkeeping and bookings for freelancers and small businesses in Fiji and the Pacific. Live at **[frilensa.com](https://frilensa.com)**, currently in a private beta.
 
-See [`docs/FEATURES.md`](docs/FEATURES.md) for the full feature inventory and improvement plan, [`CHANGELOG.md`](CHANGELOG.md) for versions, and [`AUDIT.md`](AUDIT.md) for the October 2026 security audit.
+React 19 + Vite single-page app, an Express server (`server.ts`, `server/`) and Firebase Auth + Firestore, deployed on Google Cloud Run.
+
+- [`CHANGELOG.md`](CHANGELOG.md): every release (also shown in the app under Settings → Release Notes)
+- [`docs/FEATURES.md`](docs/FEATURES.md): feature inventory
+- [`docs/MILESTONES.md`](docs/MILESTONES.md): where the project is and what comes next
+- [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md): what to check before inviting testers or opening sign-up
+- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md): capacity numbers and recommended Cloud Run settings
+- [`docs/API.md`](docs/API.md): public API and MCP server · [`docs/BOOKING_MODULE.md`](docs/BOOKING_MODULE.md) · [`docs/MARKETING_BRAIN.md`](docs/MARKETING_BRAIN.md) · [`AUDIT.md`](AUDIT.md) (security audit)
+- [`CLAUDE.md`](CLAUDE.md): the architecture rules and security invariants every change must keep
 
 ## What it does
 
-- **Clients and projects**: client directory, project workspaces, milestones and tasks.
-- **Quotes, invoices, receipts, credit notes**: multi-currency, Fiji VAT (12.5% default), ECAL/STT and custom fees, PDF export.
-- **Bookkeeping**: expenses, bank statement import (BSP/ANZ/Westpac/M-PAiSA text), receipt OCR, P&L and VAT summaries.
-- **Client portal**: clients open a private link (or sign in with email + PIN) to see the quotes and invoices you have sent them, accept quotes, report payments and message you.
-- **AI assistant** (Gemini): bookkeeping categorisation, receipt reading, scope-of-work drafts and a business advisor. It falls back to built-in rules when no API key is set.
+- **Clients, projects and tasks**, with a client portal where clients open a private link to view and accept quotes, pay or report payments, and message you.
+- **Quotes, invoices, receipts and credit notes**: multi-currency, Fiji VAT, PDF export, branded emails, online payment through your own PayPal account, recurring invoices and overdue reminders.
+- **Bookkeeping**: expenses, supplier bills, bank statement import, receipt scanning, money accounts, a double-entry journal and accountant reports (P&L, VAT return, balance sheet).
+- **Tax and payroll for Fiji**: provisional tax on contractor payments, non-resident withholding, and payroll with PAYE, FNPF and pay runs.
+- **Bookings**: a booking page and widget for services, and a bookings module for rentals and resources with a public reserve page, calendar sync (iCal), waitlist, and self-service changes for customers.
+- **Marketplace and directory** for listing gear and services, and **gear sync** from other apps such as Packer Tools.
+- **AI assistant and tools**: an assistant that answers questions and drafts records for you to confirm, receipt reading, categorising and scope-of-work drafts. Each person has a monthly AI allowance by plan, and every call is metered (names and counts only).
+- **Team access**: invite an accountant or team member as viewer or editor.
+- **Public API and MCP server** (read, and create drafts only) with personal keys or OAuth.
+- **Admin**: sign-up control (open, invite-only, closed, by country), beta invites, plans and limits, modules, branding, analytics, AI usage and budget, and the Marketing Brain for drafting and scheduling posts.
 
 ## Getting started
 
@@ -22,42 +35,47 @@ cp .env.example .env    # fill in what you need, see below
 npm run dev             # http://localhost:3000
 ```
 
-Sign up with email and password (a verification email is sent) or with Google.
-
 ### Configuration
+
+`.env.example` lists every variable. The ones you will most often need:
 
 | Variable | Needed for |
 | --- | --- |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Client portal and portal links when running locally (Firebase Admin). Automatic on Cloud Run. |
-| `PORTAL_SESSION_SECRET` | Client portal sessions that survive restarts. Set this in production. |
-| `GEMINI_API_KEY` | AI features (optional) |
-| `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | Email to clients and users through Resend (optional; without it, download the PDF and send it yourself). The sender's domain must be verified in Resend. `SENDGRID_API_KEY` still works when there's no Resend key. |
-| `VITE_ADMIN_EMAILS` | Who can open the platform admin panel (build time) |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Server access to Firebase when running locally. Automatic on Cloud Run. |
+| `PORTAL_SESSION_SECRET` | Client portal sessions that survive restarts. Set in production. |
+| `PAYMENT_SECRETS_KEY` | Encrypts businesses' PayPal secrets. Must never change once set. |
+| `JOBS_SECRET` | Checked on `/api/jobs/*` (Cloud Scheduler) via the `X-Job-Secret` header. |
+| `ADMIN_EMAILS` | Who can open the Admin area (the server decides, comma separated). |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | AI features (optional; scanning and categorising fall back to built-in readers). |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Email to clients and users. The sender's domain must be verified with the provider. |
+| `TURNSTILE_SECRET` | Bot check on public forms (optional). |
 
 ### Deploying to frilensa.com
 
-Open **Cloud Shell** in the Google Cloud console (project `frilensa-f530d`), clone this repo, then run:
+Deploys run from **Cloud Shell** (project `frilensa-f530d`) in a clone of this repo:
 
 ```bash
-bash scripts/deploy.sh                 # or: ADMIN_EMAILS=you@example.com bash scripts/deploy.sh
+cd ~/frilensa && git pull
+bash scripts/deploy.sh
 ```
 
-The script backs up Firestore, deploys the app to the existing Cloud Run service (keeping its env vars), checks `/api/health` reports the new version, and only then publishes `firestore.rules`. It changes no data. Update `CHANGELOG.md` and the version before deploying (see the top of that file).
+The script backs up Firestore, builds with Cloud Build, updates the Cloud Run service (keeping its settings), checks `/api/health` reports the new version, schedules the daily and marketing jobs, and then offers to publish `firestore.rules` (it asks first and prints the rollback ruleset). Deploy the app before the rules.
 
 ### Firebase setup
 
-1. The Firebase web config lives in `firebase-applet-config.json`. It is public by design; access is controlled by the security rules.
-2. **Deploy the Firestore rules** whenever `firestore.rules` changes. `scripts/deploy.sh` does this after the app deploy; always deploy the app first.
-3. In Firebase Auth, enable Email/Password and Google, and add your app's domain to **Authorized domains**.
+1. The web config is in `firebase-applet-config.json`. It is public by design; access is controlled by the rules.
+2. Publish `firestore.rules` whenever it changes (the deploy script offers to).
+3. In Firebase Auth enable Email/Password and Google, and add your domain to Authorized domains.
 4. The server's service account needs the **Cloud Datastore User** role.
 
-## Security model
+## How it is built
 
-- Each consultant's workspace is stored at `consultants/{uid}` and only that signed-in, email-verified user can read or write it.
-- Copies of documents live in `documents/` (used by the portal), scoped to the owner by `consultantId`.
-- Client portal credentials (`portal_access/`) are stored hashed and are only reachable by the server. Portal sessions are short-lived signed tokens, and revoking a client's access ends their sessions.
-- All AI and email endpoints require a Firebase ID token and are rate limited.
-- Workspaces written by older builds under an email key are imported once, read-only, into the uid-keyed workspace on first sign-in.
+- A workspace is a head document `consultants/{uid}` plus one record per item for the growing lists. Server code reads and writes it only through `server/workspace.ts`.
+- Browser code touches only a person's own workspace, `documents` and `support_messages`. Client credentials, other tenants and email all go through the server.
+- New `/api` routes sit behind `requireUser` (or `requirePortal`) and a rate limit; `/api/jobs/*` checks the job secret.
+- Plans, limits and money are decided on the server, never from what the browser says.
+
+The full rules are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Scripts
 
@@ -66,17 +84,16 @@ The script backs up Firestore, deploys the app to the existing Cloud Run service
 | `npm run dev` | Express + Vite dev server |
 | `npm run build` | Build the SPA and bundle the server to `dist/server.cjs` |
 | `npm start` | Run the production build |
-| `npm run lint` / `npm run typecheck` | TypeScript type check |
-| `npm run test:rules` | Run the Firestore security rule tests in the emulator (needs Java) |
-| `npm run test:e2e` | Run the server end to end against the Auth + Firestore emulators (needs Java) |
+| `npm run lint` | TypeScript type check |
+| `npm run test:unit` | Unit tests |
+| `npm run test:rules` | Firestore security rule tests (needs Java) |
+| `npm run test:e2e` | The server end to end against the Auth and Firestore emulators (needs Java) |
+| `npm run test:load` | Load test against the emulators (needs Java), see `docs/LOAD_TEST.md` |
 
-## Versioning
+## Versioning and releases
 
-Semantic versioning: major = needs operator or user action, minor = new feature, patch = fix. Log every change under `[Unreleased]` in `CHANGELOG.md`; release steps are at the top of that file. The running version is shown in Settings and at `/api/health`.
+Semantic versioning: major = needs operator or user action or breaks data or integrations, minor = new backwards-compatible feature, patch = fixes. Every change is logged under `[Unreleased]` in `CHANGELOG.md` in the same commit. To release, move that section to `## [X.Y.Z] - date`, run `npm version <major|minor|patch> --no-git-tag-version`, commit as `Release vX.Y.Z` and tag `vX.Y.Z`.
 
-## Known limitations
+## Before every push
 
-- **Billing is not connected.** Plan changes are free ("early access"); there is no payment processor.
-- **The admin panel** only edits the admin's own workspace settings. Its tenant list is sample data, not other accounts.
-- **Directory listings and bookings** are stored per workspace, not shared between users.
-- The whole workspace is one Firestore document (1 MB limit). Large receipt images and PDFs are dropped from it automatically.
+`npm run lint`, `npm run build`, `npm run test:unit` and `npm run test:e2e`; plus `npm run test:rules` when `firestore.rules` changes.

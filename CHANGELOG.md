@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- Project documentation brought up to date: a rewritten README and a milestones page (`docs/MILESTONES.md`). Nothing changes in the app.
+
 ## [4.52.0] - 2026-12-05
 
 ### Added
