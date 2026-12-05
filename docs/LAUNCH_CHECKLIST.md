@@ -85,7 +85,7 @@ Check each is present on the Cloud Run service (Console → Cloud Run → your s
 - [ ] **[Wider]** Backups also run on a schedule, not only at deploys (a weekly export is enough for the beta).
 - [ ] **[Wider]** An uptime check on `https://frilensa.com/api/health` alerts you by email when it fails for 5 minutes.
 - [ ] **[Wider]** A log-based alert for server errors (Cloud Run 5xx rate) reaches you.
-- [ ] **[Wider]** Run the load test (backlog #23) and set Cloud Run minimum and maximum instances from what it shows. One instance at cold start should not be the first thing a new tester sees.
+- [ ] **[Wider]** Run `npm run test:load` (passes with no server errors) and the live read-only test (`node scripts/loadtest.mjs --base https://frilensa.com --stages 2x15,5x15,10x15`), then set Cloud Run memory, minimum and maximum instances as in `docs/LOAD_TEST.md`. One instance at cold start should not be the first thing a new tester sees.
 - [ ] **[Wider]** Know how to roll back: the previous Cloud Run revision (Console → Revisions → send 100% traffic to it) and the printed Firestore rules rollback name.
 - [ ] **[Public]** A written data export for users exists (backlog #26): a person can download everything they own.
 
@@ -121,4 +121,4 @@ Write the answer next to each, with a date.
 
 ## Known gaps today
 
-These are open items from the backlog, not yet built: AI cost controls per person (#22), load test (#23), moving a business to another user (#25), a full data export and backup for users (#26), editing marketing campaigns by hand (#19), and the native iOS and Android apps (#20, #21). Each one is listed above where it blocks a step.
+These are open items from the backlog, not yet built: AI cost controls per person (#22), moving a business to another user (#25), a full data export and backup for users (#26), editing marketing campaigns by hand (#19), and the native iOS and Android apps (#20, #21). Each one is listed above where it blocks a step. The load test (#23) is built and its results and Cloud Run settings are in `docs/LOAD_TEST.md`; what is left is running it against the live site and setting the Cloud Run values.

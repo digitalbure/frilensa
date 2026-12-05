@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, randomToken, type AuthedRequest } from "./security";
 import { notifyConsultant, later } from "./notify";
 import { syncBookingStages } from "./webhooks";
-import { readWorkspace } from "./workspace";
+import { readWorkspace, readWorkspaceLists } from "./workspace";
 import { rateCardServices as libRateCardServices } from "../src/lib/bookings";
 import { cleanConditionRates, cleanConditions, priceFor } from "../src/lib/rateConditions";
 
@@ -47,7 +47,7 @@ async function loadCard(token: string) {
   const snap = await getAdminDb().collection(CARDS).doc(token).get();
   const card = snap.data() as { uid: string; businessId: string } | undefined;
   if (!card) return null;
-  const ws = await readWorkspace(card.uid);
+  const ws = await readWorkspaceLists(card.uid, ["businesses", "services"]);
   const business = ws?.data.businesses.find(b => b.id === card.businessId);
   // A card stops working if the business was deleted or its link was replaced.
   if (!ws || !business || business.rateCardToken !== token) return null;
@@ -184,7 +184,7 @@ export function createRateCardsRouter() {
   router.post("/", async (req: AuthedRequest, res) => {
     const uid = req.user!.uid;
     const businessId = str(req.body?.businessId, 100);
-    const ws = await readWorkspace(uid);
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
     if (!ws?.data.businesses.some(b => b.id === businessId)) return res.status(404).json({ error: "Business not found." });
     const db = getAdminDb();
     const old = await db.collection(CARDS).where("uid", "==", uid).where("businessId", "==", businessId).limit(20).get();

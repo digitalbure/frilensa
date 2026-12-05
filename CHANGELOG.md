@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.51.4] - 2026-12-05
+
+### Changed
+- Public booking pages, the Bookings screen and booking links load much faster for businesses with lots of records. Before, each view loaded everything the business has just to find its name and currency. In a test with 200 people at once, a booking page went from about half a second to under 50 ms.
+
+### Added
+- A load test you can run before opening up to more people (`npm run test:load`, or a gentle read-only check of the live site), with results and recommended Cloud Run settings in `docs/LOAD_TEST.md`. Nothing changes in the app.
+
 ### Added
 - A launch checklist for the operator (`docs/LAUNCH_CHECKLIST.md`): what to check before inviting testers, opening the request form and opening sign-up. Nothing changes in the app.
 

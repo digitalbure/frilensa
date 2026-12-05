@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
-import { readWorkspace } from "./workspace";
+import { readWorkspaceLists } from "./workspace";
 import { enginePlanFor } from "./billing";
 import { reconcileListing, reconcileAll, clearLink } from "./bookingEngineMarket";
 import {
@@ -177,7 +177,7 @@ export function createEngineRouter() {
     const [profileSnap, resources, bookings, allow, used] = await Promise.all([
       getAdminDb().collection(PROFILES).doc(uid).get(), loadResources(uid), loadBookings(uid, from, to), allowance(uid), bookingsThisMonth(uid)
     ]);
-    const ws = await readWorkspace(uid);
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
     const biz = ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
     res.json({
       currency: biz?.currency || ws?.data.userProfile?.defaultCurrency || "FJD",

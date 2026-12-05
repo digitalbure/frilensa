@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
-import { readWorkspace } from "./workspace";
+import { readWorkspace, readWorkspaceLists } from "./workspace";
 import { businessEmailBrand, notifyConsultant, notifyEmail, later } from "./notify";
 import { formToken, checkFormToken, verifyTurnstile, slugProblem, PageError } from "./bookingPage";
 import { createBooking, setStatus, EngineError, text, loadResources, loadBookings, allowance, PROFILES, RESOURCES, BOOKINGS } from "./bookingEngine";
@@ -79,7 +79,7 @@ const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const refOf = (id: string) => `BK-${id.replace(/^b_/, "").toUpperCase()}`;
 
 async function businessFor(uid: string, page: PageSettings) {
-  const ws = await readWorkspace(uid);
+  const ws = await readWorkspaceLists(uid, ["businesses"]);
   return ws?.data.businesses.find(b => b.id === page.businessId) || ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
 }
 
@@ -306,7 +306,7 @@ export function createEnginePageOwnerRouter() {
     const name = text(b.name, 80);
     if (enabled && !name) throw new PageError(400, "Add the name customers will see.");
     if (slug || enabled) { const problem = slugProblem(slug); if (problem) throw new PageError(400, problem); }
-    const ws = await readWorkspace(uid);
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
     const page: PageSettings = { enabled, slug, name, intro: text(b.intro, 600), ackEmail: b.ackEmail !== false, ...(ws?.data.activeBusinessId ? { businessId: ws.data.activeBusinessId } : {}) };
     const db = getAdminDb();
     if (slug) {
@@ -351,7 +351,7 @@ export function createEnginePageOwnerRouter() {
     if (approve) await reconcileAll(uid);
     // The customer asked for this, so they hear back at the address on their booking.
     if (b.customer?.email) {
-      const ws = await readWorkspace(uid);
+      const ws = await readWorkspaceLists(uid, ["businesses"]);
       const profile = (await db.collection(PROFILES).doc(uid).get()).data()?.page as PageSettings | undefined;
       const business = ws?.data.businesses.find(x => x.id === profile?.businessId) || ws?.data.businesses[0];
       const when = (f: string, t: string) => f === t ? f : `${f} to ${t}`;

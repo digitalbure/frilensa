@@ -5,7 +5,7 @@ Live at **frilensa.com**. React 19 + Vite SPA, Express server (`server.ts`, `ser
 ## Workspace storage
 
 - A workspace is a head document `consultants/{uid}` plus one record per item for the growing lists (`SPLIT_LISTS` in `src/lib/workspaceRecords.ts`, mirrored in `firestore.rules`). Older workspaces kept those lists as arrays in the head; reads combine both forms.
-- Server code reads and writes workspaces only through `server/workspace.ts` (`readWorkspace`, `updateWorkspace`, or `loadWorkspace` + `writeWorkspace` inside a transaction). Never read or write `consultants/{uid}` directly.
+- Server code reads and writes workspaces only through `server/workspace.ts` (`readWorkspace`, `updateWorkspace`, or `loadWorkspace` + `writeWorkspace` inside a transaction). Never read or write `consultants/{uid}` directly. Public pages and screens people open often read only the lists they show with `readWorkspaceLists(uid, ["businesses", …])`, never the whole workspace (a full read touches every record the person owns, and a public address would cost that per visitor). Load test: `npm run test:load` (local, emulators) and `scripts/loadtest.mjs` (live, read-only), see `docs/LOAD_TEST.md`; add a scenario to `tests/load.local.mjs` for any new route people hit often.
 
 ## Branding
 

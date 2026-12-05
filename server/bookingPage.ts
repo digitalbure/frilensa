@@ -3,7 +3,7 @@ import { cleanConditions } from "../src/lib/rateConditions";
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
-import { readWorkspace } from "./workspace";
+import { readWorkspace, readWorkspaceLists } from "./workspace";
 import { businessEmailBrand, notifyEmail, later } from "./notify";
 import { bookingFormWithAvailability, checkDate, saveBookingRequest } from "./bookings";
 import { bookableServices, bookingQuestions, checkBooking, BookingError } from "../src/lib/bookings";
@@ -66,7 +66,7 @@ async function loadPage(slug: string) {
   const snap = await getAdminDb().collection(SLUGS).doc(slug).get();
   const owner = snap.data() as { uid: string; businessId: string } | undefined;
   if (!owner) return null;
-  const ws = await readWorkspace(owner.uid);
+  const ws = await readWorkspaceLists(owner.uid, ["businesses", "services"]);
   const business = ws?.data.businesses.find(b => b.id === owner.businessId);
   const page = business?.booking?.page;
   if (!ws || !business || !page?.enabled || page.slug !== slug) return null;
@@ -190,7 +190,7 @@ export function createBookingPageRouter() {
     const slug = String(req.body?.slug || "").trim().toLowerCase();
     const problem = slugProblem(slug);
     if (problem) throw new PageError(400, problem);
-    const ws = await readWorkspace(uid);
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
     if (!ws?.data.businesses.some(b => b.id === businessId)) throw new PageError(404, "Business not found.");
     const db = getAdminDb();
     const ref = db.collection(SLUGS).doc(slug);

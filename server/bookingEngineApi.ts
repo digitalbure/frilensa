@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { moduleSettings } from "./platformConfig";
-import { readWorkspace } from "./workspace";
+import { readWorkspaceLists } from "./workspace";
 import { ApiError, parse } from "./apiService";
 import { loadResources, loadBookings } from "./bookingEngine";
 import { dayCells, slotsOn } from "../src/lib/bookingEngine";
@@ -33,7 +33,7 @@ async function ensureOn() {
 
 export async function listBookables(uid: string) {
   await ensureOn();
-  const [resources, ws] = await Promise.all([loadResources(uid), readWorkspace(uid)]);
+  const [resources, ws] = await Promise.all([loadResources(uid), readWorkspaceLists(uid, ["businesses"])]);
   const business = ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
   return {
     currency: business?.currency || "FJD",

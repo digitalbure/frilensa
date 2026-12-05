@@ -79,6 +79,22 @@ export async function readWorkspace(uid: string): Promise<{ raw: any; data: CRMD
   return ws ? { raw: ws.raw, data: toData(ws.raw) } : null;
 }
 
+/**
+ * Reads the head and only the record lists you name, for hot paths that need a business or the services and nothing else
+ * (public booking pages, rate cards, the bookings screen). A full read touches every document the person owns, which is
+ * thousands for an active business; a stranger opening a public page should not cost that. Only the lists you ask for are
+ * complete in the result, so use it only for fields from those lists and the head (userProfile, activeBusinessId…).
+ */
+export async function readWorkspaceLists(uid: string, lists: readonly SplitList[]): Promise<{ raw: any; data: CRMData } | null> {
+  const ref = getAdminDb().collection("consultants").doc(uid);
+  const [headSnap, ...snaps] = await Promise.all([ref.get(), ...lists.map(l => ref.collection(l).get())]);
+  if (!headSnap.exists) return null;
+  const records: Partial<Record<SplitList, any[]>> = {};
+  lists.forEach((l, i) => { records[l] = snaps[i].docs.map((d: any) => d.data()); });
+  const raw = assembleWorkspace(headSnap.data() as Record<string, any>, records);
+  return { raw, data: toData(raw) };
+}
+
 export interface WorkspaceChange<T> {
   /** Top-level workspace fields to replace (e.g. { clients: [...] }). */
   set: Record<string, unknown>;
