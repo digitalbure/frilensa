@@ -44,8 +44,9 @@ export interface Notice {
 export async function platformEmailBrand(): Promise<EmailBrand> {
   const b = await getBranding();
   const logo = b.logoType === "image" && b.logoUrl ? (b.logoUrl.startsWith("http") ? b.logoUrl : appUrl(b.logoUrl)) : "";
+  const wordmark = b.wordmarkUrl ? (b.wordmarkUrl.startsWith("http") ? b.wordmarkUrl : appUrl(b.wordmarkUrl)) : "";
   return {
-    name: b.name || "Frilensa", logoUrl: logo, primaryColor: safeColor(b.primaryColor, "#0284c7"), accentColor: safeColor(b.accentColor, "#14b8a6"),
+    name: b.name || "Frilensa", logoUrl: logo, wordmarkUrl: wordmark, primaryColor: safeColor(b.primaryColor, "#0284c7"), accentColor: safeColor(b.accentColor, "#14b8a6"),
     logoText: b.logoText || "", supportEmail: b.supportEmail || "", footerNote: b.footerNote || "",
     showNameWithLogo: true,
     socials: [{ label: "Facebook", url: b.facebookUrl }, { label: "Instagram", url: b.instagramUrl }].filter(x => x.url)

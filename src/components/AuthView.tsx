@@ -24,6 +24,7 @@ import {
 } from '../lib/firebase';
 import { startPortalSessionWithPin, type PortalSession } from '../lib/api';
 import BrandMark from './BrandMark';
+import BrandName from './BrandName';
 import { useBranding } from '../lib/branding';
 import { LegalLinks } from './LegalPage';
 
@@ -547,7 +548,7 @@ export default function AuthView({
             transition={{ delay: 0.08 }}
             className="text-2xl font-black text-white tracking-tight"
           >
-            {brand.name}
+            <BrandName height={30} onDark textClassName="" />
           </motion.h1>
           
           <motion.p 

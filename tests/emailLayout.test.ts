@@ -32,3 +32,14 @@ assert.match(renderEmail({ ...brand, supportEmail: "" }, { heading: "Hi", lines:
 assert.ok(!renderEmail({ ...brand, supportEmail: "not an email" }, { heading: "Hi", lines: ["x"] }).html.includes("mailto"));
 
 console.log("email layout checks passed");
+
+// Wordmark: the name as a picture replaces the name text beside the logo.
+{
+  const brand = { name: "Frilensa", logoUrl: "https://x.test/logo.png", wordmarkUrl: "https://x.test/wordmark.png", primaryColor: "#0284c7", accentColor: "#14b8a6", showNameWithLogo: true };
+  const withWm = renderEmail(brand, { heading: "Hi", lines: ["Hello"] }).html;
+  assert.ok(withWm.includes("https://x.test/wordmark.png"));
+  assert.ok(!/>Frilensa<\/td>/.test(withWm.split("</tr></table>")[0]), "name text is replaced by the wordmark");
+  assert.ok(!renderEmail({ ...brand, wordmarkUrl: "data:image/png;base64,AAAA" }, { heading: "Hi", lines: [] }).html.includes("data:image"), "data: URIs never go in emails");
+  assert.ok(!renderEmail({ ...brand, showNameWithLogo: false }, { heading: "Hi", lines: [] }).html.includes("wordmark.png"), "a business's emails don't use Frilensa's wordmark");
+  console.log("wordmark email checks passed");
+}

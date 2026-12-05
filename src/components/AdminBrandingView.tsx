@@ -54,6 +54,44 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Reads the wordmark image (PNG, JPG, WebP or SVG), keeps its shape (at most 900 px wide) and returns a PNG data URL (WebP if the PNG is too big). */
+function prepareWordmark(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) return reject(new Error('Choose a PNG, JPG, WebP or SVG image.'));
+    if (file.size > 8 * 1024 * 1024) return reject(new Error('That file is over 8 MB. Choose a smaller image.'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w0 = img.naturalWidth || 900, h0 = img.naturalHeight || 300;
+      const scale = Math.min(1, 900 / w0);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w0 * scale)); canvas.height = Math.max(1, Math.round(h0 * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Your browser could not read that image.'));
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // Trim empty margins so the word sits snugly beside the logo mark.
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const solid = (i: number) => data[i + 3] > 24 && !(data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240);
+      let x0 = canvas.width, y0 = canvas.height, x1 = -1, y1 = -1;
+      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (solid((y * canvas.width + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      let out = canvas;
+      if (x1 > x0 && y1 > y0) {
+        const pad = 4, sx = Math.max(0, x0 - pad), sy = Math.max(0, y0 - pad), sw = Math.min(canvas.width - sx, x1 - x0 + 1 + pad * 2), sh = Math.min(canvas.height - sy, y1 - y0 + 1 + pad * 2);
+        out = document.createElement('canvas'); out.width = sw; out.height = sh;
+        out.getContext('2d')!.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      }
+      let dataUrl = out.toDataURL('image/png');
+      if (dataUrl.length * 0.75 > MAX_BYTES) dataUrl = out.toDataURL('image/webp', 0.9);
+      if (dataUrl.length * 0.75 > MAX_BYTES) return reject(new Error('That image is too detailed. Try a smaller or simpler one.'));
+      resolve(dataUrl);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file could not be opened as an image.')); };
+    img.src = url;
+  });
+}
+
 /** Reads an image file (PNG, JPG, WebP or SVG), fits it in 512×512 and returns a PNG data URL (WebP if the PNG is too big). */
 function prepareLogo(file: File, background: string): Promise<{ dataUrl: string; iconDataUrl: string; maskableDataUrl: string; width: number; height: number }> {
   return new Promise((resolve, reject) => {
@@ -97,7 +135,7 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
   useEffect(() => { loadBranding(); }, []);
   useEffect(() => { if (!touched) setDraft(live); }, [live, touched]);
 
-  const dirty = (Object.keys(DEFAULT_BRANDING) as (keyof AppBranding)[]).some(k => k !== 'logoUrl' && draft[k] !== live[k]);
+  const dirty = (Object.keys(DEFAULT_BRANDING) as (keyof AppBranding)[]).some(k => k !== 'logoUrl' && k !== 'wordmarkUrl' && draft[k] !== live[k]);
   const edit = (patch: Partial<AppBranding>) => { setTouched(true); setDraft(d => ({ ...d, ...patch })); };
 
   const save = async () => {
@@ -132,6 +170,27 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
     }
   };
 
+  // The wordmark: the name as a picture, shown beside the logo mark.
+  const wordmarkRef = useRef<HTMLInputElement>(null);
+  const uploadWordmark = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy('wordmark'); setProblem(null);
+    try {
+      const dataUrl = await prepareWordmark(file);
+      const r = await json<{ branding: AppBranding }>(await fetch('/api/admin/branding/wordmark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl }) }));
+      setBranding(r.branding); setDraft(d => ({ ...d, wordmarkUrl: r.branding.wordmarkUrl }));
+      showToast('Wordmark uploaded and in use.');
+    } catch (err: any) { setProblem(err.message); } finally { setBusy(null); if (wordmarkRef.current) wordmarkRef.current.value = ''; }
+  };
+  const removeWordmark = async () => {
+    if (!confirm('Remove the wordmark? The name is shown as plain text instead.')) return;
+    try {
+      const r = await json<{ branding: AppBranding }>(await fetch('/api/admin/branding/wordmark', { method: 'DELETE' }));
+      setBranding(r.branding); setDraft(d => ({ ...d, wordmarkUrl: '' }));
+      showToast('Wordmark removed.');
+    } catch (err: any) { setProblem(err.message); }
+  };
+
   const removeLogo = async () => {
     if (!confirm('Remove the uploaded logo? The built-in mark is used instead.')) return;
     try {
@@ -160,7 +219,7 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
           <p className="text-xs text-slate-400 mt-0.5">The app's own name, logo and colours, shown to everyone on the sign-in page, the sidebar, the browser tab and the installed app. Businesses set their own branding for their documents in Settings.</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <button type="button" onClick={() => { setTouched(true); setDraft({ ...DEFAULT_BRANDING, logoUrl: live.logoUrl }); }}
+          <button type="button" onClick={() => { setTouched(true); setDraft({ ...DEFAULT_BRANDING, logoUrl: live.logoUrl, wordmarkUrl: live.wordmarkUrl }); }}
             className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-slate-700">
             <RotateCcw className="w-3.5 h-3.5" /> Defaults
           </button>
@@ -246,6 +305,20 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
             )}
             {note && <p className="text-[11px] text-amber-300">{note}</p>}
 
+            <div className="pt-3 mt-3 border-t border-slate-800 space-y-2">
+              <p className="text-xs font-bold text-slate-300">Wordmark <span className="font-normal text-slate-500">(the name as a picture)</span></p>
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex items-center gap-3">
+                {draft.wordmarkUrl
+                  ? <img src={draft.wordmarkUrl} alt="Wordmark" className="h-9 w-auto max-w-[9rem] object-contain rounded bg-white p-1" />
+                  : <span className="text-[11px] text-slate-500">Not set: the name is shown as plain text beside the logo.</span>}
+                <div className="flex-1" />
+                <input ref={wordmarkRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={e => uploadWordmark(e.target.files?.[0])} />
+                <button type="button" disabled={busy === 'wordmark'} onClick={() => wordmarkRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"><Upload className="w-3.5 h-3.5" /> {busy === 'wordmark' ? 'Uploading…' : draft.wordmarkUrl ? 'Replace' : 'Choose file'}</button>
+                {draft.wordmarkUrl && <button type="button" onClick={removeWordmark} className="px-3 py-1.5 rounded-lg text-rose-300 hover:bg-rose-500/10 text-[11px] font-bold flex items-center gap-1 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Remove</button>}
+              </div>
+              <p className="text-[10px] text-slate-500">Upload just the lettering (for example "frilensa"), on a transparent or white background. It replaces the plain-text name in the sidebar, sign-in page, legal pages and email headers. On dark screens it is shown in white.</p>
+            </div>
+
             {draft.logoType === 'text' && (
               <label className="block"><span className={label}>Letters (1–4)</span>
                 <input className={`${input} font-mono font-bold uppercase tracking-widest`} value={draft.logoText} maxLength={4} onChange={e => edit({ logoText: e.target.value.toUpperCase() })} placeholder="F" />
@@ -293,14 +366,14 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
             <p className="text-[10px] text-slate-500 mb-1">Sidebar</p>
             <div className="bg-slate-900 border border-slate-700 rounded-xl p-3 flex items-center gap-3">
               <BrandMark size={36} branding={draft} />
-              <div className="min-w-0"><p className="font-extrabold text-white text-sm truncate">{draft.name || DEFAULT_BRANDING.name}</p><p className="text-[10px] text-slate-400">Online</p></div>
+              <div className="min-w-0"><p className="font-extrabold text-white text-sm truncate">{draft.wordmarkUrl ? <img src={draft.wordmarkUrl} alt={draft.name} className="h-4 w-auto brightness-0 invert" /> : (draft.name || DEFAULT_BRANDING.name)}</p><p className="text-[10px] text-slate-400">Online</p></div>
             </div>
           </div>
           <div>
             <p className="text-[10px] text-slate-500 mb-1">Sign-in page</p>
             <div className="bg-slate-950 border border-slate-700 rounded-xl p-5 flex flex-col items-center text-center">
               <BrandMark size={56} rounded="rounded-2xl" branding={draft} />
-              <p className="mt-2 text-lg font-black text-white">{draft.name || DEFAULT_BRANDING.name}</p>
+              <p className="mt-2 text-lg font-black text-white">{draft.wordmarkUrl ? <img src={draft.wordmarkUrl} alt={draft.name} className="h-6 w-auto brightness-0 invert mx-auto" /> : (draft.name || DEFAULT_BRANDING.name)}</p>
               <p className="text-[11px] text-slate-400 max-w-xs">{draft.tagline}</p>
             </div>
           </div>

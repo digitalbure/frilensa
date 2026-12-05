@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import BrandMark from './BrandMark';
+import BrandName from './BrandName';
 import MarkdownText from './MarkdownText';
 import { useBranding } from '../lib/branding';
 import { LEGAL_UPDATED, privacyPolicy, termsOfUse } from '../legal/legalText';
@@ -16,7 +17,7 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <a href="/" className="flex items-center gap-2 text-slate-900 font-black"><BrandMark size={30} /> {brand.name}</a>
+          <a href="/" className="flex items-center gap-2 text-slate-900 font-black"><BrandMark size={30} /> <BrandName height={20} textClassName="" /></a>
           <a href="/" className="text-xs font-bold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" /> Back to {brand.name}</a>
         </div>
       </header>

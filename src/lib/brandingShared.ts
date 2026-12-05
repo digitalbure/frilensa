@@ -18,6 +18,8 @@ export interface AppBranding {
   logoEmoji: string;
   /** Where the uploaded logo is served (set by the server). */
   logoUrl: string;
+  /** The name as a picture (the wordmark), shown beside the logo mark instead of plain text (set by the server). */
+  wordmarkUrl?: string;
   /** Square 512×512 app icons made from the logo (set by the server): plain, and padded on the primary colour. */
   iconUrl?: string;
   maskableUrl?: string;

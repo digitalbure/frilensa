@@ -15,6 +15,7 @@ import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/vent
 import EditVentureModal from './EditVentureModal';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import BrandMark from './BrandMark';
+import BrandName from './BrandName';
 import { useBranding } from '../lib/branding';
 
 interface DesktopSidebarProps {
@@ -157,7 +158,7 @@ export default function DesktopSidebar({
           <BrandMark size={36} />
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-white text-base tracking-tight font-display truncate max-w-[9rem]">{brand.name}</span>
+              <BrandName height={18} onDark className="max-w-[8rem]" textClassName="font-extrabold text-white text-base tracking-tight font-display truncate max-w-[9rem]" />
               {plan !== 'free' && (
                 <span className="text-[8px] bg-sky-500/20 text-sky-300 font-extrabold px-1.5 py-0.5 rounded border border-sky-400/30 uppercase tracking-widest font-mono">
                   {plan}

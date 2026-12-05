@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.43.0] - 2026-12-05
+
+### Added
+- **Wordmark upload (Admin → Branding → Logo).** Upload the Frilensa name as a picture (the lowercase "frilensa" lettering) and it replaces the plain-text name in the sidebar, the sign-in page, the Privacy and Terms pages and the header of Frilensa's emails, next to the logo mark. Empty margins are trimmed automatically, and on dark screens it is shown in white. Remove it to go back to the plain-text name.
+
 ## [4.42.0] - 2026-12-05
 
 ### Added

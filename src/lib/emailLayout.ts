@@ -8,6 +8,8 @@ export interface EmailBrand {
   name: string;
   /** Absolute https URL of a PNG/JPEG/WebP logo, or "" to show the name instead. */
   logoUrl: string;
+  /** Absolute https URL of the name as a picture (Frilensa's wordmark), shown beside the logo instead of the name text. */
+  wordmarkUrl?: string;
   primaryColor: string;
   accentColor: string;
   /** Short text logo (initials) used when there's no image logo. */
@@ -53,6 +55,7 @@ export function renderEmail(brand: EmailBrand, c: EmailContent): { html: string;
   const accent = safeColor(brand.accentColor, '#14b8a6');
   const onPrimary = textOn(primary);
   const logo = safeUrl(brand.logoUrl);
+  const wordmark = brand.showNameWithLogo ? safeUrl(brand.wordmarkUrl || '') : '';
   const name = brand.name || 'Frilensa';
   const initials = (brand.logoText || name).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'F';
   const actionUrl = c.action ? safeUrl(c.action.url) : '';
@@ -62,8 +65,8 @@ export function renderEmail(brand: EmailBrand, c: EmailContent): { html: string;
 
   const header = logo
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td bgcolor="#ffffff" style="background:#ffffff;border-radius:10px;padding:5px;line-height:0"><img src="${esc(logo)}" alt="${esc(name)}" height="36" style="display:block;height:36px;width:auto;max-width:${brand.showNameWithLogo ? 36 : 160}px;border:0;outline:none"></td>
-${brand.showNameWithLogo ? `<td style="padding-left:12px;font:700 18px/1.2 Arial,Helvetica,sans-serif;color:${onPrimary}">${esc(name)}</td>` : ''}</tr></table>`
+<td bgcolor="#ffffff" style="background:#ffffff;border-radius:10px;padding:${wordmark ? '5px 12px 5px 5px' : '5px'};line-height:0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(logo)}" alt="${wordmark ? '' : esc(name)}" height="36" style="display:block;height:36px;width:auto;max-width:${brand.showNameWithLogo ? 36 : 160}px;border:0;outline:none"></td>${wordmark ? `<td style="padding-left:9px;line-height:0"><img src="${esc(wordmark)}" alt="${esc(name)}" height="26" style="display:block;height:26px;width:auto;max-width:150px;border:0;outline:none"></td>` : ''}</tr></table></td>
+${wordmark ? '' : brand.showNameWithLogo ? `<td style="padding-left:12px;font:700 18px/1.2 Arial,Helvetica,sans-serif;color:${onPrimary}">${esc(name)}</td>` : ''}</tr></table>`
     : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td bgcolor="${onPrimary === '#ffffff' ? '#ffffff' : '#0f172a'}" style="background:${onPrimary === '#ffffff' ? '#ffffff' : '#0f172a'};border-radius:8px;padding:6px 9px;font:700 14px/1 Arial,Helvetica,sans-serif;color:${primary}">${esc(initials)}</td>
 <td style="padding-left:10px;font:700 16px/1.2 Arial,Helvetica,sans-serif;color:${onPrimary}">${esc(name)}</td></tr></table>`;

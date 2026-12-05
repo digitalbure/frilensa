@@ -13,6 +13,7 @@ import { DEFAULT_BRANDING, cleanBranding, type AppBranding } from "../src/lib/br
 const COLLECTION = "platform";
 const BRANDING_DOC = "branding";
 const LOGO_DOC = "branding_logo";
+const WORDMARK_DOC = "branding_wordmark";
 // Square 512×512 PNG app icons made from the logo in the browser: "icon" is the logo on a clear
 // background, "maskable" is the logo inside Android's safe zone on the primary colour (also used for iOS).
 const ICON_DOCS = { icon: "branding_icon", maskable: "branding_maskable" } as const;
@@ -34,6 +35,7 @@ export async function getBranding(): Promise<AppBranding> {
     ...DEFAULT_BRANDING,
     ...cleanBranding(stored),
     logoUrl: stored.logoVersion ? `/api/public/branding/logo?v=${stored.logoVersion}` : "",
+    wordmarkUrl: stored.wordmarkVersion ? `/api/public/branding/wordmark?v=${stored.wordmarkVersion}` : "",
     iconUrl: stored.logoVersion && stored.iconVersion ? `/api/public/branding/icon?v=${stored.iconVersion}` : "",
     maskableUrl: stored.logoVersion && stored.maskableVersion ? `/api/public/branding/maskable?v=${stored.maskableVersion}` : ""
   };
@@ -111,6 +113,7 @@ export function createPublicBrandingRouter() {
     res.json({ branding: await getBranding() });
   }));
   router.get("/logo", wrap(async (req, res) => { if (!(await sendStored(LOGO_DOC, req, res))) res.status(404).end(); }));
+  router.get("/wordmark", wrap(async (req, res) => { if (!(await sendStored(WORDMARK_DOC, req, res))) res.status(404).end(); }));
   router.get("/icon", wrap(async (req, res) => { if (!(await sendStored(ICON_DOCS.icon, req, res))) res.status(404).end(); }));
   router.get("/maskable", wrap(async (req, res) => { if (!(await sendStored(ICON_DOCS.maskable, req, res))) res.status(404).end(); }));
   // A fixed address for the current app icon (notifications), falling back to the standard icon.
@@ -149,6 +152,25 @@ export function createAdminBrandingRouter() {
     const db = getAdminDb();
     await db.collection(COLLECTION).doc(LOGO_DOC).set({ data: img.buf.toString("base64"), mime: img.mime, version: v, bytes: img.buf.length, updatedAt: new Date().toISOString() });
     await db.collection(COLLECTION).doc(BRANDING_DOC).set({ logoVersion: v, logoMime: img.mime, logoType: "image", iconVersion: "", maskableVersion: "", ...icons, updatedAt: new Date().toISOString(), updatedBy: req.user?.email || "" }, { merge: true });
+    cache = null;
+    res.json({ branding: await getBranding() });
+  }));
+
+  // The wordmark: the name as an image (PNG/JPEG/WebP data URL the browser has resized), shown beside the logo mark.
+  router.post("/wordmark", wrap(async (req, res) => {
+    const img = parseImage(req.body?.dataUrl, false);
+    if (typeof img === "string") return res.status(img.includes("too large") ? 413 : 400).json({ error: img });
+    const v = version(img.buf);
+    const db = getAdminDb();
+    await db.collection(COLLECTION).doc(WORDMARK_DOC).set({ data: img.buf.toString("base64"), mime: img.mime, version: v, bytes: img.buf.length, updatedAt: new Date().toISOString() });
+    await db.collection(COLLECTION).doc(BRANDING_DOC).set({ wordmarkVersion: v, updatedAt: new Date().toISOString(), updatedBy: req.user?.email || "" }, { merge: true });
+    cache = null;
+    res.json({ branding: await getBranding() });
+  }));
+  router.delete("/wordmark", wrap(async (_req, res) => {
+    const db = getAdminDb();
+    await db.collection(COLLECTION).doc(WORDMARK_DOC).delete();
+    await db.collection(COLLECTION).doc(BRANDING_DOC).set({ wordmarkVersion: "", updatedAt: new Date().toISOString() }, { merge: true });
     cache = null;
     res.json({ branding: await getBranding() });
   }));
