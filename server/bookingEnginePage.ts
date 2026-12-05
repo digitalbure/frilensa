@@ -1,11 +1,13 @@
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
 import { readWorkspace } from "./workspace";
 import { businessEmailBrand, notifyConsultant, notifyEmail, later } from "./notify";
 import { formToken, checkFormToken, verifyTurnstile, slugProblem, PageError } from "./bookingPage";
-import { createBooking, EngineError, text, loadResources, loadBookings, allowance, PROFILES, RESOURCES, BOOKINGS } from "./bookingEngine";
+import { createBooking, setStatus, EngineError, text, loadResources, loadBookings, allowance, PROFILES, RESOURCES, BOOKINGS } from "./bookingEngine";
+import { reconcileAll } from "./bookingEngineMarket";
 import { addWaiting } from "./bookingEngineWaitlist";
 import { createDraftDocument, createClient, ApiError } from "./apiService";
 import { dayCells, slotsOn, unitsFree, quoteBooking, kindInfo, type EngineBooking, type Resource } from "../src/lib/bookingEngine";
@@ -61,14 +63,18 @@ const publicResource = (r: Resource) => ({
 });
 
 /** Says why a booking can't be made right now (dates or seats taken), or null when it's free. */
-async function availabilityProblem(uid: string, r: Resource, req: ReturnType<typeof requestOf>, qty: number): Promise<string | null> {
-  const held = (await loadBookings(uid, req.from, req.to)).filter(b => b.resourceId === r.id);
+async function availabilityProblem(uid: string, r: Resource, req: ReturnType<typeof requestOf>, qty: number, exceptId = ""): Promise<string | null> {
+  const held = (await loadBookings(uid, req.from, req.to)).filter(b => b.resourceId === r.id && b.id !== exceptId);
   if (r.mode === "slot") {
     const slot = slotsOn(r, req.from, held).find(s => s.start === req.pickupTime);
     return !slot || slot.free < qty ? "That time has just filled up. Please choose another." : null;
   }
   return unitsFree(r, held, req.from, req.to) < qty ? "Those dates aren't free. Please choose others." : null;
 }
+
+/** Booking links: only a hash of the secret is kept. A customer can cancel or ask to change until this many days before the start. */
+export const MANAGE_DAYS = 1;
+const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 const refOf = (id: string) => `BK-${id.replace(/^b_/, "").toUpperCase()}`;
 
@@ -161,6 +167,8 @@ export function createPublicReserveRouter() {
       throw e;
     }
 
+    const manage = crypto.randomBytes(24).toString("base64url");
+    await getAdminDb().collection(BOOKINGS).doc(`${uid}_${booking.id}`).update({ manageHash: sha(manage), manageReq: req2 });
     const business = await businessFor(uid, page);
     const ref = refOf(booking.id);
     const money = (n: number) => formatMoney(business?.currency || "FJD", n);
@@ -176,8 +184,8 @@ export function createPublicReserveRouter() {
           quote.returnTo?.name ? `${kindInfo(r.kind).end}: ${quote.returnTo.name}${quote.returnTo.address ? `, ${quote.returnTo.address}` : ""}` : "",
           `Price: ${money(quote.total)}.${quote.deposit.amount > 0 ? ` ${quote.deposit.label}: ${money(quote.deposit.amount)}.` : ""}`
         ].filter(Boolean),
-        actionLabel: "", actionPath: "", fromName: page.name, replyTo: business?.email,
-        footer: `Reply to this email to contact ${page.name}.`, poweredBy: "Sent with Frilensa", brand: businessEmailBrand(business)
+        actionLabel: "Change or cancel your booking", actionPath: `/reserve/${slug}?manage=${manage}`, fromName: page.name, replyTo: business?.email,
+        footer: `Reply to this email to contact ${page.name}. Keep this email: the link above is private to your booking.`, poweredBy: "Sent with Frilensa", brand: businessEmailBrand(business)
       }));
     }
     later(notifyConsultant(uid, {
@@ -187,6 +195,60 @@ export function createPublicReserveRouter() {
       actionLabel: "Open Bookings", actionPath: "/?tab=bookings"
     }));
     res.json({ ok: true, ref, status: booking.status });
+  }));
+
+  // ---- A customer's own booking link (from the confirmation email): see it, cancel it, or ask for new dates.
+  async function managed(slug: string, token: string) {
+    const found = await loadPage(slug);
+    if (!found || !/^[A-Za-z0-9_-]{20,60}$/.test(token)) throw new PageError(404, "This link isn't valid any more.");
+    const snap = await getAdminDb().collection(BOOKINGS).where("manageHash", "==", sha(token)).limit(1).get();
+    const doc = snap.docs[0];
+    if (!doc || doc.data().ownerUid !== found.uid) throw new PageError(404, "This link isn't valid any more.");
+    const b = doc.data().booking as EngineBooking;
+    const r = (await loadResources(found.uid)).find(x => x.id === b.resourceId);
+    if (!r) throw new PageError(404, "This link isn't valid any more.");
+    return { ...found, ref: doc.ref, doc: doc.data(), b, r };
+  }
+  const manageView = (b: EngineBooking, r: Resource, currency: string, today: string) => {
+    const open = ["pending", "confirmed"].includes(b.status) && b.from >= addDays(today, MANAGE_DAYS);
+    return { ref: refOf(b.id), resource: publicResource(r), status: b.status, from: b.from, to: b.to, startTime: b.startTime || "", quantity: b.quantity, total: b.total ?? 0, currency, canChange: open, changeRequest: b.changeRequest || null, customerName: b.customer?.name || "", manageDays: MANAGE_DAYS };
+  };
+  const manageLimit = rateLimit({ name: "reserve-manage", max: 30, windowMs: 60 * 60_000, key: req => req.ip || "anon" });
+
+  router.get("/:slug/manage/:token", manageLimit, handler(async (req, res) => {
+    const m = await managed(String(req.params.slug), String(req.params.token));
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ booking: manageView(m.b, m.r, (await businessFor(m.uid, m.page))?.currency || "FJD", fijiDay()), name: m.page.name });
+  }));
+
+  router.post("/:slug/manage/:token/cancel", manageLimit, handler(async (req, res) => {
+    const m = await managed(String(req.params.slug), String(req.params.token));
+    if (!["pending", "confirmed"].includes(m.b.status)) throw new PageError(409, "This booking can't be cancelled.");
+    if (m.b.from < addDays(fijiDay(), MANAGE_DAYS)) throw new PageError(409, `It's too close to the start to cancel online. Please contact ${m.page.name}.`);
+    await setStatus(m.uid, m.b.id, "cancelled");
+    const when = m.b.from === m.b.to ? m.b.from : `${m.b.from} to ${m.b.to}`;
+    later(notifyConsultant(m.uid, { subject: `Booking cancelled: ${m.r.name}`, heading: "A customer cancelled", lines: [`${m.b.customer?.name || "A customer"} cancelled ${m.r.name} for ${when}. The dates are free again.`], actionLabel: "Open Bookings", actionPath: "/?tab=bookings" }));
+    res.json({ ok: true });
+  }));
+
+  // New dates are only a request: the owner approves or declines it. Nothing changes until they do.
+  router.post("/:slug/manage/:token/change", manageLimit, handler(async (req, res) => {
+    const m = await managed(String(req.params.slug), String(req.params.token));
+    const today = fijiDay();
+    if (!["pending", "confirmed"].includes(m.b.status) || m.b.from < addDays(today, MANAGE_DAYS)) throw new PageError(409, `It's too late to change this online. Please contact ${m.page.name}.`);
+    const base = (m.doc.manageReq || {}) as ReturnType<typeof requestOf>;
+    const next = requestOf({ ...base, from: req.body?.from, to: m.r.mode === "slot" ? req.body?.from : req.body?.to || req.body?.from, startTime: m.r.mode === "slot" ? req.body?.startTime : base.pickupTime, endTime: base.returnTime, quantity: m.b.quantity });
+    if (m.r.mode === "slot" && !next.pickupTime) throw new PageError(400, "Choose a start time.");
+    const quote = quoteBooking(m.r, next, today);
+    if (typeof quote === "string") throw new PageError(400, quote);
+    const taken = await availabilityProblem(m.uid, m.r, next, quote.quantity, m.b.id);
+    if (taken) throw new PageError(409, taken);
+    const changeRequest = { from: next.from, to: next.to, ...(m.r.mode === "slot" ? { startTime: next.pickupTime, endTime: quote.returnTime } : {}), quantity: quote.quantity, total: quote.total, createdAt: new Date().toISOString() };
+    await m.ref.update({ booking: { ...m.b, changeRequest }, changeReq: next });
+    const cur = (await businessFor(m.uid, m.page))?.currency || "FJD";
+    const money = (n: number) => formatMoney(cur, n);
+    later(notifyConsultant(m.uid, { subject: `Change requested: ${m.r.name}`, heading: "A customer asked to change their booking", lines: [`${m.b.customer?.name || "A customer"} would like ${m.r.name} on ${next.from === next.to ? next.from : `${next.from} to ${next.to}`} instead of ${m.b.from === m.b.to ? m.b.from : `${m.b.from} to ${m.b.to}`}.`, `New price ${money(quote.total)} (was ${money(m.b.total ?? 0)}).`, "Open Bookings to approve or decline."], actionLabel: "Open Bookings", actionPath: "/?tab=bookings" }));
+    res.json({ ok: true });
   }));
 
   // Someone who wants dates or a time that are taken can ask to be told. Only while it really is taken, and nothing is
@@ -233,7 +295,7 @@ function requestOf(b: any) {
 /** Owner routes added to /api/engine: the booking page settings and a draft invoice for a booking. */
 export function createEnginePageOwnerRouter() {
   const router = express.Router();
-  router.use(requireUser, rateLimit({ name: "engine-page", max: 60, windowMs: 60_000 }));
+  router.use(requireUser, actAsOwner, rateLimit({ name: "engine-page", max: 60, windowMs: 60_000 }));
   router.use((req, res, next) => { moduleSettings().then(m => m.bookingEngine.enabled ? next() : res.status(503).json({ error: "Bookings are not switched on yet.", moduleOff: "bookingEngine" })).catch(next); });
 
   router.put("/page", handler(async (req: AuthedRequest, res) => {
@@ -260,6 +322,46 @@ export function createEnginePageOwnerRouter() {
     }
     await db.collection(PROFILES).doc(uid).set({ page }, { merge: true });
     res.json({ page });
+  }));
+
+  // The owner answers a customer's request for new dates. Approving re-checks that they are still free.
+  router.patch("/bookings/:id/change", handler(async (req: AuthedRequest, res) => {
+    const uid = req.user!.uid;
+    const db = getAdminDb();
+    const ref = db.collection(BOOKINGS).doc(`${uid}_${text(req.params.id, 60)}`);
+    const snap = await ref.get();
+    const b = snap.data()?.booking as EngineBooking | undefined;
+    if (!snap.exists || !b || !b.changeRequest) throw new EngineError(404, "There's no change waiting.");
+    const approve = req.body?.action === "approve";
+    const cr = b.changeRequest;
+    const resource = (await loadResources(uid)).find(x => x.id === b.resourceId);
+    const { changeRequest: _c, ...rest } = b;
+    let next: EngineBooking = rest;
+    if (approve) {
+      if (!resource) throw new EngineError(404, "That item isn't set up for booking.");
+      const asked = snap.data()!.changeReq as ReturnType<typeof requestOf> | undefined;
+      if (!asked) throw new EngineError(409, "This request is out of date. Ask the customer to send it again.");
+      const quote = quoteBooking(resource, asked, "");
+      if (typeof quote === "string") throw new EngineError(409, quote);
+      const clash = await availabilityProblem(uid, resource, asked, quote.quantity, b.id);
+      if (clash) throw new EngineError(409, "Those dates are no longer free.");
+      next = { ...rest, from: cr.from, to: cr.to, ...(cr.startTime ? { startTime: cr.startTime, endTime: cr.endTime } : {}), quantity: cr.quantity, quote, total: quote.total };
+    }
+    await ref.update({ booking: next, from: next.from, to: next.to, changeReq: null, ...(approve ? { manageReq: snap.data()!.changeReq } : {}) });
+    if (approve) await reconcileAll(uid);
+    // The customer asked for this, so they hear back at the address on their booking.
+    if (b.customer?.email) {
+      const ws = await readWorkspace(uid);
+      const profile = (await db.collection(PROFILES).doc(uid).get()).data()?.page as PageSettings | undefined;
+      const business = ws?.data.businesses.find(x => x.id === profile?.businessId) || ws?.data.businesses[0];
+      const when = (f: string, t: string) => f === t ? f : `${f} to ${t}`;
+      later(notifyEmail(b.customer.email, {
+        subject: approve ? `Your booking was changed ${refOf(b.id)}` : `About your change request ${refOf(b.id)}`, heading: approve ? "Your new dates are confirmed" : "We couldn't change your booking",
+        lines: approve ? [`${resource?.name || "Your booking"} is now ${when(cr.from, cr.to)}.`] : [`${profile?.name || "The business"} couldn't make that change, so your booking stays ${when(b.from, b.to)}. Reply to this email if you'd like to talk about it.`],
+        actionLabel: "", actionPath: "", fromName: profile?.name || business?.name || "", replyTo: business?.email, footer: "Reply to this email to contact the business.", poweredBy: "Sent with Frilensa", brand: businessEmailBrand(business)
+      }));
+    }
+    res.json({ booking: next });
   }));
 
   // A draft invoice for a booking: the whole price, or just the deposit when one is due up front.

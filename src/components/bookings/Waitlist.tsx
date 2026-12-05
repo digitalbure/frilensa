@@ -4,7 +4,7 @@ import { engine, EngineApiError, type WaitingPerson } from '../../lib/bookingEng
 // Bookings → Waitlist: people who asked for dates or a time that were taken. Nothing is emailed by itself: when a
 // cancellation makes their request fit, "Tell them" emails that one address once.
 
-export default function Waitlist({ onCount }: { onCount?: (n: number) => void }) {
+export default function Waitlist({ onCount, readOnly = false }: { onCount?: (n: number) => void; readOnly?: boolean }) {
   const [rows, setRows] = useState<WaitingPerson[] | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
@@ -28,8 +28,8 @@ export default function Waitlist({ onCount }: { onCount?: (n: number) => void })
                 <p className="text-xs text-slate-600">{w.resourceName}: {when(w)}{w.quantity > 1 ? ` (${w.quantity})` : ''}</p>
                 {w.status === 'told' ? <p className="text-[11px] font-bold text-slate-400">Told</p> : w.fits ? <p className="text-[11px] font-bold text-emerald-600">Free now</p> : <p className="text-[11px] text-slate-400">Still taken</p>}
               </div>
-              {w.status === 'waiting' && <button type="button" disabled={!w.fits || busy === w.id} onClick={() => act(w.id, () => engine.tellWaiting(w.id), 'Email sent.')} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold cursor-pointer disabled:opacity-40">Tell them</button>}
-              <button type="button" disabled={busy === w.id} onClick={() => act(w.id, () => engine.removeWaiting(w.id), 'Removed.')} className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold cursor-pointer">Remove</button>
+              {!readOnly && w.status === 'waiting' && <button type="button" disabled={!w.fits || busy === w.id} onClick={() => act(w.id, () => engine.tellWaiting(w.id), 'Email sent.')} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold cursor-pointer disabled:opacity-40">Tell them</button>}
+              {!readOnly && <button type="button" disabled={busy === w.id} onClick={() => act(w.id, () => engine.removeWaiting(w.id), 'Removed.')} className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold cursor-pointer">Remove</button>}
             </li>
           ))}
         </ul>

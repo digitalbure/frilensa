@@ -3,6 +3,7 @@ import { BarChart3, CalendarDays, ListChecks, Package, MapPin, Plus, Trash2 } fr
 import BookingReport from './BookingReport';
 import CalendarSync from './CalendarSync';
 import GearPicker from './GearPicker';
+import ListingLink from './ListingLink';
 import Waitlist from './Waitlist';
 import BookingSetup from './BookingSetup';
 import BookingCalendar from './BookingCalendar';
@@ -10,6 +11,7 @@ import ResourceEditor from './ResourceEditor';
 import WeekHours from './WeekHours';
 import { kindInfo, type Resource } from '../../lib/bookingEngine';
 import { Copy, Globe } from 'lucide-react';
+import { sharedWorkspace } from '../../lib/db';
 import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
 
@@ -32,6 +34,9 @@ export default function BookingsView() {
 
   if (problem && !state) return <p className="text-sm text-rose-600 bg-white border border-rose-200 rounded-2xl p-4" role="alert">{problem}</p>;
   if (!state) return <p className="text-sm text-slate-500 p-4">Loading…</p>;
+  const member = sharedWorkspace();
+  const readOnly = member?.role === 'viewer';
+  if (member && !state.profile?.setupDone) return <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-2xl p-5">{member.ownerName || 'The owner'} hasn't set up Bookings yet.</p>;
   if (!state.profile?.setupDone) return <BookingSetup state={state} onDone={() => load()} />;
 
   const lite = state.plan === 'free';
@@ -47,10 +52,10 @@ export default function BookingsView() {
           <h2 className="text-lg font-black text-slate-900">Bookings</h2>
           <p className="text-xs text-slate-500">{waiting > 0 ? `${waiting} waiting for you · ` : ''}{state.used.bookingsThisMonth} booking{state.used.bookingsThisMonth === 1 ? '' : 's'} this month{state.limits.bookingsPerMonth >= 0 ? ` of ${state.limits.bookingsPerMonth}` : ''}{lite ? ' · lite version' : ''}</p>
         </div>
-        <div role="tablist" className="flex gap-1.5">{tabBtn('calendar', 'Calendar', CalendarDays)}{tabBtn('things', 'Things to book', Package)}{tabBtn('places', 'Places and hours', MapPin)}{tabBtn('waitlist', 'Waitlist', ListChecks)}{tabBtn('reports', 'Reports', BarChart3)}</div>
+        <div role="tablist" className="flex gap-1.5">{tabBtn('calendar', 'Calendar', CalendarDays)}{!member && tabBtn('things', 'Things to book', Package)}{!member && tabBtn('places', 'Places and hours', MapPin)}{tabBtn('waitlist', 'Waitlist', ListChecks)}{tabBtn('reports', 'Reports', BarChart3)}</div>
       </header>
 
-      {tab === 'calendar' && <BookingCalendar state={state} month={month} onMonth={setMonth} onChanged={() => load()} />}
+      {tab === 'calendar' && <BookingCalendar state={state} month={month} onMonth={setMonth} onChanged={() => load()} readOnly={readOnly} />}
 
       {tab === 'things' && (
         <section className="space-y-3">
@@ -67,6 +72,7 @@ export default function BookingsView() {
                     {!r.active && <span className="text-[9px] font-bold uppercase bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Off</span>}
                   </div>
                   {r.rental.places.length > 0 && <p className="text-[11px] text-slate-500">{kindInfo(r.kind).start}: {r.rental.places.map(p => p.name).join(', ')}</p>}
+                  <ListingLink resource={r} onChanged={() => load()} />
                   <div className="flex gap-1.5 pt-1">
                     <button type="button" onClick={() => setEditing(r)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">Change</button>
                     <button type="button" onClick={async () => { if (!window.confirm(`Remove ${r.name}? Its past bookings are removed too.`)) return; try { await engine.deleteResource(r.id); await load(); } catch (e) { setProblem(e instanceof EngineApiError ? e.message : 'Could not remove it.'); } }} aria-label={`Remove ${r.name}`} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -81,7 +87,7 @@ export default function BookingsView() {
       )}
 
       {tab === 'places' && <div className="space-y-4"><PagePanel state={state} onSaved={() => load()} /><CalendarSync state={state} onChanged={() => load()} /><PlacesAndHours state={state} onSaved={() => load()} /></div>}
-      {tab === 'waitlist' && <Waitlist />}
+      {tab === 'waitlist' && <Waitlist readOnly={readOnly} />}
       {tab === 'reports' && <BookingReport currency={state.currency || 'FJD'} />}
 
       {editing && <ResourceEditor state={state} existing={editing === 'new' ? undefined : editing} profile={state.profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}

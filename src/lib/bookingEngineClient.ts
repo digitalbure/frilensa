@@ -1,6 +1,7 @@
 import type { EngineBooking, EngineFeatures, Resource } from './bookingEngine';
 import type { Week } from './bookingEngine';
 import type { EngineReport } from './bookingReport';
+import { sharedWorkspace } from './db';
 
 // The Bookings module as the app sees it: calls to /api/engine (which checks everything again on the server).
 
@@ -9,6 +10,7 @@ export interface CalendarImport { id: string; resourceId: string; name: string; 
 export interface EngineProfile { icalToken?: string; imports?: CalendarImport[]; page?: EnginePage; setupDone: boolean; kinds: string[]; instant: boolean; address: string; places: { id: string; name: string; address: string }[]; week: Week }
 export interface EngineState {
   profile: EngineProfile | null; resources: Resource[]; bookings: EngineBooking[]; from: string; to: string; today: string;
+  memberRole?: 'viewer' | 'editor';
   currency?: string; plan: 'free' | 'pro' | 'premium'; features: EngineFeatures; limits: { resources: number; bookingsPerMonth: number };
   used: { resources: number; bookingsThisMonth: number };
 }
@@ -16,10 +18,18 @@ export interface EngineState {
 export interface GearOption { id: string; source: string; sourceName: string; externalId: string; name: string; brand: string; category: string; quantity: number; dayRate: number; currency: string; status: string; resourceId: string }
 export interface WaitingPerson { id: string; resourceId: string; resourceName: string; from: string; to: string; startTime?: string; quantity: number; name: string; email: string; phone: string; status: 'waiting' | 'told'; createdAt: string; fits: boolean }
 
+export interface ListingOption { id: string; title: string; status: string; units: number; resourceId: string }
+
+/** Headers that make a team member's request work on the owner's books. */
+export const sharedHeaders = (): Record<string, string> => { const o = sharedWorkspace()?.ownerUid; return o ? { 'X-Books-Owner': o } : {}; };
+
 export class EngineApiError extends Error { constructor(message: string, public status: number, public limit?: string) { super(message); } }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const r = await fetch(`/api/engine${path}`, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  // In someone else's shared books, the server checks the membership and works as the owner for what the role allows.
+  const owner = sharedWorkspace()?.ownerUid;
+  const headers: Record<string, string> = { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(owner ? { 'X-Books-Owner': owner } : {}) };
+  const r = await fetch(`/api/engine${path}`, { method, headers: Object.keys(headers).length ? headers : undefined, body: body === undefined ? undefined : JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new EngineApiError(d.error || 'Something went wrong.', r.status, d.limit);
   return d as T;
@@ -43,6 +53,9 @@ export const engine = {
   syncImport: (id: string) => call<{ import: CalendarImport }>(`/imports/${encodeURIComponent(id)}/sync`, 'POST'),
   unlinkImport: (id: string) => call<{ ok: true }>(`/imports/${encodeURIComponent(id)}`, 'DELETE'),
   report: (from: string, to: string) => call<{ report: EngineReport }>(`/report?from=${from}&to=${to}`),
+  listings: () => call<{ listings: ListingOption[] }>('/listings'),
+  linkListing: (resourceId: string, listingId: string) => call<{ resource: Resource }>(`/resources/${encodeURIComponent(resourceId)}/listing`, 'PUT', { listingId }),
+  answerChange: (id: string, action: 'approve' | 'decline') => call<{ booking: EngineBooking }>(`/bookings/${encodeURIComponent(id)}/change`, 'PATCH', { action }),
   gear: () => call<{ gear: GearOption[] }>('/gear'),
   gearToResource: (id: string) => call<{ resource: Resource; created: boolean }>(`/gear/${encodeURIComponent(id)}/resource`, 'POST'),
   waitlist: () => call<{ waitlist: WaitingPerson[] }>('/waitlist'),

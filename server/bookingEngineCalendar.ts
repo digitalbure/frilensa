@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
 import { checkUrl } from "./webhooks";
@@ -112,7 +113,7 @@ export async function dailyEngineSync() {
 /** Owner routes (mounted on /api/engine): calendar feed, linked calendars and the report. */
 export function createEngineCalendarOwnerRouter() {
   const router = express.Router();
-  router.use(requireUser, rateLimit({ name: "engine-calendar", max: 60, windowMs: 60_000 }));
+  router.use(requireUser, actAsOwner, rateLimit({ name: "engine-calendar", max: 60, windowMs: 60_000 }));
   router.use((req, res, next) => { moduleSettings().then(m => m.bookingEngine.enabled ? next() : res.status(503).json({ error: "Bookings are not switched on yet.", moduleOff: "bookingEngine" })).catch(next); });
 
   // The private feed address. Pressing "new address" makes the old one stop working.

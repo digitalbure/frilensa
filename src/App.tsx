@@ -28,6 +28,7 @@ import PublicDocumentView from './components/PublicDocumentView';
 import RateCardPublicView from './components/RateCardPublicView';
 import BookingPageView from './components/BookingPageView';
 import ReservePageView from './components/ReservePageView';
+import ManageBookingView from './components/ManageBookingView';
 import { CRMData, UserProfile } from './types';
 import { INITIAL_CRM_DATA } from './data/mockData';
 import { auth, onAuthStateChanged, signOut, type User } from './lib/firebase';
@@ -123,7 +124,7 @@ export default function App() {
     const m = window.location.pathname.match(/^\/reserve\/([a-z0-9-]{3,40})\/?$/);
     if (!m) return null;
     const q = new URLSearchParams(window.location.search);
-    return { slug: m[1], embed: q.get('embed') === '1', host: q.get('host') };
+    return { slug: m[1], embed: q.get('embed') === '1', host: q.get('host'), manage: q.get('manage') };
   });
 
   // Shareable rate cards: /?rates=<token>
@@ -602,6 +603,7 @@ export default function App() {
     return <LegalPage kind={legalPage} />;
   }
 
+  if (reservePage?.manage) return <ManageBookingView slug={reservePage.slug} token={reservePage.manage} />;
   if (reservePage) {
     return <ReservePageView slug={reservePage.slug} embed={reservePage.embed} host={reservePage.host} />;
   }

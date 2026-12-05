@@ -9,7 +9,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const STATUS_STYLE: Record<string, string> = { pending: 'bg-amber-100 text-amber-800', confirmed: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-slate-100 text-slate-500', completed: 'bg-sky-100 text-sky-800' };
 
 /** The owner's calendar: a month grid, the day's bookings with actions, and manual bookings and blocks. */
-export default function BookingCalendar({ state, month, onMonth, onChanged }: { state: EngineState; month: string; onMonth: (m: string) => void; onChanged: () => void }) {
+export default function BookingCalendar({ state, month, onMonth, onChanged, readOnly = false }: { state: EngineState; month: string; onMonth: (m: string) => void; onChanged: () => void; readOnly?: boolean }) {
   const [filter, setFilter] = useState('all');
   const [day, setDay] = useState(state.today);
   const [form, setForm] = useState<null | 'booking' | 'block'>(null);
@@ -72,10 +72,10 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
       <section className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 space-y-3" aria-label={`Bookings on ${day}`}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-black text-slate-800">{new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}</h3>
-          <div className="flex gap-1.5">
+          {!readOnly && <div className="flex gap-1.5">
             <button type="button" onClick={() => setForm('booking')} className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"><Plus className="w-3 h-3" /> Booking</button>
             <button type="button" onClick={() => setForm('block')} className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer"><Lock className="w-3 h-3" /> Block</button>
-          </div>
+          </div>}
         </div>
         {problem && <p className="text-xs font-bold text-rose-600" role="alert">{problem}</p>}
         {note && <p className="text-xs font-bold text-emerald-700" role="status">{note}</p>}
@@ -93,7 +93,13 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
                   </div>
                   <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${b.block ? 'bg-slate-200 text-slate-600' : STATUS_STYLE[b.status]}`}>{b.block ? 'block' : b.status}</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                {b.changeRequest && (
+                  <div className="rounded-lg bg-sky-50 p-2 text-sky-900">
+                    <p className="font-bold">Asked to change to {b.changeRequest.from === b.changeRequest.to ? b.changeRequest.from : `${b.changeRequest.from} to ${b.changeRequest.to}`}{b.changeRequest.startTime ? ` at ${b.changeRequest.startTime}` : ''} · {state.currency || 'FJD'} {b.changeRequest.total.toFixed(2)}</p>
+                    {!readOnly && <div className="flex gap-1.5 pt-1"><button type="button" onClick={() => act(() => engine.answerChange(b.id, 'approve'))} className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Approve</button><button type="button" onClick={() => act(() => engine.answerChange(b.id, 'decline'))} className="px-2 py-1 rounded-lg bg-white text-slate-700 font-bold cursor-pointer">Decline</button></div>}
+                  </div>
+                )}
+                {!readOnly && <div className="flex flex-wrap gap-1.5">
                   {b.block ? <button type="button" onClick={() => act(() => engine.removeBlock(b.id))} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Remove block</button> : (
                     <>
                       {b.status === 'pending' && <button type="button" onClick={() => act(() => engine.setStatus(b.id, 'confirmed'))} className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Confirm</button>}
@@ -107,7 +113,7 @@ export default function BookingCalendar({ state, month, onMonth, onChanged }: { 
                       {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={() => { if (window.confirm('Cancel this booking? The dates become free again.')) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
                     </>
                   )}
-                </div>
+                </div>}
               </li>
             ))}
           </ul>

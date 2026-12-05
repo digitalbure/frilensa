@@ -19,6 +19,7 @@ import { addDays, availableFor, cleanRental, isDate, quoteDetails, quoteRental, 
 //   (marketplace_requests), who pass them on and record a commission.
 // Server-only collections; firestore.rules deny browser access.
 
+import { reconcileForListing } from "./bookingEngineMarket";
 export const LISTINGS = "marketplace_listings";
 export const REQUESTS = "marketplace_requests";
 const SELLERS = "marketplace_sellers";
@@ -275,6 +276,7 @@ function calendarRoutes(router: express.Router, load: (req: AuthedRequest) => Pr
     const ref = getAdminDb().collection(HOLDS).doc();
     const hold: Hold = { id: ref.id, listingId: l.id, ownerUid: l.ownerUid, kind: "block", from: b.from, to: b.to, quantity, status: "confirmed", note: text(b.note, 200), createdAt: new Date().toISOString() };
     await ref.set(hold);
+    await reconcileForListing(l.id, l.ownerUid);
     res.json({ hold });
   }));
 
@@ -308,6 +310,7 @@ function calendarRoutes(router: express.Router, load: (req: AuthedRequest) => Pr
       lines: [...quoteDetails(q, l.category).map(d => `${d.label}: ${d.value}`), `Estimated total: FJD ${q.total.toFixed(2)}`, "They'll send you a quote or invoice for payment."],
       actionLabel: "Open Frilensa", actionPath: "/"
     }));
+    await reconcileForListing(l.id, l.ownerUid);
     res.json({ hold });
   }));
 
@@ -324,6 +327,7 @@ function calendarRoutes(router: express.Router, load: (req: AuthedRequest) => Pr
       const r = h.requestId ? await source.get(l, h.requestId) : null;
       if (r) await r.ref.update({ marketplaceBookingId: "" });
     }
+    await reconcileForListing(l.id, l.ownerUid);
     res.json({ ok: true });
   }));
 }

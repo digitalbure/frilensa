@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { EngineError, text, checkedResource, saveResource, loadResources, RESOURCES, BOOKINGS } from "./bookingEngine";
 import { blocksFromGear, gearBookable, resourceFromGear } from "../src/lib/bookingGear";
@@ -55,7 +56,7 @@ const handler = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => 
 /** /api/engine/gear: what could be booked from synced gear, and making a resource from an item. */
 export function createEngineGearOwnerRouter() {
   const router = express.Router();
-  router.use(requireUser, rateLimit({ name: "engine-gear", max: 60, windowMs: 60_000 }));
+  router.use(requireUser, actAsOwner, rateLimit({ name: "engine-gear", max: 60, windowMs: 60_000 }));
 
   router.get("/gear", handler(async (req, res) => {
     const uid = req.user!.uid;

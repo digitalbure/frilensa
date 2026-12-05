@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
 import { readWorkspace } from "./workspace";
@@ -48,7 +49,7 @@ const handler = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => 
 /** /api/engine/waitlist: the owner's list. */
 export function createEngineWaitlistOwnerRouter() {
   const router = express.Router();
-  router.use(requireUser, rateLimit({ name: "engine-waitlist", max: 60, windowMs: 60_000 }));
+  router.use(requireUser, actAsOwner, rateLimit({ name: "engine-waitlist", max: 60, windowMs: 60_000 }));
   router.use((req, res, next) => { moduleSettings().then(m => m.bookingEngine.enabled ? next() : res.status(503).json({ error: "Bookings are not switched on yet.", moduleOff: "bookingEngine" })).catch(next); });
 
   router.get("/waitlist", handler(async (req, res) => {

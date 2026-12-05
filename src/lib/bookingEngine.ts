@@ -60,6 +60,8 @@ export interface Resource {
   active: boolean;
   /** Set when this was made from synced gear (Packer Tools): which item it follows for dates it is away. */
   gear?: { source: string; externalId: string };
+  /** A marketplace rental listing whose calendar this shares (set only by the server). */
+  listingId?: string;
   createdAt?: string;
 }
 
@@ -78,6 +80,8 @@ export interface EngineBooking {
   total?: number;
   source?: 'owner' | 'page' | 'import';
   invoiceId?: string;
+  /** New dates the customer asked for from their booking link, waiting for the owner. */
+  changeRequest?: { from: string; to: string; startTime?: string; endTime?: string; quantity: number; total: number; createdAt: string };
   createdAt?: string;
 }
 

@@ -37,6 +37,7 @@ import { landingHandler, createLandingEventsRouter } from "./server/landing";
 import { createEngineRouter } from "./server/bookingEngine";
 import { createPublicReserveRouter, createEnginePageOwnerRouter } from "./server/bookingEnginePage";
 import { createEngineCalendarOwnerRouter, createIcalFeedRouter } from "./server/bookingEngineCalendar";
+import { createEngineMarketOwnerRouter } from "./server/bookingEngineMarket";
 import { createEngineGearOwnerRouter } from "./server/bookingEngineGear";
 import { createEngineWaitlistOwnerRouter } from "./server/bookingEngineWaitlist";
 import { createAdminUpdatesRouter, createPublicUpdatesRouter } from "./server/updates";
@@ -254,7 +255,7 @@ async function startServer() {
   app.use("/api/payments", express.json({ limit: "10kb" }), createPaymentsRouter());
   app.use("/api/public/book", express.json({ limit: "40kb" }), createPublicBookingRouter());
   app.use("/api/booking-page", express.json({ limit: "10kb" }), createBookingPageRouter());
-  app.use("/api/engine", express.json({ limit: "40kb" }), createEngineRouter(), createEnginePageOwnerRouter(), createEngineCalendarOwnerRouter(), createEngineGearOwnerRouter(), createEngineWaitlistOwnerRouter());
+  app.use("/api/engine", express.json({ limit: "40kb" }), createEngineRouter(), createEnginePageOwnerRouter(), createEngineCalendarOwnerRouter(), createEngineGearOwnerRouter(), createEngineMarketOwnerRouter(), createEngineWaitlistOwnerRouter());
   app.use("/api/public/reserve", createIcalFeedRouter());
   app.use("/api/public/reserve", express.json({ limit: "20kb" }), createPublicReserveRouter());
   app.use("/api/webhooks", express.json({ limit: "10kb" }), createWebhooksRouter());

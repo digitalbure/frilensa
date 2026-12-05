@@ -1,9 +1,11 @@
 import express, { type NextFunction, type Response } from "express";
 import crypto from "crypto";
+import { actAsOwner } from "./bookingEngineTeam";
 import { getAdminDb, requireUser, rateLimit, isEmail, type AuthedRequest } from "./security";
 import { moduleSettings } from "./platformConfig";
 import { readWorkspace } from "./workspace";
 import { enginePlanFor } from "./billing";
+import { reconcileListing, reconcileAll, clearLink } from "./bookingEngineMarket";
 import {
   cleanResource, engineLimits, kindInfo, planProblem, quoteBooking, slotsOn, unitsFree, weekOf, ENGINE_FEATURES, KIND_IDS,
   type EngineBooking, type Resource
@@ -60,7 +62,9 @@ export async function checkedResource(uid: string, raw: any, existing?: Resource
   if (!existing && limits.resources >= 0 && all.length >= limits.resources) throw new EngineError(402, `Your plan includes ${limits.resources} bookable thing${limits.resources === 1 ? "" : "s"}. Upgrade for more.`, { limit: "resources" });
   const problem = planProblem(cleaned, plan, others.filter(r => r.mode === "slot").length);
   if (problem) throw new EngineError(402, problem, { limit: "feature" });
-  return { ...cleaned, id: existing?.id || newId("r"), createdAt: existing?.createdAt || new Date().toISOString() };
+  // The links to gear and a marketplace listing are kept as they are: the browser can't set a listing.
+  const { listingId: _drop, ...clean } = cleaned;
+  return { ...clean, ...(existing?.gear && !clean.gear ? { gear: existing.gear } : {}), ...(existing?.listingId ? { listingId: existing.listingId } : {}), id: existing?.id || newId("r"), createdAt: existing?.createdAt || new Date().toISOString() };
 }
 
 export async function saveResource(uid: string, r: Resource) {
@@ -131,14 +135,15 @@ export async function createBooking(uid: string, input: BookingInput, source: "o
     }
     tx.set(ref, { ownerUid: uid, resourceId: r.id, from: booking.from, to: booking.to, status: booking.status, month: today.slice(0, 7), counts: !block, booking });
   });
+  if (r.listingId) await reconcileListing(uid, r).catch(err => console.warn("[engine-market]", err?.message || err));
   return booking;
 }
 
-async function setStatus(uid: string, id: string, status: string): Promise<EngineBooking> {
+export async function setStatus(uid: string, id: string, status: string): Promise<EngineBooking> {
   if (!["confirmed", "cancelled", "completed"].includes(status)) throw new EngineError(400, "Choose confirmed, cancelled or completed.");
   const db = getAdminDb();
   const ref = db.collection(BOOKINGS).doc(`${uid}_${text(id, 60)}`);
-  return db.runTransaction(async tx => {
+  const done = await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists || snap.data()!.ownerUid !== uid) throw new EngineError(404, "Booking not found.");
     const b = snap.data()!.booking as EngineBooking;
@@ -155,11 +160,13 @@ async function setStatus(uid: string, id: string, status: string): Promise<Engin
     tx.update(ref, { status, booking: next });
     return next;
   });
+  await reconcileAll(uid);
+  return done;
 }
 
 export function createEngineRouter() {
   const router = express.Router();
-  router.use(requireUser, rateLimit({ name: "engine", max: 240, windowMs: 60_000 }));
+  router.use(requireUser, actAsOwner, rateLimit({ name: "engine", max: 240, windowMs: 60_000 }));
   // The module is off until an admin switches it on.
   router.use((req, res, next) => { moduleSettings().then(m => m.bookingEngine.enabled ? next() : res.status(503).json({ error: "Bookings are not switched on yet.", moduleOff: "bookingEngine" })).catch(next); });
 
@@ -238,6 +245,8 @@ export function createEngineRouter() {
     if (!snap.exists) return res.json({ ok: true });
     const all = await db.collection(BOOKINGS).where("ownerUid", "==", uid).where("resourceId", "==", id).limit(500).get();
     if (all.docs.some(d => d.data().to >= fijiDay() && ["pending", "confirmed"].includes(d.data().status) && !d.data().booking?.block)) throw new EngineError(409, "This has upcoming bookings. Cancel them first, or switch it off instead.");
+    const gone = snap.data()!.resource as Resource;
+    if (gone.listingId) await clearLink(uid, gone, gone.listingId);
     // Past bookings and blocks go with it.
     const batch = db.batch(); all.docs.forEach(d => batch.delete(d.ref)); batch.delete(snap.ref); await batch.commit();
     res.json({ ok: true });
@@ -257,7 +266,7 @@ export function createEngineRouter() {
     const ref = getAdminDb().collection(BOOKINGS).doc(`${uid}_${text(req.params.id, 60)}`);
     const snap = await ref.get();
     // Only blocks are deleted; a customer's booking is cancelled, so there is a record.
-    if (snap.exists && snap.data()!.booking?.block) await ref.delete();
+    if (snap.exists && snap.data()!.booking?.block) { await ref.delete(); await reconcileAll(uid); }
     else if (snap.exists) throw new EngineError(400, "Cancel a booking instead of deleting it.");
     res.json({ ok: true });
   }));

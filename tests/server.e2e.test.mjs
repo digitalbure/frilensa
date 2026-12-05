@@ -2793,6 +2793,112 @@ try {
     }
   });
 
+  await check('bookings stage 4b: team members, marketplace calendar link, customer booking link', async () => {
+    const engH = (who, path, method = 'GET', body, extra = {}) => fetch(`${API}/api/engine${path}`, { method, headers: { ...auth(who), ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const eng = (who, path, method, body) => engH(who, path, method, body);
+    const pub = (path, body) => fetch(`${API}/api/public/reserve${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const putCfg = cfg => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify(cfg) });
+    await putCfg({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } });
+    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    let mon = 90; while (new Date(day(mon) + 'T00:00:00Z').getUTCDay() !== 1) mon++;
+    const [d1, d2, d3, d4] = [day(mon), day(mon + 1), day(mon + 2), day(mon + 3)];
+    try {
+      // ---- Team: a viewer looks, an editor keeps the calendar, neither touches the owner's settings.
+      const V = await user('viewer@team.fj'), E = await user('editor@team.fj');
+      const O = B;
+      const withOwner = { 'X-Books-Owner': O.uid };
+      assert.equal((await engH(V, '/state', 'GET', undefined, withOwner)).status, 403, 'not shared with them');
+      await put(`workspace_members/${O.uid}_${V.uid}`, { ownerUid: O.uid, memberUid: V.uid, email: 'viewer@team.fj', role: 'viewer' });
+      await put(`workspace_members/${O.uid}_${E.uid}`, { ownerUid: O.uid, memberUid: E.uid, email: 'editor@team.fj', role: 'editor' });
+      const ownerState = (await j(await eng(O, '/state'))).body;
+      await eng(O, '/ical', 'POST');
+      assert.ok((await j(await eng(O, '/state'))).body.profile.icalToken, 'the owner sees the feed address');
+      const rid = ownerState.resources[0].id;
+      const place = ownerState.resources[0].rental.places[0]?.id;
+      const vs = await j(await engH(V, '/state', 'GET', undefined, withOwner));
+      assert.equal(vs.status, 200); assert.equal(vs.body.memberRole, 'viewer'); assert.equal(vs.body.resources.length, ownerState.resources.length);
+      assert.ok(!vs.body.profile.icalToken, 'no secret feed address for members');
+      assert.equal((await engH(V, '/bookings', 'POST', { resourceId: rid, from: d4, to: d4, customer: { name: 'Nope' } }, withOwner)).status, 403, 'viewers cannot change');
+      assert.equal((await engH(V, '/waitlist', 'GET', undefined, withOwner)).status, 200);
+      assert.equal((await j(await engH(V, '/state'))).body.profile, null, 'without the header it is their own books');
+      const es = await j(await engH(E, '/state', 'GET', undefined, withOwner));
+      assert.equal(es.body.memberRole, 'editor'); assert.ok(!es.body.profile.icalToken);
+      const made = await j(await engH(E, '/bookings', 'POST', { resourceId: rid, from: d4, to: d4, pickup: place, customer: { name: 'By Editor' } }, withOwner));
+      assert.equal(made.status, 200, JSON.stringify(made.body));
+      assert.ok((await j(await eng(O, `/state?from=${d4}&to=${d4}`))).body.bookings.some(b => b.customer?.name === 'By Editor'), 'in the owner\'s calendar');
+      for (const [m, path, body] of [['PUT', '/page', { enabled: false, slug: 'x-y-z', name: 'n' }], ['POST', '/ical'], ['POST', '/resources', { name: 'Sneaky', rate: { amount: 1, unit: 'day' } }], ['POST', '/setup', {}], ['GET', '/gear'], ['PUT', `/resources/${rid}/listing`, { listingId: 'x' }]]) {
+        assert.equal((await engH(E, path, m, body, withOwner)).status, 403, `${m} ${path} stays with the owner`);
+      }
+      assert.equal((await engH(A, '/state', 'GET', undefined, withOwner)).status, 403, 'a stranger with the owner id');
+
+      // ---- Marketplace calendar link: kept in step both ways, no echoes.
+      const lid = 'lst_link_1';
+      await put(`marketplace_listings/${lid}`, { id: lid, ownerUid: O.uid, title: 'Hilux for hire', status: 'live', rental: { quantity: 1 } });
+      await put(`marketplace_listings/lst_other`, { id: 'lst_other', ownerUid: A.uid, title: 'Not yours', status: 'live', rental: { quantity: 1 } });
+      const mine = (await j(await eng(O, '/listings'))).body.listings;
+      assert.ok(mine.some(l => l.id === lid) && !mine.some(l => l.id === 'lst_other'), 'only my own listings');
+      assert.equal((await eng(O, `/resources/${rid}/listing`, 'PUT', { listingId: 'lst_other' })).status, 404, "someone else's listing");
+      assert.equal((await eng(O, `/resources/${rid}/listing`, 'PUT', { listingId: lid })).status, 200);
+      const other = ownerState.resources.find(r => r.id !== rid);
+      assert.equal((await eng(O, `/resources/${other.id}/listing`, 'PUT', { listingId: lid })).status, 409, 'one listing, one thing');
+      // Bookings here close the listing.
+      const bk = (await j(await eng(O, '/bookings', 'POST', { resourceId: rid, from: d2, to: d2, pickup: place, customer: { name: 'Link Test' } }))).body.booking;
+      const mirror = await get(`marketplace_bookings/be_${O.uid}_${bk.id}`);
+      assert.ok(mirror && mirror.listingId === lid && mirror.from === d2, 'a booking here blocks the listing');
+      // The marketplace closes dates here.
+      await put(`marketplace_bookings/hold_link_1`, { id: 'hold_link_1', listingId: lid, ownerUid: O.uid, kind: 'block', from: d3, to: d3, quantity: ownerState.resources.find(r => r.id === rid).rental.quantity, status: 'confirmed', note: 'Away' });
+      await eng(O, `/resources/${rid}/listing`, 'PUT', { listingId: lid });
+      const st = (await j(await eng(O, `/state?from=${d1}&to=${d4}`))).body.bookings;
+      assert.ok(st.some(b => b.source === 'import' && b.from === d3 && /Marketplace/.test(b.note)), 'a marketplace block closes the dates here');
+      assert.equal((await eng(O, '/bookings', 'POST', { resourceId: rid, from: d3, to: d3, pickup: place, customer: { name: 'Clash' } })).status, 409);
+      assert.equal(st.filter(b => b.source === 'import').length, 1, 'our own mirror did not come back as a block');
+      // Cancelling here frees the listing; unlinking removes the copies.
+      await eng(O, `/bookings/${bk.id}`, 'PATCH', { status: 'cancelled' });
+      assert.equal(await get(`marketplace_bookings/be_${O.uid}_${bk.id}`), null, 'cancelled: the listing is free again');
+      assert.equal((await eng(O, `/resources/${rid}/listing`, 'PUT', { listingId: '' })).status, 200);
+      assert.ok(!(await j(await eng(O, `/state?from=${d1}&to=${d4}`))).body.bookings.some(b => /Marketplace/.test(b.note || '')), 'unlinked: its blocks are gone');
+      assert.ok(await get(`marketplace_bookings/hold_link_1`), "the listing's own block is untouched");
+
+      // ---- Customer booking link: see it, ask for new dates, cancel.
+      assert.equal((await j(await eng(A, '/page', 'PUT', { enabled: true, slug: 'manage-hire', name: 'Manage Hire' }))).status, 200);
+      const van = (await j(await eng(A, '/resources', 'POST', { kind: 'vehicle', name: 'Manage Van', rate: { amount: 100, unit: 'day' }, rental: { quantity: 1 } }))).body.resource;
+      const page = await j(await pub('/manage-hire'));
+      await new Promise(r => setTimeout(r, 400));
+      const book = await j(await pub('/manage-hire/book', { resourceId: van.id, from: d1, to: d2, customer: { name: 'Mere', email: 'mere@manage.fj' }, formToken: page.body.formToken }));
+      assert.equal(book.status, 200, JSON.stringify(book.body));
+      const mail = await emailTo('mere@manage.fj', /booking/i);
+      const token = /manage=([A-Za-z0-9_-]{20,})/.exec(mail.html)?.[1];
+      assert.ok(token, 'the confirmation email has her own link');
+      const view = await j(await pub(`/manage-hire/manage/${token}`));
+      assert.equal(view.status, 200); assert.equal(view.body.booking.from, d1); assert.equal(view.body.booking.canChange, true);
+      assert.ok(!JSON.stringify(view.body).includes('@'), 'no email addresses on the booking link page');
+      assert.equal((await pub(`/manage-hire/manage/${'x'.repeat(30)}`)).status, 404, 'a made-up link');
+      assert.equal((await pub(`/other-slug/manage/${token}`)).status, 404, 'the link only works on its own page');
+      const bid = (await j(await eng(A, `/state?from=${d1}&to=${d4}`))).body.bookings.find(b => b.customer?.name === 'Mere').id;
+      // Someone else takes d3-d4; she asks for those: refused. She asks for d3 only after it frees... use a free day instead.
+      await eng(A, '/blocks', 'POST', { resourceId: van.id, from: d4, to: d4 });
+      assert.equal((await j(await pub(`/manage-hire/manage/${token}/change`, { from: d4, to: d4 }))).status, 409, 'taken dates');
+      assert.equal((await j(await pub(`/manage-hire/manage/${token}/change`, { from: d3, to: d3 }))).status, 200);
+      let mine2 = (await j(await eng(A, `/state?from=${d1}&to=${d4}`))).body.bookings.find(b => b.id === bid);
+      assert.equal(mine2.from, d1, 'nothing changes until the owner agrees'); assert.equal(mine2.changeRequest.from, d3);
+      assert.equal((await j(await eng(A, `/bookings/${bid}/change`, 'PATCH', { action: 'approve' }))).status, 200);
+      mine2 = (await j(await eng(A, `/state?from=${d1}&to=${d4}`))).body.bookings.find(b => b.id === bid);
+      assert.equal(mine2.from, d3); assert.equal(mine2.to, d3); assert.ok(!mine2.changeRequest);
+      assert.match((await emailTo('mere@manage.fj', /was changed/)).subject, /changed/);
+      assert.equal((await j(await eng(A, `/bookings/${bid}/change`, 'PATCH', { action: 'approve' }))).status, 404, 'nothing left to answer');
+      await pub(`/manage-hire/manage/${token}/change`, { from: d1, to: d1 });
+      assert.equal((await j(await eng(A, `/bookings/${bid}/change`, 'PATCH', { action: 'decline' }))).status, 200);
+      assert.equal((await j(await eng(A, `/state?from=${d1}&to=${d4}`))).body.bookings.find(b => b.id === bid).from, d3, 'declined: stays');
+      const cancel = await j(await pub(`/manage-hire/manage/${token}/cancel`, {}));
+      assert.equal(cancel.status, 200);
+      assert.equal((await j(await eng(A, `/state?from=${d1}&to=${d4}`))).body.bookings.find(b => b.id === bid).status, 'cancelled');
+      assert.equal((await j(await pub(`/manage-hire/manage/${token}/cancel`, {}))).status, 409, 'cancelled once');
+    } finally {
+      await putCfg({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: false } } });
+    }
+  });
+
   await check('landing page: shown at "/", the app for app links, and counts by name only', async () => {
     const home = await fetch(`${API}/`);
     const html = await home.text();

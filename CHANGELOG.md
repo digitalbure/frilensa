@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.51.0] - 2026-12-05
+
+### Added
+- **Your team can use the Bookings calendar.** People you added under Settings → Team now see your Bookings calendar, waitlist and reports when they open your books. A viewer can only look. An editor can also add, confirm, cancel and block bookings, and answer waitlist and change requests. Setting up things to book, your booking page, calendar sync and the marketplace link stay with you, and team members never see your private calendar feed address.
+- **Share a calendar with a marketplace listing.** On a thing's card, pick one of your marketplace rental listings. Bookings and blocks made in either place close the same dates in the other, so it can't be booked twice. Unlinking removes the copies.
+- **Customers can manage their own booking.** The confirmation email now has a private link where a customer can cancel (until a day before the start) or ask for new dates. A change is only a request: you approve or decline it in your calendar, and the customer is emailed what you decided. Dates that are taken can't be requested.
+
+### Changed
+- The Bookings calendar and waitlist show who is allowed to change things: viewers see no action buttons.
+
 ## [4.50.0] - 2026-12-05
 
 ### Added

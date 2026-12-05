@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
-import { engine, EngineApiError, fijiToday } from '../../lib/bookingEngineClient';
+import { engine, EngineApiError, fijiToday, sharedHeaders } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
 import type { EngineReport } from '../../lib/bookingReport';
 
@@ -35,7 +35,7 @@ export default function BookingReport({ currency }: { currency: string }) {
 
   const money = (n: number) => `${currency} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const download = async () => {
-    const r = await fetch(`/api/engine/report?from=${from}&to=${to}&format=csv`);
+    const r = await fetch(`/api/engine/report?from=${from}&to=${to}&format=csv`, { headers: sharedHeaders() });
     if (!r.ok) { setProblem('Could not download the report.'); return; }
     const url = URL.createObjectURL(await r.blob());
     const a = document.createElement('a'); a.href = url; a.download = `bookings-${from}-to-${to}.csv`; a.click(); URL.revokeObjectURL(url);
