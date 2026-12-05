@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- A launch checklist for the operator (`docs/LAUNCH_CHECKLIST.md`): what to check before inviting testers, opening the request form and opening sign-up. Nothing changes in the app.
+
 ## [4.51.3] - 2026-12-05
 
 ### Fixed
