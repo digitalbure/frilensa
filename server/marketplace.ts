@@ -20,6 +20,8 @@ import { addDays, availableFor, cleanRental, isDate, quoteDetails, quoteRental, 
 // Server-only collections; firestore.rules deny browser access.
 
 import { reconcileForListing } from "./bookingEngineMarket";
+import { checkUrl } from "./webhooks";
+import { sniffImage, youtubeId } from "../src/lib/mediaInput";
 export const LISTINGS = "marketplace_listings";
 export const REQUESTS = "marketplace_requests";
 const SELLERS = "marketplace_sellers";
@@ -45,6 +47,8 @@ export interface Listing {
   price?: { amount: number; unit: string; from: boolean } | null;
   priceOptions?: PriceOption[];
   currency: string; photos: { id: string; ext: string; type: string }[];
+  /** A YouTube link, kept as the video id only and shown with the privacy-friendly embed. */
+  video?: { provider: "youtube"; id: string } | null;
   createdAt: string; updatedAt: string; reviewedAt?: string; rejectReason?: string;
 }
 
@@ -184,6 +188,55 @@ async function savePhoto(listing: Listing, dataUrl: unknown) {
   const photo = { id: crypto.randomBytes(8).toString("hex"), ext: PHOTO_TYPES[type], type };
   await bucket().file(photoPath(listing.id, photo)).save(buf, { contentType: type, resumable: false });
   return { photo };
+}
+
+const FETCH_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Fetches a picture from a public https address for the browser to shrink and upload (browsers can't read other sites' pictures). Public addresses only, redirects re-checked, 10 s, 10 MB, and the bytes must really be a JPG, PNG or WebP. */
+export async function fetchImageFromUrl(raw: unknown): Promise<{ dataUrl: string } | { error: string; status: number }> {
+  let url = String(raw || "").trim();
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  const bad = (error: string, status = 400) => ({ error, status });
+  for (let hop = 0; hop < 4; hop++) {
+    let u: URL;
+    try { u = await checkUrl(url); } catch { return bad("That web address can't be used. Use a public https:// link to a picture."); }
+    let res: Awaited<ReturnType<typeof fetch>>;
+    try {
+      res = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "image/jpeg,image/png,image/webp", "User-Agent": "FrilensaImageFetch/1.0" } });
+    } catch { return bad("That picture could not be reached.", 502); }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) return bad("That picture could not be reached.", 502);
+      url = new URL(loc, u).toString();
+      continue;
+    }
+    if (!res.ok) return bad("That picture could not be reached.", 502);
+    if (Number(res.headers.get("content-length") || 0) > FETCH_MAX_BYTES) return bad("That picture is over 10 MB.", 413);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body?.getReader();
+    if (!reader) return bad("That picture could not be read.", 502);
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > FETCH_MAX_BYTES) { await reader.cancel().catch(() => {}); return bad("That picture is over 10 MB.", 413); }
+        chunks.push(value);
+      }
+    } catch { return bad("That picture could not be read.", 502); }
+    const buf = Buffer.concat(chunks);
+    const type = sniffImage(buf);
+    if (!type) return bad("That link isn't a JPG, PNG or WebP picture.", 415);
+    return { dataUrl: `data:${type};base64,${buf.toString("base64")}` };
+  }
+  return bad("That link redirects too many times.", 400);
+}
+
+function cleanVideo(v: unknown): { provider: "youtube"; id: string } | null | string {
+  if (v === null || v === "" || v === undefined) return null;
+  const id = youtubeId(v);
+  return id ? { provider: "youtube", id } : "Paste a YouTube link, like https://youtu.be/…";
 }
 
 async function removePhotos(listing: Listing) {
@@ -500,6 +553,23 @@ export function createMarketplaceRouter() {
     res.json({ listing: ownListing(updated) });
   }));
 
+  router.post("/fetch-image", rateLimit({ name: "marketplace-fetch-image", max: 40, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    const r = await fetchImageFromUrl(req.body?.url);
+    if ("error" in r) return res.status(r.status).json({ error: r.error });
+    res.json(r);
+  }));
+
+  router.put("/listings/:id/video", limit, wrap(async (req, res) => {
+    const l = await ownListingOr404(req.user!.uid, req.params.id);
+    if (!l) return res.status(404).json({ error: "Listing not found." });
+    const video = cleanVideo(req.body?.url);
+    if (typeof video === "string") return res.status(400).json({ error: video });
+    const updated = { ...l, video, updatedAt: new Date().toISOString() };
+    await getAdminDb().collection(LISTINGS).doc(l.id).set(updated);
+    invalidate();
+    res.json({ listing: ownListing(updated) });
+  }));
+
   router.delete("/listings/:id/photos/:photoId", limit, wrap(async (req, res) => {
     const l = await ownListingOr404(req.user!.uid, req.params.id);
     const p = l?.photos.find(x => x.id === req.params.photoId);
@@ -680,6 +750,18 @@ export function createAdminMarketplaceRouter() {
     const r = await savePhoto(l, req.body?.dataUrl);
     if ("error" in r) return res.status(r.status!).json({ error: r.error });
     const updated = { ...l, photos: [...l.photos, r.photo!], updatedAt: new Date().toISOString() };
+    await ref.set(updated);
+    invalidate();
+    res.json({ listing: ownListing(updated, true) });
+  }));
+
+  router.put("/listings/:id/video", wrap(async (req, res) => {
+    const ref = getAdminDb().collection(LISTINGS).doc(String(req.params.id).slice(0, 64));
+    const l = (await ref.get()).data() as Listing | undefined;
+    if (!l) return res.status(404).json({ error: "Listing not found." });
+    const video = cleanVideo(req.body?.url);
+    if (typeof video === "string") return res.status(400).json({ error: video });
+    const updated = { ...l, video, updatedAt: new Date().toISOString() };
     await ref.set(updated);
     invalidate();
     res.json({ listing: ownListing(updated, true) });

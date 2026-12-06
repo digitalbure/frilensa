@@ -114,3 +114,13 @@ select, input, textarea {
 
 
 
+
+/* iOS Safari gives date and time inputs a minimum width of their own, so two side by side in a grid push past the card.
+   Let grid cells and these inputs shrink to the column. */
+input[type="time"], input[type="date"], input[type="datetime-local"], input[type="month"] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.grid > label, .grid > div { min-width: 0; }

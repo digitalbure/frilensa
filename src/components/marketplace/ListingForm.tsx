@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useModules } from '../ModuleGuard';
-import { ImagePlus, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import ImageInput from '../ImageInput';
+import { youtubeId, youtubeThumbUrl } from '../../lib/mediaInput';
 import { CONDITIONS, INDUSTRIES, RENT_UNITS, SERVICE_UNITS, categoriesFor, type ListingKind } from '../../lib/marketplaceTaxonomy';
-import { addPhoto, fetchBrands, preparePhoto, removePhoto, type Brand, type MarketListing } from '../../lib/marketplace';
+import { addPhoto, fetchBrands, fetchImageByUrl, preparePhoto, removePhoto, setVideo, type Brand, type MarketListing } from '../../lib/marketplace';
 import { DEFAULT_RENTAL, type RentalOptions } from '../../lib/marketplaceRental';
 import RentalOptionsEditor from './RentalOptionsEditor';
 import PriceOptionsEditor from './PriceOptionsEditor';
@@ -74,12 +76,21 @@ export default function ListingForm({ draft, onChange, listing, onListingChange,
   const label = `block text-[10px] font-bold uppercase tracking-wider mb-1 ${dark ? 'text-slate-400' : 'text-slate-500'}`;
   const check = `flex items-center gap-1.5 text-xs font-semibold ${dark ? 'text-slate-200' : 'text-slate-700'}`;
 
-  const upload = async (files: FileList | null) => {
-    if (!files || !listing) return;
+  const [videoLink, setVideoLink] = useState('');
+  const [videoBusy, setVideoBusy] = useState(false);
+  const saveVideo = async (url: string) => {
+    if (!listing) return;
+    if (url && !youtubeId(url)) { setPhotoProblem('Paste a YouTube link, like https://youtu.be/…'); return; }
+    setVideoBusy(true); setPhotoProblem(null);
+    try { onListingChange?.((await setVideo(listing.id, url, admin)).listing); setVideoLink(''); }
+    catch (err: any) { setPhotoProblem(err.message); } finally { setVideoBusy(false); }
+  };
+  const upload = async (files: Blob[]) => {
+    if (!listing) return;
     setPhotoBusy(true); setPhotoProblem(null);
     try {
       let current = listing;
-      for (const f of Array.from(files).slice(0, maxPhotos - listing.photos.length)) {
+      for (const f of files.slice(0, maxPhotos - listing.photos.length)) {
         current = (await addPhoto(current.id, await preparePhoto(f), admin)).listing;
         onListingChange?.(current);
       }
@@ -205,17 +216,30 @@ export default function ListingForm({ draft, onChange, listing, onListingChange,
                 )}
               </div>
             ))}
-            {listing.photos.length < maxPhotos && (
-              <label className={`w-20 h-20 rounded-lg border-2 border-dashed flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer ${dark ? 'border-slate-700 text-slate-400' : 'border-slate-300 text-slate-500'}`}>
-                <ImagePlus className="w-5 h-5" />{photoBusy ? 'Uploading…' : 'Add'}
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={photoBusy} onChange={e => { upload(e.target.files); e.target.value = ''; }} />
-              </label>
+          </div>
+          {listing.photos.length < maxPhotos && (
+            <ImageInput onPick={upload} fromUrl={fetchImageByUrl} busy={photoBusy} dark={dark} hint={`Add up to ${maxPhotos - listing.photos.length} more. Drop, paste or choose how.`} />
+          )}
+          <div className="space-y-1 pt-1">
+            <span className={label}>Video (YouTube)</span>
+            {listing.video ? (
+              <div className="flex items-center gap-2">
+                <img src={youtubeThumbUrl(listing.video.id)} alt="" className="w-24 h-14 rounded-lg object-cover border border-slate-200" />
+                <a href={`https://youtu.be/${listing.video.id}`} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-sky-700 underline">youtu.be/{listing.video.id}</a>
+                <button type="button" disabled={videoBusy} onClick={() => saveVideo('')} className="ml-auto text-[11px] font-bold text-rose-600 cursor-pointer">Remove</button>
+              </div>
+            ) : (
+              <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); saveVideo(videoLink.trim()); }}>
+                <input type="url" inputMode="url" className={input} value={videoLink} onChange={e => setVideoLink(e.target.value)} placeholder="https://youtu.be/…" aria-label="YouTube link" />
+                <button type="submit" disabled={videoBusy || !videoLink.trim()} className="shrink-0 px-3 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50">{videoBusy ? '…' : 'Add'}</button>
+              </form>
             )}
+            <p className={`text-[11px] ${dark ? 'text-slate-500' : 'text-slate-500'}`}>Shown on the listing with YouTube's privacy-friendly player. Upload the video to YouTube first (unlisted works).</p>
           </div>
           {photoProblem && <p className="text-[11px] text-rose-600">{photoProblem}</p>}
         </div>
       ) : (
-        <p className={`text-[11px] ${dark ? 'text-slate-500' : 'text-slate-500'}`}>You can add up to {maxPhotos} photos after saving.</p>
+        <p className={`text-[11px] ${dark ? 'text-slate-500' : 'text-slate-500'}`}>You can add up to {maxPhotos} photos and a YouTube video after saving.</p>
       )}
     </div>
   );

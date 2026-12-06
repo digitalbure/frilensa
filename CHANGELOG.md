@@ -18,6 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.55.0] - 2026-12-06
+
+### Added
+- **Add listing pictures four ways** (Marketplace → My listings → edit): upload a file, paste a web link to a picture, paste a copied picture (or drop it on the box), or take a photo with your camera. Pictures from a link are fetched safely and shrunk like any other photo.
+- **A YouTube video on a listing**: paste a YouTube link and it plays on the listing with YouTube's privacy-friendly player. Only the video's id is kept.
+
+### Fixed
+- The "Return by" and "Return time" boxes no longer push past the edge of the form on iPhones (date and time boxes now shrink to fit their column everywhere in the app).
+
 ## [4.54.0] - 2026-12-06
 
 ### Added

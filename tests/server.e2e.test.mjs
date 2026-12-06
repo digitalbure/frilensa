@@ -2026,6 +2026,30 @@ try {
     const img = await fetch(`${API}${ok.body.listing.photos[0].url}`);
     assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
   });
+  await check('marketplace: pictures from a web link and a YouTube video', async () => {
+    const PNGB = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    const srv = http.createServer((rq, rs) => {
+      if (rq.url === '/p.png') { rs.writeHead(200, { 'content-type': 'image/png' }); rs.end(PNGB); }
+      else if (rq.url === '/go') { rs.writeHead(302, { location: '/p.png' }); rs.end(); }
+      else { rs.writeHead(200, { 'content-type': 'image/svg+xml' }); rs.end('<svg xmlns="http://www.w3.org/2000/svg"/>\n<!-- padding padding -->'); }
+    });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const ok = await j(await mkt(C, '/fetch-image', 'POST', { url: `${base}/p.png` }));
+      assert.equal(ok.status, 200, JSON.stringify(ok.body)); assert.match(ok.body.dataUrl, /^data:image\/png;base64,/);
+      assert.equal((await j(await mkt(C, '/fetch-image', 'POST', { url: `${base}/go` }))).status, 200, 'redirect not followed');
+      assert.equal((await mkt(C, '/fetch-image', 'POST', { url: `${base}/x.svg` })).status, 415, 'an SVG was accepted');
+      assert.equal((await mkt(C, '/fetch-image', 'POST', { url: '' })).status, 400);
+      assert.equal((await fetch(`${API}/api/marketplace/fetch-image`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: `${base}/p.png` }) })).status, 401, 'signed-out fetch allowed');
+    } finally { srv.close(); }
+    const v = await j(await mkt(C, `/listings/${cameraId}/video`, 'PUT', { url: 'https://youtu.be/dQw4w9WgXcQ?t=3' }));
+    assert.equal(v.status, 200, JSON.stringify(v.body)); assert.deepEqual(v.body.listing.video, { provider: 'youtube', id: 'dQw4w9WgXcQ' });
+    assert.equal((await mkt(C, `/listings/${cameraId}/video`, 'PUT', { url: 'https://evil.example/watch?v=dQw4w9WgXcQ' })).status, 400, 'a non-YouTube link was accepted');
+    assert.equal((await mkt(B, `/listings/${cameraId}/video`, 'PUT', { url: 'https://youtu.be/dQw4w9WgXcQ' })).status, 404, "someone else's listing changed");
+    assert.deepEqual((await browse({ kind: 'gear' })).listings.find(l => l.id === cameraId).video, { provider: 'youtube', id: 'dQw4w9WgXcQ' }, 'video not public');
+    assert.equal((await j(await mkt(C, `/listings/${cameraId}/video`, 'PUT', { url: '' }))).body.listing.video, null, 'video not removed');
+  });
   await check("marketplace: a request lands in the owner's booking inbox", async () => {
     assert.equal((await mkt(B, `/listings/${cameraId}/requests`, 'POST', { mode: 'rent', quantity: 2 })).status, 400, 'rent without dates');
     assert.equal((await mkt(C, `/listings/${cameraId}/requests`, 'POST', { mode: 'rent', from: fijiDay(30), to: fijiDay(31), quantity: 2 })).status, 400, 'own listing');

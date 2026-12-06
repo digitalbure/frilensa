@@ -15,6 +15,7 @@ export interface MarketListing {
   price?: { amount: number; unit: string; from: boolean } | null;
   priceOptions?: PriceOption[];
   currency: string; photos: { id: string; url: string }[];
+  video?: { provider: 'youtube'; id: string } | null;
   createdAt: string; updatedAt: string;
 }
 
@@ -37,6 +38,12 @@ export const updateListing = (id: string, patch: Record<string, unknown>) => sen
 export const deleteListing = (id: string) => send(`/api/marketplace/listings/${id}`, 'DELETE').then(r => json(r));
 export const addPhoto = (id: string, dataUrl: string, admin = false) =>
   send(`/api/${admin ? 'admin/' : ''}marketplace/listings/${id}/photos`, 'POST', { dataUrl }).then(r => json<{ listing: MarketListing }>(r));
+/** A picture from a web address, fetched by the server (browsers can't read other sites' pictures), returned to be shrunk and uploaded like any photo. */
+export const fetchImageByUrl = (url: string) =>
+  send('/api/marketplace/fetch-image', 'POST', { url }).then(r => json<{ dataUrl: string }>(r)).then(async ({ dataUrl }) => (await fetch(dataUrl)).blob());
+/** Sets (a YouTube link) or clears (empty) a listing's video. */
+export const setVideo = (id: string, url: string, admin = false) =>
+  send(`/api/${admin ? 'admin/' : ''}marketplace/listings/${id}/video`, 'PUT', { url }).then(r => json<{ listing: MarketListing }>(r));
 export const removePhoto = (id: string, photoId: string) => send(`/api/marketplace/listings/${id}/photos/${photoId}`, 'DELETE').then(r => json<{ listing: MarketListing }>(r));
 export interface Brand { id: string; name: string; logoUrl: string }
 export interface Hold { id: string; kind: 'booking' | 'block'; from: string; to: string; quantity: number; status: string; name?: string; note?: string; requestId?: string }
@@ -109,7 +116,7 @@ export function priceLabel(l: MarketListing, mode: 'rent' | 'buy' | 'service') {
 }
 
 /** Resizes a photo in the browser (longest side 1600px, JPEG) before upload. */
-export function preparePhoto(file: File): Promise<string> {
+export function preparePhoto(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) return reject(new Error('Choose a JPG, PNG or WebP photo.'));
     if (file.size > 25 * 1024 * 1024) return reject(new Error('That photo is over 25 MB.'));

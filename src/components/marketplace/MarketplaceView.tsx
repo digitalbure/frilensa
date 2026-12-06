@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { youtubeEmbedUrl } from '../../lib/mediaInput';
 import { BadgeCheck, Camera, Check, ChevronLeft, ChevronRight, MapPin, Plus, Search, Send, ShieldCheck, Store, Truck, Wrench, X } from 'lucide-react';
 import { INDUSTRIES, categoriesFor, categoryName, industryName, CONDITIONS } from '../../lib/marketplaceTaxonomy';
 import { browseListings, fetchBrands, fjd, money, priceLabel, sendRequest, type Brand, type MarketListing } from '../../lib/marketplace';
@@ -205,6 +206,13 @@ function ListingDetail({ listing: l, mode, signedIn, onSignIn, onClose, brand }:
             </>
           )}
         </div>
+        {l.video && (
+          <div className="px-5 pt-5">
+            <div className="aspect-video rounded-2xl overflow-hidden bg-black">
+              <iframe src={youtubeEmbedUrl(l.video.id)} title={`${l.title} video`} loading="lazy" className="w-full h-full border-0" allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+            </div>
+          </div>
+        )}
         <div className="p-5 grid grid-cols-1 md:grid-cols-5 gap-5">
           <div className="md:col-span-3 space-y-3">
             <p className="text-[11px] font-bold text-sky-700 uppercase tracking-wide">{industryName(l.industry)} · {categoryName(l.kind, l.category)}</p>
