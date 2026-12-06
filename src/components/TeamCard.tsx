@@ -72,10 +72,10 @@ export default function TeamCard() {
             <div className="divide-y divide-slate-100" data-testid="team-members">
               {team.members.map(m => (
                 <div key={m.memberUid} className="py-2 flex items-center gap-2 flex-wrap text-xs">
-                  <span className="flex-1 min-w-[160px]"><strong>{m.name || m.email}</strong>{m.name && <span className="text-slate-500"> · {m.email}</span>}</span>
-                  <select aria-label={`Access for ${m.email}`} className="bg-white border border-slate-300 rounded-lg py-1 px-1.5 text-[11px]" value={m.role} onChange={e => run(() => changeRole(m.memberUid, e.target.value as TeamRole))}>
+                  <span className="flex-1 min-w-[160px]"><strong>{m.name || m.email}</strong>{m.name && <span className="text-slate-500"> · {m.email}</span>}{m.concierge && <span className="ml-1.5 text-[10px] font-bold bg-sky-100 text-sky-800 rounded px-1.5 py-0.5">Concierge job</span>}</span>
+                  {!m.concierge && <select aria-label={`Access for ${m.email}`} className="bg-white border border-slate-300 rounded-lg py-1 px-1.5 text-[11px]" value={m.role} onChange={e => run(() => changeRole(m.memberUid, e.target.value as TeamRole))}>
                     {(Object.keys(ROLE_NAMES) as TeamRole[]).map(r => <option key={r} value={r}>{ROLE_NAMES[r].name}</option>)}
-                  </select>
+                  </select>}
                   <button onClick={() => confirm(`Remove ${m.email}'s access to your books?`) && run(() => removeMember(m.memberUid))} aria-label={`Remove ${m.email}`} className="p-1.5 rounded-lg border border-slate-200 text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               ))}
@@ -95,7 +95,7 @@ export default function TeamCard() {
           <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-500">Books shared with you</h4>
           {team.sharedWithMe.map(s => (
             <div key={s.ownerUid} className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="flex-1 min-w-[160px]"><strong>{s.ownerName}</strong> · {ROLE_NAMES[s.role].name.toLowerCase()}</span>
+              <span className="flex-1 min-w-[160px]"><strong>{s.ownerName}</strong> · {ROLE_NAMES[s.role].name.toLowerCase()}{s.concierge && <span className="ml-1.5 text-[10px] font-bold bg-sky-100 text-sky-800 rounded px-1.5 py-0.5">Concierge job</span>}</span>
               {shared?.ownerUid !== s.ownerUid && <button onClick={() => { trackAction('team_open_books'); openBooks(s.ownerUid); }} className="text-[11px] font-bold bg-sky-600 text-white rounded-lg px-2.5 py-1 flex items-center gap-1"><BookOpen className="w-3 h-3" /> Open</button>}
               <button onClick={() => confirm(`Leave ${s.ownerName}'s books? You'll need a new invitation to open them again.`) && run(async () => { await leaveBooks(s.ownerUid); if (shared?.ownerUid === s.ownerUid) openBooks(null); })} className="text-[11px] font-bold border border-slate-200 rounded-lg px-2 py-1 flex items-center gap-1"><LogOut className="w-3 h-3" /> Leave</button>
             </div>

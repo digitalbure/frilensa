@@ -1994,6 +1994,7 @@ try {
     await put(`be_profiles/${z.uid}`, { setupDone: true });
     await put(`be_slugs/zz-hire`, { uid: z.uid });
     await put(`be_waitlist/${z.uid}_zw`, { ownerUid: z.uid, status: 'waiting', entry: { id: 'zw' } });
+    await put(`concierge_requests/zcr`, { id: 'zcr', uid: z.uid, status: 'requested' });
     const del = body => fetch(`${API}/api/account`, { method: 'DELETE', headers: auth(z), body: JSON.stringify(body) });
     assert.equal((await fetch(`${API}/api/account`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
     assert.equal((await del({})).status, 400, 'deleted without typing DELETE');
@@ -2015,6 +2016,7 @@ try {
     assert.equal(await get(`be_profiles/${z.uid}`), null, 'bookings setup left behind');
     assert.equal(await get(`be_slugs/zz-hire`), null, 'booking page address left behind');
     assert.equal(await get(`be_waitlist/${z.uid}_zw`), null, 'waitlist left behind');
+    assert.equal(await get(`concierge_requests/zcr`), null, 'Concierge request left behind');
     assert.equal(await get(`subscriptions/${z.uid}`), null, 'plan left behind');
     assert.equal(await get(`gear_settings/${z.uid}`), null, 'gear settings left behind');
     assert.equal(await get(`webhook_doc_states/${z.uid}`), null, 'webhook document states left behind');
@@ -2637,6 +2639,92 @@ try {
     assert.equal((await setBilling({ enabled: false })).status, 200);
   });
 
+  await check('Concierge: request, quote, accept, team access in the books for a limited time, deliver, and nothing leaks', async () => {
+    const cc = (who, path = '', method = 'GET', body) => fetch(`${API}/api/concierge${path}`, { method, headers: who ? auth(who) : { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const ad = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/concierge${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const cfg = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const setC = patch => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg, modules: { ...cfg.modules, concierge: { ...cfg.modules.concierge, ...patch } } }) });
+    const D = await user('dina.cust@studio.fj');
+    await put(`consultants/${D.uid}`, { consultantEmail: D.email, userProfile: { email: D.email, name: 'Dina' } });
+    // Off by default; signed-out is refused
+    const off = await j(await cc(D)); assert.equal(off.status, 503); assert.equal(off.body.moduleOff, 'concierge');
+    assert.equal((await setC({ enabled: true, maxOpenPerUser: 2, accessDays: 30, requirePaymentFirst: false })).status, 200);
+    assert.equal((await cc(null)).status, 401);
+    // A request is checked, and creating one gives the team no access
+    assert.equal((await cc(D, '', 'POST', { kind: 'hacking', title: 'x', details: 'long enough details' })).status, 400);
+    assert.equal((await cc(D, '', 'POST', { kind: 'vat', title: 'Q3 VAT', details: 'short' })).status, 400);
+    const made = await j(await cc(D, '', 'POST', { kind: 'vat', title: 'Q3 VAT', details: 'Please prepare my VAT return for July to September.', from: '2026-07-01', to: '2026-09-30' }));
+    assert.equal(made.status, 201, JSON.stringify(made.body)); assert.equal(made.body.request.status, 'requested');
+    const id = made.body.request.id;
+    await emailTo(A.email, /New Concierge request/);
+    assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access before any quote');
+    // Other people see and change nothing
+    assert.equal((await j(await cc(B))).body.requests.length, 0, "someone else's requests listed");
+    assert.equal((await cc(B, `/${id}/cancel`, 'POST')).status, 404, "someone else cancelled it");
+    assert.equal((await ad(B)).status, 403); assert.equal((await ad(B, `/${id}/quote`, 'POST', { amount: 5, etaDays: 1, note: 'x' })).status, 403);
+    // The customer can't accept before a quote, or quote for themselves; the team can't start before acceptance
+    assert.equal((await cc(D, `/${id}/accept`, 'POST')).status, 409);
+    assert.equal((await ad(D, `/${id}/quote`, 'POST', { amount: 5, etaDays: 1, note: 'x' })).status, 403);
+    assert.equal((await ad(A, `/${id}/start`, 'POST')).status, 409, 'work started without a quote');
+    assert.equal((await ad(A, `/${id}/quote`, 'POST', { amount: 0, etaDays: 3, note: 'x' })).status, 400);
+    assert.equal((await ad(A, `/${id}/note`, 'POST', { note: 'Slow payer, be careful' })).status, 200);
+    const q = await j(await ad(A, `/${id}/quote`, 'POST', { amount: 180, etaDays: 3, note: 'Includes the return. Pay by bank transfer.' }));
+    assert.equal(q.status, 200, JSON.stringify(q.body)); assert.equal(q.body.request.status, 'quoted');
+    await emailTo(D.email, /Your Concierge quote/);
+    assert.equal((await ad(A, `/${id}/start`, 'POST')).status, 409, 'work started before acceptance');
+    // What the customer sees never includes the private note
+    const mine = (await j(await cc(D))).body.requests[0];
+    assert.equal(mine.internalNote, undefined, 'private note shown to the customer'); assert.equal(mine.quote.amount, 180); assert.ok(!JSON.stringify(mine).includes(A.email), "the team member's email was shown");
+    // Accept, start: the team member gets editor access, marked as a Concierge job, with an end date
+    assert.equal((await cc(D, `/${id}/accept`, 'POST')).status, 200);
+    const started = await j(await ad(A, `/${id}/start`, 'POST'));
+    assert.equal(started.status, 200, JSON.stringify(started.body)); assert.equal(started.body.request.status, 'in_progress');
+    const mem = await get(`workspace_members/${D.uid}_${A.uid}`);
+    assert.equal(mem.role, 'editor'); assert.equal(mem.concierge, true); assert.equal(mem.requestId, id); assert.ok(Date.parse(mem.expiresAt) > Date.now());
+    const team = (await j(await fetch(`${API}/api/team`, { headers: auth(D) }))).body;
+    assert.equal(team.members.find(m => m.memberUid === A.uid).concierge, true, 'the customer cannot tell a Concierge job from a person');
+    assert.ok((await j(await fetch(`${API}/api/team`, { headers: auth(A) }))).body.sharedWithMe.some(s => s.ownerUid === D.uid && s.concierge), 'the team member cannot open the books');
+    assert.ok((await j(await cc(D))).body.requests[0].teamAccess, 'the customer cannot see the access');
+    // The customer stops the access: it goes right away and the job waits
+    const stop = await j(await cc(D, `/${id}/stop-access`, 'POST'));
+    assert.equal(stop.status, 200); assert.equal(stop.body.request.status, 'accepted'); assert.equal(stop.body.request.teamAccess, undefined);
+    assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access left after the customer stopped it');
+    assert.equal((await cc(D, `/${id}/stop-access`, 'POST')).status, 409);
+    assert.equal((await ad(A, `/${id}/start`, 'POST')).status, 200); assert.ok(await get(`workspace_members/${D.uid}_${A.uid}`));
+    // Time limit: an access past its end date is ended by the job
+    const doc = await get(`concierge_requests/${id}`);
+    await put(`concierge_requests/${id}`, { ...doc, access: { ...doc.access, until: '2020-01-01T00:00:00.000Z' } });
+    const sweep = await j(await fetch(`${API}/api/jobs/marketing`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }));
+    assert.equal(sweep.status, 200); assert.equal(sweep.body.conciergeAccessEnded, 1);
+    assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access left after its time limit'); assert.equal((await get(`concierge_requests/${id}`)).status, 'accepted');
+    // Deliver: needs a note, ends access, then the customer completes
+    assert.equal((await ad(A, `/${id}/start`, 'POST')).status, 200);
+    assert.equal((await ad(A, `/${id}/deliver`, 'POST', { note: '  ' })).status, 400);
+    assert.equal((await cc(D, `/${id}/complete`, 'POST')).status, 409, 'completed before delivery');
+    const del = await j(await ad(A, `/${id}/deliver`, 'POST', { note: 'Return prepared. Please check the Q3 figures.' }));
+    assert.equal(del.status, 200); assert.equal(del.body.request.status, 'delivered');
+    assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access left after delivery');
+    await emailTo(D.email, /Delivered: Q3 VAT/);
+    assert.equal((await ad(A, `/${id}/paid`, 'POST', { method: 'bank', ref: 'TX1' })).status, 200);
+    assert.equal((await j(await cc(D))).body.requests[0].paid.amount, 180);
+    assert.equal((await cc(D, `/${id}/complete`, 'POST')).status, 200);
+    assert.equal((await cc(D, `/${id}/cancel`, 'POST')).status, 409, 'a completed request was cancelled');
+    // Limits: open requests per person, and payment first when switched on
+    const mkReq = t => cc(D, '', 'POST', { kind: 'payroll', title: t, details: 'Weekly pay run for four people.' });
+    assert.equal((await mkReq('One')).status, 201); const two = await j(await mkReq('Two')); assert.equal(two.status, 201);
+    assert.equal((await mkReq('Three')).status, 409, 'more open requests than allowed');
+    assert.equal((await setC({ enabled: true, maxOpenPerUser: 2, accessDays: 30, requirePaymentFirst: true })).status, 200);
+    const tid = two.body.request.id;
+    assert.equal((await ad(A, `/${tid}/quote`, 'POST', { amount: 90, etaDays: 2, note: 'Per run.' })).status, 200);
+    assert.equal((await cc(D, `/${tid}/accept`, 'POST')).status, 200);
+    assert.equal((await ad(A, `/${tid}/start`, 'POST')).status, 409, 'work started without payment');
+    assert.equal((await ad(A, `/${tid}/paid`, 'POST', { method: 'cash' })).status, 200);
+    assert.equal((await ad(A, `/${tid}/start`, 'POST')).status, 200);
+    // Closing ends access; switching the module off stops new requests but the team can still finish
+    assert.equal((await ad(A, `/${tid}/close`, 'POST')).status, 200); assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access left after closing');
+    assert.equal((await setC({ enabled: false })).status, 200);
+    assert.equal((await cc(D)).status, 503); assert.equal((await ad(A)).status, 200, 'the team lost the queue when the module went off');
+  });
   await check('bookings module: off by default, set up, resources, plan limits, availability and calendar', async () => {
     const eng = (who, path, method = 'GET', body) => fetch(`${API}/api/engine${path}`, { method, headers: auth(who), body: body === undefined ? undefined : JSON.stringify(body) });
     const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;

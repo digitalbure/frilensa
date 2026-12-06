@@ -17,6 +17,7 @@ export interface ModuleSettings {
   projects: { enabled: boolean };
   bookkeeping: { enabled: boolean };
   bookingEngine: { enabled: boolean; freeResources: number; freeBookingsPerMonth: number; proResources: number; proBookingsPerMonth: number };
+  concierge: { enabled: boolean; maxOpenPerUser: number; accessDays: number; requirePaymentFirst: boolean };
 }
 export type ModuleId = keyof ModuleSettings;
 
@@ -35,7 +36,9 @@ export const DEFAULT_MODULES: ModuleSettings = {
   projects: { enabled: true },
   bookkeeping: { enabled: true },
   // Off until a super admin switches it on; each business then sets it up the first time it opens the Bookings tab.
-  bookingEngine: { enabled: false, freeResources: 3, freeBookingsPerMonth: 15, proResources: 25, proBookingsPerMonth: 300 }
+  bookingEngine: { enabled: false, freeResources: 3, freeBookingsPerMonth: 15, proResources: 25, proBookingsPerMonth: 300 },
+  // Off until a super admin switches it on: the done-for-you service is run by people, so it opens when the team is ready for requests.
+  concierge: { enabled: false, maxOpenPerUser: 3, accessDays: 30, requirePaymentFirst: false }
 };
 
 type Field = { key: string; label: string; help?: string } & ({ type: 'bool' } | { type: 'number'; min: number; max: number; zeroMeans?: string });
@@ -103,6 +106,15 @@ export const MODULE_INFO: Record<ModuleId, { name: string; description: string; 
       { key: 'freeBookingsPerMonth', label: 'Free plan: bookings a month', type: 'number', min: 1, max: 100000 },
       { key: 'proResources', label: 'Pro plan: bookable things', type: 'number', min: 1, max: 1000 },
       { key: 'proBookingsPerMonth', label: 'Pro plan: bookings a month', type: 'number', min: 1, max: 100000 }
+    ]
+  },
+  concierge: {
+    name: 'Concierge (done for you)', description: 'People ask the Frilensa team to do a job for them: bookkeeping catch-up, invoicing, VAT prep, payroll, services and bookings setup. The team quotes it, and works in their books only after they accept, for a limited time they can end.',
+    off: 'The Concierge section is hidden and new requests stop. Requests already made are kept and the team can still finish them in Admin.',
+    fields: [
+      { key: 'maxOpenPerUser', label: 'Open requests per person', type: 'number', min: 1, max: 20 },
+      { key: 'accessDays', label: 'Days the team can work in their books', type: 'number', min: 1, max: 90, help: 'Access ends when the work is delivered, cancelled or this many days after it starts.' },
+      { key: 'requirePaymentFirst', label: 'Payment before work starts', type: 'bool', help: 'On: the team can only start once you have marked the request as paid.' }
     ]
   }
 };

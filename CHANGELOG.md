@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.57.0] - 2026-12-06
+
+### Added
+- **Concierge: we do it for you** (Settings → Concierge, once switched on). Ask the Frilensa team to do a job in your books: bookkeeping catch-up, invoicing and chasing, VAT and tax filing prep, payroll runs, products and services setup, or bookings setup. You get a quote first and nothing starts until you accept.
+- The team only works in your books after you accept and they start, for a limited time (30 days at most by default). It ends when they deliver, and you can stop it any time with one tap. It shows in Settings → Team and accountant as a "Concierge job".
+- You are emailed when your quote is ready, work starts, and your job is delivered; you check it and mark it complete. Payment is arranged with the team and recorded by them.
+- **For admins:** Admin → Concierge is the team's queue: send a quote, start work, deliver, record payment and keep a private note. Admin → Modules has the on/off switch, how many open requests a person can have, how long access lasts, and whether payment is needed before work starts.
+
 ## [4.56.0] - 2026-12-06
 
 ### Added

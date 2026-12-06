@@ -4,9 +4,9 @@ import type { SharedWorkspace } from './db';
 // tab only; the server is asked each time whether they still have access, and with what role.
 
 export type TeamRole = 'viewer' | 'editor';
-export interface TeamMember { memberUid: string; email: string; name: string; role: TeamRole; addedAt: string }
+export interface TeamMember { memberUid: string; email: string; name: string; role: TeamRole; addedAt: string; concierge?: boolean }
 export interface TeamInvite { id: string; email: string; role: TeamRole; createdAt: string; expiresAt: string }
-export interface SharedBooks { ownerUid: string; ownerName: string; ownerEmail: string; role: TeamRole; addedAt: string }
+export interface SharedBooks { ownerUid: string; ownerName: string; ownerEmail: string; role: TeamRole; addedAt: string; concierge?: boolean }
 export interface TeamState { members: TeamMember[]; invites: TeamInvite[]; sharedWithMe: SharedBooks[] }
 
 export const ROLE_NAMES: Record<TeamRole, { name: string; can: string }> = {

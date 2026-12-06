@@ -14,7 +14,7 @@ import {
   Briefcase, Building2, Waves, Smartphone, Wifi, CheckCircle2, Wand2, Image as ImageIcon,
   Cloud, MessageCircle, Share2, AtSign, X, ExternalLink, Hash, Link2,
   Clock, Timer, Lock, DollarSign, Coins, ArrowRightLeft, Calculator, Mail, Send,
-  Users, Gauge, CreditCard, KeyRound, Webhook, Hash as HashIcon
+  Users, Gauge, CreditCard, KeyRound, Webhook, Hash as HashIcon, ConciergeBell
 } from 'lucide-react';
 import { CRMData, UserProfile, Business, FeeConfig, TaxConfig, BusinessSocial, SocialPlatform } from '../types';
 import { INITIAL_CRM_DATA } from '../data/mockData';
@@ -39,6 +39,7 @@ import { workspaceFromFile } from '../lib/dataExport';
 import { sharedWorkspace } from '../lib/db';
 import BusinessListCard from './BusinessListCard';
 import TransferBusinessCard from './TransferBusinessCard';
+import ConciergeCard from './ConciergeCard';
 import { removeBusiness } from '../lib/removeBusiness';
 
 const CATEGORY_PRESETS: Record<string, { label: string; value: string; isPreset: boolean }[]> = {
@@ -2358,6 +2359,12 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
         hidden: !modules.api?.enabled, render: () => (
 <>
 <ModuleGuard id="api"><ApiKeysCard /></ModuleGuard>
+</>
+      ) },
+      { id: 'concierge', label: 'Concierge (done for you)', icon: ConciergeBell, group: 'Account', description: 'Ask the Frilensa team to do bookkeeping, invoicing, VAT, payroll or setup for you', keywords: 'concierge done for you help bookkeeping catch up vat payroll setup service quote',
+        hidden: !modules.concierge?.enabled || !!sharedWorkspace(), render: () => (
+<>
+<ModuleGuard id="concierge"><ConciergeCard /></ModuleGuard>
 </>
       ) },
       { id: 'webhooks', label: 'Webhooks', icon: Webhook, group: 'Connections', description: 'Tell other apps when bookings and documents change', keywords: 'webhook events integration',

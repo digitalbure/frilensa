@@ -72,6 +72,9 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ Email transcript (needs email set up on the server: Resend, or SendGrid).
 - ✅ Reachable on phones from the "AI" tab. *(3.3.0)*
 
+### Concierge
+- ✅ Concierge Mode (`server/concierge.ts`, `docs/CONCIERGE.md`, Settings → Concierge, Admin → Concierge; off until switched on in Admin → Modules): ask the Frilensa team to do bookkeeping catch-up, invoicing and chasing, VAT prep, payroll runs, services setup or bookings setup. The team quotes, the customer accepts (their consent), a team member works in their books through time-limited Team access the customer can stop at any time, delivers, and payment is recorded by hand. *(4.57.0)*
+
 ### Marketplace
 - ✅ Marketplace (`server/marketplace.ts`, `src/components/marketplace/`, taxonomy in `src/lib/marketplaceTaxonomy.ts`): gear to rent or buy and services, searchable and filterable by industry, category and town; public at `/marketplace`. Listings and photos are server-only (`marketplace_listings`, photos in `FILES_BUCKET` under `marketplace/`); a user's first listing waits for admin review (`marketplace_sellers` marks trusted sellers). Requests for a user's listing become booking requests in their inbox (`quote_requests`, channel `marketplace`); requests for listings Frilensa manages as an agent go to `marketplace_requests`, where admins track progress and commission. *(4.8.0)*
 

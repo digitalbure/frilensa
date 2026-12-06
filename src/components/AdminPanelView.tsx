@@ -5,8 +5,9 @@ import AdminAccessView from './AdminAccessView';
 import AdminWorkspacesView from './AdminWorkspacesView';
 import AdminOverview, { type AdminStats } from './AdminOverview';
 import AdminMarketingView from './AdminMarketingView';
+import AdminConciergeView from './AdminConciergeView';
 import SectionedLayout, { openSection, type LayoutSection } from './SectionedLayout';
-import { Megaphone, LayoutDashboard, BookOpen, Bug, Users as UsersIcon, KeyRound as KeyIcon, Wallet as WalletIcon, Layers as LayersIcon, Percent as PercentIcon, Palette as PaletteIcon, Store as StoreIcon, BarChart3 as ChartIcon } from 'lucide-react';
+import { ConciergeBell, Megaphone, LayoutDashboard, BookOpen, Bug, Users as UsersIcon, KeyRound as KeyIcon, Wallet as WalletIcon, Layers as LayersIcon, Percent as PercentIcon, Palette as PaletteIcon, Store as StoreIcon, BarChart3 as ChartIcon } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -97,7 +98,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   const [newFeeDesc, setNewFeeDesc] = useState('');
   
   // Navigation Tabs within Admin Panel
-  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics' | 'marketing' | 'ai'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'tenants' | 'billing' | 'directory' | 'errors' | 'marketplace' | 'modules' | 'analytics' | 'marketing' | 'ai' | 'concierge'>(() => (new URLSearchParams(window.location.search).get('admin') as any) || 'overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
@@ -691,6 +692,11 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
     { id: 'marketing', label: 'Marketing', icon: Megaphone, group: 'Growth', description: 'The Marketing Brain: campaigns and on-brand prompts for socials, built from the app itself', keywords: 'marketing campaigns social ads prompts brand kit higgsfield', render: () => (
 <>
           <AdminMarketingView showToast={showToast} />
+</>
+    ) },
+    { id: 'concierge', label: 'Concierge', icon: ConciergeBell, group: 'Accounts', description: 'Done-for-you requests: quote, start work in a customer\'s books, deliver and record payment', keywords: 'concierge done for you service requests quote bookkeeping vat payroll', render: () => (
+<>
+          <AdminConciergeView showToast={showToast} />
 </>
     ) },
     { id: 'taxes_fees', label: 'Taxes and fees', icon: PercentIcon, group: 'Platform', description: 'VAT, withholding, payroll rates and platform fees', keywords: 'vat tax fees withholding fnpf paye', render: () => (

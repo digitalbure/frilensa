@@ -49,9 +49,9 @@ export function createTeamRouter() {
     ]);
     const now = Date.now();
     res.json({
-      members: members.docs.map(d => { const m = d.data(); return { memberUid: m.memberUid, email: m.email, name: m.name || "", role: m.role, addedAt: m.addedAt }; }),
+      members: members.docs.map(d => { const m = d.data(); return { memberUid: m.memberUid, email: m.email, name: m.name || "", role: m.role, addedAt: m.addedAt, concierge: !!m.concierge }; }),
       invites: invites.docs.map(d => d.data()).filter(i => i.expiresAt > now).map(i => ({ id: i.id, email: i.email, role: i.role, createdAt: i.createdAt, expiresAt: new Date(i.expiresAt).toISOString() })),
-      sharedWithMe: shared.docs.map(d => { const m = d.data(); return { ownerUid: m.ownerUid, ownerName: m.ownerName, ownerEmail: m.ownerEmail, role: m.role, addedAt: m.addedAt }; })
+      sharedWithMe: shared.docs.map(d => { const m = d.data(); return { ownerUid: m.ownerUid, ownerName: m.ownerName, ownerEmail: m.ownerEmail, role: m.role, addedAt: m.addedAt, concierge: !!m.concierge }; })
     });
   }));
 
@@ -69,7 +69,7 @@ export function createTeamRouter() {
     ]);
     if (members.docs.some(d => d.data().email === email)) throw new TeamError(409, "They already have access.");
     const live = invites.docs.filter(d => d.data().expiresAt > Date.now());
-    if (members.size + live.filter(d => d.data().email !== email).length >= MAX_TEAM) throw new TeamError(400, `You can share your books with up to ${MAX_TEAM} people.`);
+    if (members.docs.filter(d => !d.data().concierge).length + live.filter(d => d.data().email !== email).length >= MAX_TEAM) throw new TeamError(400, `You can share your books with up to ${MAX_TEAM} people.`);
     // A new invite to the same email replaces the old one.
     const batch = db().batch();
     invites.docs.filter(d => d.data().email === email || d.data().expiresAt <= Date.now()).forEach(d => batch.delete(d.ref));
