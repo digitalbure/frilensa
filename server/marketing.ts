@@ -17,7 +17,7 @@ import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
-import { buildBrandKit, buildCampaign, checkBrief, checkDraft, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
+import { buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
 
 // The Marketing Brain (Admin → Marketing). Admin-only: the brand kit (assembled live from the app's own
 // sources), the marketing profile the admin edits (platform/marketing), and saved campaigns
@@ -87,7 +87,7 @@ async function signupsFor(slug: string, channels: string[]) {
 /** /api/admin/marketing: admins only. */
 export function createAdminMarketingRouter() {
   const router = express.Router();
-  router.use(requireUser, requireAdmin, rateLimit({ name: "admin-marketing", max: 120, windowMs: 60_000 }));
+  router.use(requireUser, requireAdmin, rateLimit({ name: "admin-marketing", max: Number(process.env.ADMIN_MARKETING_LIMIT) || 120, windowMs: 60_000 }));
 
   router.get("/kit", wrap(async (_req, res) => { res.json({ kit: await currentBrandKit() }); }));
 
@@ -129,12 +129,84 @@ export function createAdminMarketingRouter() {
   router.get("/campaigns/:slug", wrap(async (req, res) => {
     const snap = await getAdminDb().collection(CAMPAIGNS).doc(String(req.params.slug).slice(0, 80)).get();
     if (!snap.exists) throw new MarketingError(404, "Campaign not found.");
-    const row = snap.data() as { brief: CampaignBrief };
+    const row = snap.data() as SavedRow;
     const kit = await currentBrandKit();
     const problem = checkBrief(row.brief, kit);
     if (problem) throw new MarketingError(409, `This campaign no longer fits the brand kit: ${problem}`);
-    const campaign = buildCampaign(kit, row.brief);
-    res.json({ campaign, signups: await signupsFor(campaign.slug, row.brief.channels), drafts: (snap.data() as any).drafts?.posts || [] });
+    const campaign = buildCampaign(kit, row.brief, { slug: row.slug || snap.id, edits: row.concepts });
+    res.json({ campaign, signups: await signupsFor(campaign.slug, row.brief.channels), drafts: row.drafts?.posts || [], concepts: row.concepts || {} });
+  }));
+
+  // Change the details of a saved campaign: its name, audience, feature or version, offer and notes. The start date,
+  // channels and length stay as planned (they decide the posts, their numbers and the links); to change those, plan a new campaign.
+  router.patch("/campaigns/:slug", wrap(async (req, res) => {
+    const { ref, row, kit } = await loadSaved(String(req.params.slug));
+    const b = req.body || {};
+    const str = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : undefined;
+    const next: CampaignBrief = { ...row.brief };
+    if (b.name !== undefined) next.name = str(b.name, 80) || "";
+    if (b.audienceId !== undefined) next.audienceId = str(b.audienceId, 60) || "";
+    if (b.focus !== undefined) next.focus = str(b.focus, 400) || undefined;
+    if (b.releaseVersion !== undefined) next.releaseVersion = str(b.releaseVersion, 30) || undefined;
+    if (b.offer !== undefined) next.offer = str(b.offer, 200) || undefined;
+    if (b.notes !== undefined) next.notes = str(b.notes, 1000) || undefined;
+    Object.keys(next).forEach(k => (next as any)[k] === undefined && delete (next as any)[k]);
+    const problem = checkBrief(next, kit);
+    if (problem) throw new MarketingError(400, problem);
+    await ref.update({ brief: next, slug: row.slug || ref.id, briefUpdatedAt: new Date().toISOString(), briefUpdatedBy: req.user!.email || "" });
+    const campaign = buildCampaign(kit, next, { slug: row.slug || ref.id, edits: row.concepts });
+    res.json({ campaign, drafts: row.drafts?.posts || [], concepts: row.concepts || {} });
+  }));
+
+  // Change one post's concept by hand (its date, angle, notes, feature, visual or video idea), or put it back to the plan.
+  // Nothing already approved or scheduled changes: those use the written copy, not the concept.
+  router.put("/campaigns/:slug/concepts/:n", wrap(async (req, res) => {
+    const { ref, row, kit, campaign } = await loadSaved(String(req.params.slug));
+    const n = String(Math.round(Number(req.params.n)));
+    const planned = campaign.posts.find(p => String(p.n) === n);
+    if (!planned) throw new MarketingError(404, "No such post in this campaign.");
+    const concepts = { ...(row.concepts || {}) };
+    if (req.body?.reset === true) delete concepts[n];
+    else {
+      const edit = cleanConceptEdit(req.body);
+      if (typeof edit === "string") throw new MarketingError(400, edit);
+      concepts[n] = { ...(concepts[n] || {}), ...edit, editedAt: new Date().toISOString(), editedBy: req.user!.email || "" };
+    }
+    await ref.update({ concepts });
+    const rebuilt = buildCampaign(kit, row.brief, { slug: row.slug || ref.id, edits: concepts });
+    const post = rebuilt.posts.find(p => String(p.n) === n)!;
+    res.json({ post, concepts, flags: concepts[n] ? checkConcept(concepts[n], kit, row.brief.offer) : [], campaign: rebuilt });
+  }));
+
+  // Claude improves one post's concept. It only suggests: nothing is saved until a person applies it.
+  router.post("/campaigns/:slug/concepts/:n/enhance", rateLimit({ name: "marketing-concepts", max: 40, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
+    if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new MarketingError(503, "Enhancing needs the Claude API key on the server (the same key the assistant uses).");
+    const { row, kit, campaign } = await loadSaved(String(req.params.slug));
+    const post = campaign.posts.find(p => p.n === Math.round(Number(req.params.n)));
+    if (!post) throw new MarketingError(404, "No such post in this campaign.");
+    const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim().slice(0, 500) : "";
+    await assertAiBudget();
+    const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_concepts" }, () => anthropic().beta.messages.create({
+      model: DRAFT_MODEL(),
+      max_tokens: 4000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: CONCEPT_SCHEMA as any } },
+      system: [{ type: "text", text: conceptSystemPrompt(kit), cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: conceptUserPrompt(campaign, post, instruction) }]
+    }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
+      if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
+      if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
+      if (err instanceof Anthropic.APIError) throw new MarketingError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}). Try again in a minute.`);
+      throw err;
+    });
+    if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to change this concept. Change the instruction and try again.");
+    let parsed: any;
+    try { parsed = JSON.parse(response.content.map((c: any) => c.type === "text" ? c.text : "").join("")); } catch { throw new MarketingError(502, "Claude's reply couldn't be read. Try again."); }
+    const cleaned = cleanConceptEdit({ angle: parsed?.angle, angleBrief: parsed?.angleBrief, feature: parsed?.feature, visualPrompt: parsed?.visualPrompt, ...(parsed?.videoPrompt ? { videoPrompt: parsed.videoPrompt } : {}) });
+    if (typeof cleaned === "string") throw new MarketingError(502, "Claude's reply was incomplete. Try again.");
+    const fields = cleaned;
+    res.json({ suggestion: fields, flags: checkConcept(fields, kit, row.brief.offer) });
   }));
 
   // Claude writes the next batch of posts (up to DRAFT_BATCH), or rewrites the listed ones (`redo`). Approved
@@ -344,15 +416,16 @@ export function createAdminMarketingRouter() {
   return router;
 }
 
-async function loadSaved(slug: string): Promise<{ ref: FirebaseFirestore.DocumentReference; row: { brief: CampaignBrief; drafts?: { posts: DraftPost[] } }; kit: BrandKit; campaign: Campaign }> {
+type SavedRow = { slug: string; brief: CampaignBrief; drafts?: { posts: DraftPost[] }; concepts?: Record<string, ConceptEdit> };
+async function loadSaved(slug: string): Promise<{ ref: FirebaseFirestore.DocumentReference; row: SavedRow; kit: BrandKit; campaign: Campaign }> {
   const ref = getAdminDb().collection(CAMPAIGNS).doc(slug.slice(0, 80));
   const snap = await ref.get();
   if (!snap.exists) throw new MarketingError(404, "Campaign not found.");
-  const row = snap.data() as { brief: CampaignBrief; drafts?: { posts: DraftPost[] } };
+  const row = snap.data() as SavedRow;
   const kit = await currentBrandKit();
   const problem = checkBrief(row.brief, kit);
   if (problem) throw new MarketingError(409, `This campaign no longer fits the brand kit: ${problem}`);
-  return { ref, row, kit, campaign: buildCampaign(kit, row.brief) };
+  return { ref, row, kit, campaign: buildCampaign(kit, row.brief, { slug: row.slug || slug, edits: row.concepts }) };
 }
 
 function briefFrom(raw: any): CampaignBrief {

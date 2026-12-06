@@ -20,7 +20,7 @@ Where Frilensa is and what comes next. Versions refer to `CHANGELOG.md`. Update 
 | --- | --- | --- |
 | **M8 Private beta** | Work through `docs/LAUNCH_CHECKLIST.md`; switch on the request form, Turnstile and the Bookings module; set Cloud Run to 1 GiB, min 1 instance, max about 5; invite the first testers | Mostly operator steps. Watch Firestore reads and AI spend for the first week |
 | **M9 Your data** | Data export and backup (#26) shipped in 4.53.0 and transferring a business (#25) in 4.54.0 | Needed before wider sign-up |
-| **M10 Marketing control** | Edit campaigns and concepts by hand, then AI enhance (#19) | |
+| **M10 Marketing control** | Edit campaigns and concepts by hand, then AI enhance (#19): shipped in 4.56.0 | |
 | **M11 Concierge Mode** | Done-for-you service layer on top of the app | After the AI cost controls shipped in M7 |
 | **M12 Native apps** | Plan Android and iOS (#20), then the iOS build (#21) | iOS built on a Mac and tested on iPhone 16 Pro and Pro Max |
 | **M13 Wider launch** | Open sign-up beyond invites, publish plans and prices, reconsider the tool comparison text | Plans and prices stay off the landing page during the beta |

@@ -71,6 +71,22 @@ facebook | instagram | tiktok | linkedin | x, `startDate`, `weeks` 1–12, and `
 The slug is `<name>-<yymmdd of the start>`. Saved campaigns are rebuilt from their brief with today's kit when
 opened, so prompts always reflect the current app.
 
+### Editing a campaign and its post ideas (4.56.0)
+
+- **Details** (`PATCH /campaigns/:slug`): name, audience, feature or version, offer and notes. A rename keeps the
+  campaign's slug, so links and sign-up credit never change. The start date, channels and length decide the posts,
+  their numbers and the links, so they cannot be edited: plan a new campaign for those.
+- **Post ideas** (`PUT /campaigns/:slug/concepts/:n`): per post, the date, idea (angle), notes, feature, picture or
+  video brief and video idea. Edits are kept by post number (`marketing_campaigns.concepts`) and applied on top of the
+  rebuilt plan, so the copy and creative prompts follow them. If the picture brief wasn't written by hand it is rebuilt
+  from the edited idea. `{ reset: true }` puts a post back to the plan. Edited ideas are checked in code
+  (`checkConcept`: avoided words, claims, numbers not in the kit) and only warn.
+- **Improve with Claude** (`POST /campaigns/:slug/concepts/:n/enhance`, feature `marketing_concepts`): Claude returns a better
+  idea, feature and briefs (structured output, brand kit in the cached system prompt, an optional note from the
+  admin). It is a suggestion: nothing is saved until the admin presses "Use this", then Save. No one's data is sent.
+- Concept edits never change what was written or approved: a post's copy, its approval and its schedule stay as they are,
+  and the editor tells the admin when a post's copy is older than its idea so they can rewrite it.
+
 ## Counting results
 
 The app remembers `utm_campaign` and `utm_source` on the first visit (30 days, first link wins) and sends them

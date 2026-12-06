@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 const P = 'frilensa-e2e', AUTH = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', API = 'http://127.0.0.1:3300';
 const results = [];
-const check = async (name, fn) => { try { await fn(); results.push(['PASS', name]); } catch (e) { results.push(['FAIL', name, e.message]); } };
+const check = async (name, fn) => { try { await fn(); results.push(['PASS', name]); } catch (e) { results.push(['FAIL', name, e.message + ' @ ' + String(e.stack || '').split('\n').find(l => l.includes('server.e2e')) ]); } };
 const j = async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) });
 
 // --- users in the Auth emulator (verified emails) ---
@@ -153,6 +153,10 @@ const fakeClaude = http.createServer((req, res) => {
       const ideas = [idea({ title: 'Christmas close-out' }), idea({ title: 'El Niño water saving', type: 'trend', boldness: 'outrageous', sourceTitle: 'El Niño update', sourceUrl: 'https://news.example.com/elnino', sourceDate: '2026-12-01' }), idea({ title: 'New tax rule', type: 'compliance', sourceUrl: 'https://invented.example.com/rule' })];
       const blocks = searching ? [{ type: 'server_tool_use', id: 'srv1', name: 'web_search', input: { query: 'Fiji small business news' } }, { type: 'web_search_tool_result', tool_use_id: 'srv1', content: [{ type: 'web_search_result', url: 'https://news.example.com/elnino', title: 'El Niño update', page_age: 'December 1, 2026' }] }] : [];
       out = reply([...blocks, { type: 'text', text: JSON.stringify({ ideas }) }]); out.usage = { input_tokens: 5000, output_tokens: 5000, cache_read_input_tokens: 0, server_tool_use: { web_search_requests: searching ? 2 : 0 } };
+    } else if (r.output_config?.format?.schema?.properties?.angleBrief) {
+      // Marketing Brain concepts: a better idea; a request asking for REVOLUTIONARY gets an avoided word back to be flagged.
+      const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
+      out = reply([{ type: 'text', text: JSON.stringify({ angle: 'Paid before Christmas', angleBrief: /REVOLUTIONARY/.test(text) ? 'A revolutionary way to bill' : 'Get your last invoices out and paid before the holidays.', feature: 'Pay now with PayPal and card', visualPrompt: 'A phone showing a paid invoice, warm light.', videoPrompt: '' }) }]);
     } else if (r.output_config?.format) {
       // Marketing Brain drafts: one entry per numbered post in the request; post 2 carries problems to flag.
       const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
@@ -228,7 +232,7 @@ const waitHook = async (match, ms = 5000) => {
 
 // --- start the real server against the emulators ---
 try { await fetch(`${API}/api/health`); console.error('Port 3300 is already in use; stop that process and rerun.'); process.exit(1); } catch {}
-const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_MARKETING_LIMIT: '2000', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 
@@ -1345,6 +1349,44 @@ try {
     assert.equal(one.status, 200); assert.equal(one.body.signups.total, 1); assert.equal(one.body.campaign.posts.length, 10);
     assert.equal((await mk(A, '/campaigns/crew-launch-270104', 'DELETE')).status, 200);
     assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0);
+  });
+  await check('Marketing Brain editing: details and post ideas by hand, and Claude only suggests', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const brief = { name: 'Edit test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-04-05', weeks: 1 };
+    assert.equal((await mk(A, '/campaigns', 'POST', { brief })).status, 201);
+    const slug = 'edit-test-270405';
+    assert.equal((await mk(B, `/campaigns/${slug}`, 'PATCH', { notes: 'x' })).status, 403, 'a non-admin edited');
+    // Details: renaming keeps the links; dates, channels and length can't be changed this way
+    const pt = await j(await mk(A, `/campaigns/${slug}`, 'PATCH', { name: 'Renamed edit test', offer: 'Pro free in January', notes: 'Tie it to the new year', startDate: '2027-09-09', weeks: 9, channels: ['x'] }));
+    assert.equal(pt.status, 200, JSON.stringify(pt.body)); assert.equal(pt.body.campaign.slug, slug, 'the slug moved with the name');
+    assert.equal(pt.body.campaign.brief.name, 'Renamed edit test'); assert.equal(pt.body.campaign.brief.startDate, '2027-04-05'); assert.equal(pt.body.campaign.brief.weeks, 1); assert.deepEqual(pt.body.campaign.brief.channels, ['facebook']);
+    assert.ok(pt.body.campaign.posts.every(p => p.link.includes(`utm_campaign=${slug}`)), 'links changed');
+    assert.equal((await mk(A, `/campaigns/${slug}`, 'PATCH', { name: '  ' })).status, 400); assert.equal((await mk(A, `/campaigns/${slug}`, 'PATCH', { audienceId: 'nobody' })).status, 400);
+    const first = pt.body.campaign.posts[0];
+    // Concepts
+    assert.equal((await mk(A, `/campaigns/${slug}/concepts/99`, 'PUT', { angle: 'x' })).status, 404);
+    assert.equal((await mk(A, `/campaigns/${slug}/concepts/${first.n}`, 'PUT', { angle: '' })).status, 400); assert.equal((await mk(A, `/campaigns/${slug}/concepts/${first.n}`, 'PUT', {})).status, 400);
+    const put = await j(await mk(A, `/campaigns/${slug}/concepts/${first.n}`, 'PUT', { angle: 'Quote to cash', angleBrief: 'A revolutionary way to bill', feature: 'WhatsApp reminders' }));
+    assert.equal(put.status, 200, JSON.stringify(put.body)); assert.equal(put.body.post.angle, 'Quote to cash'); assert.equal(put.body.post.edited, true);
+    assert.match(put.body.post.visualPrompt, /Idea: Quote to cash/); assert.match(put.body.flags.join(' '), /revolutionary/, 'an avoided word was not flagged');
+    const got = await j(await mk(A, `/campaigns/${slug}`));
+    assert.equal(got.body.campaign.posts[0].angle, 'Quote to cash'); assert.ok(got.body.concepts[first.n].editedBy); assert.ok(got.body.campaign.posts.slice(1).every(p => !p.edited));
+    assert.match(got.body.campaign.copyPrompt, /Angle: Quote to cash/);
+    // Claude suggests; nothing is saved until a person applies it
+    const before = claudeCalls.length;
+    assert.equal((await mk(B, `/campaigns/${slug}/concepts/${first.n}/enhance`, 'POST', {})).status, 403);
+    const en = await j(await mk(A, `/campaigns/${slug}/concepts/${first.n}/enhance`, 'POST', { instruction: 'make it seasonal' }));
+    assert.equal(en.status, 200, JSON.stringify(en.body)); assert.equal(en.body.suggestion.angle, 'Paid before Christmas'); assert.equal(en.body.suggestion.videoPrompt, undefined, 'an empty video idea was kept');
+    const call = claudeCalls[before];
+    assert.equal(call.model, 'claude-opus-5-5'); assert.equal(call.output_config.format.type, 'json_schema'); assert.equal(call.system[0].cache_control.type, 'ephemeral'); assert.match(call.messages[0].content, /make it seasonal/); assert.ok(!JSON.stringify(call).includes(B.email), "someone's data sent to Claude");
+    assert.equal((await j(await mk(A, `/campaigns/${slug}`))).body.campaign.posts[0].angle, 'Quote to cash', 'a suggestion was saved without being applied');
+    const bad = await j(await mk(A, `/campaigns/${slug}/concepts/${first.n}/enhance`, 'POST', { instruction: 'REVOLUTIONARY' }));
+    assert.match(bad.body.flags.join(' '), /revolutionary/, 'a suggestion with an avoided word was not flagged');
+    // Back to the plan
+    const reset = await j(await mk(A, `/campaigns/${slug}/concepts/${first.n}`, 'PUT', { reset: true }));
+    assert.equal(reset.status, 200); assert.equal(reset.body.post.edited, undefined); assert.equal(reset.body.post.angle, first.angle); assert.deepEqual(reset.body.concepts, {});
+    assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
   });
   await check('Marketing Brain drafts: Claude writes each post, the server checks it, and a person approves it', async () => {
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });

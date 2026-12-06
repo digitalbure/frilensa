@@ -97,4 +97,37 @@ const up = draftUserPrompt(big, [1, 2], "shorter please");
 assert.match(up, /Write these 2 posts/); assert.match(up, /^1\. /m); assert.match(up, /Change requested for this round: shorter please/); assert.match(up, /There is no special offer/);
 assert.deepEqual((DRAFT_SCHEMA as any).properties.posts.items.required, ["n", "hook", "copy", "hashtags", "altText"]);
 
+// ---------- Editing concepts by hand ----------
+import { cleanConceptEdit, checkConcept, conceptSystemPrompt, conceptUserPrompt, CONCEPT_SCHEMA } from "../src/lib/marketingBrain";
+assert.equal(cleanConceptEdit({}), "Nothing to change.");
+assert.match(cleanConceptEdit({ angle: "   " }) as string, /can't be empty/);
+assert.match(cleanConceptEdit({ date: "next week" }) as string, /valid date/);
+assert.match(cleanConceptEdit({ angle: 5 }) as string, /must be text/);
+const ce = cleanConceptEdit({ angle: "  Quote to cash  ", date: "2027-01-06", junk: "x", angleBrief: "x".repeat(900) }) as any;
+assert.equal(ce.angle, "Quote to cash"); assert.equal(ce.date, "2027-01-06"); assert.equal(ce.angleBrief.length, 400); assert.equal(ce.junk, undefined);
+
+const orig = c.posts[2];
+const edited = buildCampaign(kit, c.brief, { slug: "kept-slug", edits: { [String(orig.n)]: { angle: "Quote to cash", feature: "WhatsApp reminders", date: "2027-01-06" } } });
+assert.equal(edited.slug, "kept-slug", "a renamed campaign keeps its links");
+assert.ok(edited.posts.every(p => p.link.includes("utm_campaign=kept-slug")));
+const ep = edited.posts.find(p => p.n === orig.n)!;
+assert.equal(ep.angle, "Quote to cash"); assert.equal(ep.date, "2027-01-06"); assert.equal(ep.edited, true);
+assert.match(ep.visualPrompt, /Idea: Quote to cash/); assert.match(ep.visualPrompt, /Show: WhatsApp reminders/, "the visual prompt follows the edited concept");
+assert.match(edited.copyPrompt, /Angle: Quote to cash/, "the copy prompt follows the edit");
+assert.ok(edited.posts.filter(p => p.n !== orig.n).every(p => !p.edited), "other posts untouched");
+assert.equal(edited.posts.length, c.posts.length); assert.deepEqual(edited.posts.map(p => p.n), c.posts.map(p => p.n), "numbers stay put");
+const hand = buildCampaign(kit, c.brief, { edits: { [String(orig.n)]: { visualPrompt: "A hand-drawn logo wall", videoPrompt: "Three shots" } } }).posts.find(p => p.n === orig.n)!;
+assert.equal(hand.visualPrompt, "A hand-drawn logo wall"); assert.equal(hand.videoPrompt, "Three shots");
+assert.equal(buildCampaign(kit, c.brief, { edits: { "999": { angle: "ghost" } } }).posts.length, c.posts.length, "an edit for a missing post is ignored");
+
+assert.deepEqual(checkConcept({ angle: "Quote to cash", visualPrompt: "Vertical (9:16) video, 10–20 seconds, colour #0284C7, at most 7 words" }, kit), [], "ratios, colours and timings are not claims");
+assert.match(checkConcept({ angleBrief: "A revolutionary way to bill" }, kit).join(" "), /revolutionary/);
+assert.match(checkConcept({ angleBrief: "Save 40% on tax" }, kit).join(" "), /40%/);
+assert.ok(!checkConcept({ angleBrief: "Save 40% on tax" }, kit, "Save 40% this month").length, "an approved offer's numbers are fine");
+
+assert.match(conceptSystemPrompt(kit), /Pay now with PayPal and card/); assert.match(conceptSystemPrompt(kit), /do not write the post copy/);
+const cu = conceptUserPrompt(c, c.posts[0], "make it about reminders");
+assert.match(cu, /number 1,/); assert.match(cu, /The team asks: make it about reminders/); assert.match(cu, /There is no special offer/);
+assert.deepEqual((CONCEPT_SCHEMA as any).required, ["angle", "angleBrief", "feature", "visualPrompt", "videoPrompt"]);
+
 console.log("marketing brain checks passed");

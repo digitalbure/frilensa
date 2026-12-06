@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.56.0] - 2026-12-06
+
+### Added
+- **Edit a marketing campaign** (Admin → Marketing → open a campaign → Edit campaign details): change its name, audience, feature or version, offer and notes. The links and sign-up counts stay the same when you rename it.
+- **Edit each post's idea** (Edit post ideas): change a post's date, idea, feature and the picture or video brief by hand. Edited ideas are checked against the brand rules, and a post can go back to the plan with one tap. Copy that is already written, approved or scheduled is never changed by this.
+- **Improve with Claude**: ask Claude to sharpen one post's idea, with an optional note such as "make it about getting paid before Christmas". It only suggests; you choose "Use this" or discard, then save.
+
 ## [4.55.0] - 2026-12-06
 
 ### Added

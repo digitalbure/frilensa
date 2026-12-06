@@ -7,7 +7,8 @@ import MarketingPosting, { socialCall } from './MarketingPosting';
 import MarketingIdeas from './MarketingIdeas';
 import { briefFromIdea, type Idea } from '../lib/marketingIdeas';
 import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
-import type { DraftPost } from '../lib/marketingBrain';
+import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
+import { CampaignDetails, ConceptList } from './MarketingEditor';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -42,7 +43,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   const [autopost, setAutopost] = useState(autopostVisible());
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [saved, setSaved] = useState<Saved[] | null>(null);
-  const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups']; drafts?: DraftPost[] } | null>(null);
+  const [open, setOpen] = useState<{ campaign: Campaign; signups?: Saved['signups']; drafts?: DraftPost[]; concepts?: Record<string, ConceptEdit> } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadKit = () => call<{ kit: BrandKit }>('/kit').then(r => setKit(r.kit)).catch(e => setError(e.message));
@@ -50,7 +51,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
   useEffect(() => { loadKit(); loadSaved(); }, []);
 
   const openSaved = async (slug: string) => {
-    try { const r = await call<{ campaign: Campaign; signups: Saved['signups']; drafts: DraftPost[] }>(`/campaigns/${encodeURIComponent(slug)}`); setOpen(r); }
+    try { const r = await call<{ campaign: Campaign; signups: Saved['signups']; drafts: DraftPost[]; concepts: Record<string, ConceptEdit> }>(`/campaigns/${encodeURIComponent(slug)}`); setOpen(r); }
     catch (e: any) { showToast(e.message); }
   };
   const remove = async (slug: string) => {
@@ -59,7 +60,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
     setSaved(list => (list || []).filter(c => c.slug !== slug)); if (open?.campaign.slug === slug) setOpen(null);
   };
 
-  if (open) return <CampaignView campaign={open.campaign} kit={kit} signups={open.signups} drafts={open.drafts || []} showToast={showToast} onBack={() => setOpen(null)} />;
+  if (open) return <CampaignView campaign={open.campaign} kit={kit} signups={open.signups} drafts={open.drafts || []} concepts={open.concepts || {}} showToast={showToast} onBack={() => setOpen(null)} />;
 
   return (
     <div className="space-y-4" data-testid="admin-marketing">
@@ -174,7 +175,9 @@ function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Parti
   );
 }
 
-function CampaignView({ campaign, kit, signups, drafts, showToast, onBack }: { campaign: Campaign; kit: BrandKit | null; signups?: Saved['signups']; drafts: DraftPost[]; showToast: (m: string) => void; onBack: () => void }) {
+function CampaignView({ campaign: first, kit, signups, drafts, concepts: firstConcepts, showToast, onBack }: { campaign: Campaign; kit: BrandKit | null; signups?: Saved['signups']; drafts: DraftPost[]; concepts: Record<string, ConceptEdit>; showToast: (m: string) => void; onBack: () => void }) {
+  const [campaign, setCampaign] = useState(first);
+  const [concepts, setConcepts] = useState(firstConcepts);
   return (
     <div className="space-y-3" data-testid="marketing-campaign">
       <button type="button" onClick={onBack} className="text-xs font-bold text-sky-300 cursor-pointer">‹ All campaigns</button>
@@ -188,6 +191,8 @@ function CampaignView({ campaign, kit, signups, drafts, showToast, onBack }: { c
           </div>
         )}
       </div>
+      <CampaignDetails campaign={campaign} kit={kit} onChanged={setCampaign} showToast={showToast} />
+      <ConceptList campaign={campaign} concepts={concepts} drafts={drafts} onChanged={r => { setCampaign(r.campaign); setConcepts(r.concepts); }} showToast={showToast} />
       <MarketingDrafts campaign={campaign} initial={drafts} showToast={showToast} />
       <details className="group">
         <summary className="text-xs font-bold text-slate-300 cursor-pointer py-2">Prompts, posting plan and links (to use Claude, Higgsfield or Canva yourself)</summary>

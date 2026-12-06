@@ -223,6 +223,38 @@ export interface PlannedPost {
   link: string;
   visualPrompt: string;
   videoPrompt?: string;
+  /** A person changed this concept after it was planned. */
+  edited?: boolean;
+}
+
+/** What a person changed on one planned post (its concept). Anything left out stays as planned. */
+export interface ConceptEdit {
+  date?: string; angle?: string; angleBrief?: string; feature?: string; visualPrompt?: string; videoPrompt?: string;
+  editedAt?: string; editedBy?: string;
+}
+export const CONCEPT_FIELDS = ['date', 'angle', 'angleBrief', 'feature', 'visualPrompt', 'videoPrompt'] as const;
+const CONCEPT_MAX: Record<(typeof CONCEPT_FIELDS)[number], number> = { date: 10, angle: 80, angleBrief: 400, feature: 300, visualPrompt: 3000, videoPrompt: 3000 };
+
+/** Cleans the fields sent for a concept. Returns the edit, or what is wrong. Empty text is not allowed (use reset to go back to the plan). */
+export function cleanConceptEdit(raw: any): ConceptEdit | string {
+  const out: ConceptEdit = {};
+  for (const k of CONCEPT_FIELDS) {
+    if (raw?.[k] === undefined) continue;
+    if (typeof raw[k] !== 'string') return `${k} must be text.`;
+    const v = raw[k].replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, CONCEPT_MAX[k]);
+    if (!v) return k === 'videoPrompt' ? 'Leave the video idea as it is, or write one.' : `The ${k === 'angleBrief' ? 'angle notes' : k === 'visualPrompt' ? 'visual prompt' : k} can't be empty.`;
+    if (k === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return 'Choose a valid date.';
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : 'Nothing to change.';
+}
+
+/** The words in a concept a person (or Claude) wrote that break the kit's rules: avoided words, unknown numbers, guarantees. */
+export function checkConcept(e: ConceptEdit, kit: BrandKit, offer?: string): string[] {
+  // Picture and video briefs are full of ratios, colours and timings that aren't claims.
+  const text = [e.angle, e.angleBrief, e.feature, e.visualPrompt, e.videoPrompt].filter(Boolean).join('\n')
+    .replace(/\b\d+:\d+\b/g, '').replace(/#[0-9a-f]{3,8}\b/gi, '').replace(/\b\d+(?:\s*[–-]\s*\d+)?\s*(?:seconds?|secs?|s|words?|fps)\b/gi, '');
+  return textFlags(text, kit, offer);
 }
 
 export interface Campaign {
@@ -285,11 +317,12 @@ function visualPrompt(kit: BrandKit, post: Omit<PlannedPost, 'visualPrompt' | 'v
   ].join('\n');
 }
 
-export function buildCampaign(kit: BrandKit, brief: CampaignBrief): Campaign {
+/** `opts.slug` keeps a saved campaign's links when it is renamed; `opts.edits` are the hand changes to its concepts (by post number). */
+export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?: string; edits?: Record<string, ConceptEdit> } = {}): Campaign {
   const problem = checkBrief(brief, kit);
   if (problem) throw new Error(problem);
   const audience = kit.profile.audiences.find(a => a.id === brief.audienceId)!;
-  const slug = campaignSlug(brief.name, brief.startDate);
+  const slug = opts.slug || campaignSlug(brief.name, brief.startDate);
   const links = Object.fromEntries(brief.channels.map(c => [c, campaignLink(kit.app.url, slug, c)]));
   const release = kit.releases.find(r => r.version === brief.releaseVersion);
   const pool = brief.goal === 'feature' && brief.focus ? [brief.focus]
@@ -319,6 +352,17 @@ export function buildCampaign(kit: BrandKit, brief: CampaignBrief): Campaign {
     }
   }
   posts.sort((a, b) => a.date.localeCompare(b.date) || a.channel.localeCompare(b.channel)).forEach(p => { p.n = ++n; });
+  // Hand changes: the concept fields first, the visual prompt rebuilt from them unless it was written by hand.
+  for (const p of posts) {
+    const e = opts.edits?.[String(p.n)];
+    if (!e) continue;
+    const { visualPrompt: vp, videoPrompt: vd, ...base } = e;
+    for (const k of ['date', 'angle', 'angleBrief', 'feature'] as const) if (base[k]) p[k] = base[k]!;
+    const { visualPrompt: _v, videoPrompt: _d, edited: _e, ...rest } = p;
+    p.visualPrompt = vp || visualPrompt(kit, rest, audience);
+    if (vd) p.videoPrompt = vd;
+    p.edited = true;
+  }
 
   const goalLine = brief.goal === 'release' && release ? `Announce version ${release.version} (${release.date}).`
     : brief.goal === 'feature' ? `Push this feature: ${brief.focus}.` : `${GOALS[brief.goal]}.`;
@@ -477,10 +521,17 @@ const norm = (s: string) => s.replace(/[,+%]/g, '').replace(/\.0+$/, '');
 /** What to check before approving a draft. Empty when nothing looks wrong. */
 export function checkDraft(d: Pick<DraftPost, 'hook' | 'copy' | 'hashtags' | 'altText'>, p: PlannedPost, kit: BrandKit, offer?: string): string[] {
   const flags: string[] = [];
-  const text = `${d.hook}\n${d.copy}`;
   const limit = CHANNELS[p.channel].copyLimit;
   if (!d.copy.trim()) flags.push('The copy is empty.');
   if (d.copy.length > limit) flags.push(`${d.copy.length} characters: longer than ${limit} for ${CHANNELS[p.channel].name}.`);
+  flags.push(...textFlags(`${d.hook}\n${d.copy}`, kit, offer));
+  if (d.hashtags.length > 8) flags.push('More than 8 hashtags.');
+  return flags;
+}
+
+/** The checks that apply to any text we might publish or brief from: avoided words, claims, quotes, links, numbers not in the kit. */
+export function textFlags(text: string, kit: BrandKit, offer?: string): string[] {
+  const flags: string[] = [];
   for (const w of kit.profile.wordsToAvoid) if (w && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)) flags.push(`Uses "${w}", which is on the avoid list.`);
   if (/\b(guarantee[ds]?|certified|endorsed|approved by|accredited)\b/i.test(text)) flags.push('Claims a guarantee, approval or endorsement. Check it is true and allowed.');
   if (/["“][^"”]{12,}["”]\s*(?:[-–—]|\bsays\b)/i.test(text)) flags.push('Looks like a quote from a person. Only use real, permitted quotes.');
@@ -488,8 +539,56 @@ export function checkDraft(d: Pick<DraftPost, 'hook' | 'copy' | 'hashtags' | 'al
   const known = new Set((`${kitAsText(kit)}\n${offer || ''}`.match(NUMBER_RE) || []).map(norm));
   const odd = [...new Set((text.match(NUMBER_RE) || []).filter(n => !known.has(norm(n)) && !(Number(norm(n)) <= 10 && !n.includes('%'))))];
   if (odd.length) flags.push(`Check ${odd.length === 1 ? 'this number' : 'these numbers'}: ${odd.join(', ')}. ${odd.length === 1 ? 'It isn\'t' : 'They aren\'t'} in the brand kit.`);
-  if (d.hashtags.length > 8) flags.push('More than 8 hashtags.');
   return flags;
+}
+
+/** The JSON shape Claude returns when it improves one concept. */
+export const CONCEPT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['angle', 'angleBrief', 'feature', 'visualPrompt', 'videoPrompt'],
+  properties: {
+    angle: { type: 'string', description: 'A short name for the idea, 2 to 6 words' },
+    angleBrief: { type: 'string', description: 'One or two sentences on what the post says and why it lands with this audience' },
+    feature: { type: 'string', description: 'The feature or fact from the brand kit the post is about, worded as in the kit' },
+    visualPrompt: { type: 'string', description: 'The prompt for the picture or video, following the visual style' },
+    videoPrompt: { type: 'string', description: 'For a 9:16 post, the shot-by-shot video idea; otherwise an empty string' }
+  }
+} as const;
+
+export function conceptSystemPrompt(kit: BrandKit) {
+  return [
+    `You sharpen the planned ideas ("concepts") for ${kit.app.name}'s social posts, following its brand kit exactly. You do not write the post copy: you improve the idea, its angle, the feature it shows, and the brief for the picture or video.`,
+    `Voice: ${kit.profile.voice}`,
+    `Visual style: ${kit.profile.visualStyle}`,
+    `Never use: ${kit.profile.wordsToAvoid.join(', ')}.`,
+    '',
+    'Rules. Follow every one:',
+    ...kit.rules.map(r => `- ${r}`),
+    '- Make it more specific and more useful to the audience, not longer. Keep what already works.',
+    '- Only name features and numbers that are in the brand kit. Never invent results, quotes, customers or offers.',
+    '',
+    'The brand kit is the only source of facts about the app:',
+    '',
+    kitAsText(kit)
+  ].join('\n');
+}
+
+export function conceptUserPrompt(campaign: Campaign, p: PlannedPost, instruction?: string) {
+  const b = campaign.brief;
+  return [
+    `Campaign "${b.name}". Goal: ${GOALS[b.goal]}. Audience: ${campaign.audience.name}: ${campaign.audience.who}. Their problem: ${campaign.audience.pain}.`,
+    b.offer ? `Offer (true, approved): ${b.offer}` : 'There is no special offer: do not invent one.',
+    b.notes ? `Notes from the team: ${b.notes}` : '',
+    `The post: number ${p.n}, ${p.date}, ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}).`,
+    `Current angle: ${p.angle}. Notes: ${p.angleBrief}`,
+    `Current feature: ${p.feature}`,
+    `Current visual prompt:\n${p.visualPrompt}`,
+    p.videoPrompt ? `Current video idea:\n${p.videoPrompt}` : '',
+    instruction ? `The team asks: ${instruction}` : 'Improve this concept.',
+    '',
+    'Return the improved concept.'
+  ].filter(l => l !== '').join('\n');
 }
 
 /** Cleans what Claude returned for one post. */
