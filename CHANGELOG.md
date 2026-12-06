@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.57.1] - 2026-12-06
+
+### Fixed
+- Concierge no longer shows a team member's email address to customers; it shows "Frilensa team" unless the team member has set a display name.
+- Starting a Concierge job can no longer change or remove access a team member already has to a customer's books as a normal team member.
+- If you remove a Concierge team member from your Team list, the job now goes back to "waiting" instead of still showing access.
+- The Concierge descriptions for invoicing and bookings now say what the team can really do: prepare invoices and reminders for you to send, and help you set up bookings (you switch the booking page on).
+
 ## [4.57.0] - 2026-12-06
 
 ### Added

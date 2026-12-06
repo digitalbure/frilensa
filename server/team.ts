@@ -140,7 +140,18 @@ export function createTeamRouter() {
     res.json({ ok: true });
   }));
   router.delete("/members/:memberUid", wrap(async (req, res) => {
-    await db().collection(MEMBERS).doc(memberId(req.user!.uid, String(req.params.memberUid))).delete();
+    const ref = db().collection(MEMBERS).doc(memberId(req.user!.uid, String(req.params.memberUid)));
+    const m = (await ref.get()).data();
+    await ref.delete();
+    // Removing a Concierge job's team member ends that job's access too: the job goes back to waiting.
+    if (m?.concierge && typeof m.requestId === "string") {
+      const jr = db().collection("concierge_requests").doc(m.requestId.slice(0, 40));
+      const r = (await jr.get()).data();
+      if (r && r.uid === req.user!.uid && r.access && !r.access.endedAt) {
+        const t = new Date().toISOString();
+        await jr.update({ access: { ...r.access, endedAt: t, endedBy: "customer" }, status: r.status === "in_progress" ? "accepted" : r.status, events: [...r.events, { at: t, by: "customer", text: "You removed the team's access to your books" }], updatedAt: t });
+      }
+    }
     res.json({ ok: true });
   }));
   // A member leaves someone's books.

@@ -6,11 +6,11 @@ export type ConciergeKind = 'bookkeeping' | 'invoicing' | 'vat' | 'payroll' | 'c
 
 export const CONCIERGE_KINDS: Record<ConciergeKind, { name: string; blurb: string; ask: string }> = {
   bookkeeping: { name: 'Bookkeeping catch-up', blurb: 'We enter and sort your receipts, expenses and bank items, then reconcile your books.', ask: 'Which months, and what do you have (receipts, bank statements, M-PAiSA records)?' },
-  invoicing: { name: 'Invoicing and chasing', blurb: 'We prepare your invoices from your job notes and follow up late payers.', ask: 'Which jobs or clients, and how should we word reminders?' },
+  invoicing: { name: 'Invoicing and chasing', blurb: 'We prepare your invoices from your job notes and get your payment reminders ready. You review and send them.', ask: 'Which jobs or clients, and how should we word reminders?' },
   vat: { name: 'VAT and tax filing prep', blurb: 'We prepare your VAT return and provisional tax summary for you to approve and file.', ask: 'Which VAT period or tax year?' },
   payroll: { name: 'Payroll runs', blurb: 'We prepare your PAYE and FNPF pay run each period for you to approve.', ask: 'Pay period, how often you pay, and who is on your payroll?' },
-  catalogue: { name: 'Products and services setup', blurb: 'We set up and tidy your services, products and rates.', ask: 'What do you sell, and where are your current prices written down?' },
-  bookings: { name: 'Bookings setup', blurb: 'We set up your booking page, what can be booked, its hours and prices.', ask: 'What do customers book, and when are you available?' }
+  catalogue: { name: 'Products and services setup', blurb: 'We set up and tidy your services, products and rates in your books.', ask: 'What do you sell, and where are your current prices written down?' },
+  bookings: { name: 'Bookings setup help', blurb: 'We work out what can be booked, its hours and prices, and give you step-by-step setup. The booking page stays in your hands, so you switch it on.', ask: 'What do customers book, and when are you available?' }
 };
 export const CONCIERGE_KIND_IDS = Object.keys(CONCIERGE_KINDS) as ConciergeKind[];
 

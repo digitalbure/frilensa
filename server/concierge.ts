@@ -25,7 +25,7 @@ interface Request {
   kind: ConciergeKind; title: string; details: string; from?: string; to?: string; urgency: "normal" | "soon";
   status: ConciergeStatus; quote?: Quote; consentAt?: string;
   assignedTo?: { uid: string; email: string; name: string };
-  access?: { memberUid: string; until: string; grantedAt: string; endedAt?: string; endedBy?: Actor | "expiry" };
+  access?: { memberUid: string; until: string; grantedAt: string; endedAt?: string; endedBy?: Actor | "expiry"; preexisting?: boolean };
   paid?: { at: string; by: string; method: string; ref: string; amount: number };
   deliveredNote?: string; internalNote?: string;
   events: ConciergeEvent[]; createdAt: string; updatedAt: string; completedAt?: string;
@@ -71,12 +71,13 @@ function check(action: keyof typeof ACTIONS, r: Request, by: Actor) {
 /** Ends the team's access to the customer's books, if any. Safe to call twice. */
 export async function endAccess(r: Request, by: Actor | "expiry"): Promise<Partial<Request>> {
   if (!r.access || r.access.endedAt) return {};
-  await getAdminDb().collection(MEMBERS).doc(memberId(r.uid, r.access.memberUid)).delete();
+  // A membership the team member already had as a normal team member is theirs, not this job's: never removed here.
+  if (!r.access.preexisting) await getAdminDb().collection(MEMBERS).doc(memberId(r.uid, r.access.memberUid)).delete();
   return { access: { ...r.access, endedAt: now(), endedBy: by } };
 }
 
 function tellTeam(subject: string, heading: string, lines: string[]) {
-  for (const to of adminEmails()) later(notifyEmail(to, { subject, heading, lines, actionLabel: "Open Concierge", actionPath: "/?tab=settings&section=admin" }));
+  for (const to of adminEmails()) later(notifyEmail(to, { subject, heading, lines, actionLabel: "Open Concierge", actionPath: "/?tab=settings&section=admin&admin=concierge" }));
 }
 
 /** /api/concierge: a signed-in person's own requests. */
@@ -147,7 +148,8 @@ export function createConciergeRouter() {
 export function createAdminConciergeRouter() {
   const router = express.Router();
   router.use(requireUser, requireAdmin, rateLimit({ name: "admin-concierge", max: Number(process.env.ADMIN_CONCIERGE_LIMIT) || 120, windowMs: 60_000 }));
-  const team = (req: AuthedRequest) => ({ uid: req.user!.uid, email: String(req.user!.email || "").toLowerCase(), name: s(req.user!.name, 120) || String(req.user!.email || "") });
+  // The customer sees this name, so it is never the email address: "Frilensa team" when the account has no display name.
+  const team = (req: AuthedRequest) => ({ uid: req.user!.uid, email: String(req.user!.email || "").toLowerCase(), name: s(req.user!.name, 120) || "Frilensa team" });
 
   router.get("/", wrap(async (_req, res) => {
     const snap = await col().orderBy("createdAt", "desc").limit(300).get();
@@ -188,7 +190,14 @@ export function createAdminConciergeRouter() {
     if (!ws) throw new ConciergeError(409, "The customer's workspace no longer exists.");
     const earlier = await endAccess(r, "team"); // a different person starting replaces the earlier access
     const until = accessExpiry(Date.now(), m.accessDays), at = now();
-    await getAdminDb().collection(MEMBERS).doc(memberId(r.uid, me.uid)).set({
+    const ref = getAdminDb().collection(MEMBERS).doc(memberId(r.uid, me.uid));
+    const had = (await ref.get()).data();
+    if (had && !had.concierge) {
+      // They are already on this customer's team in their own right. Don't change or later remove that.
+      if (had.role !== "editor") throw new ConciergeError(409, "You already have view-only access to these books as a team member. Ask the customer to make you an editor, or have someone else start the job.");
+      return { ...earlier, assignedTo: me, access: { memberUid: me.uid, until, grantedAt: at, preexisting: true } };
+    }
+    await ref.set({
       ownerUid: r.uid, ownerName: r.businessName || r.name || "A Frilensa user", ownerEmail: r.email, memberUid: me.uid, email: me.email, name: me.name,
       role: "editor", addedAt: at, concierge: true, requestId: r.id, expiresAt: until
     });

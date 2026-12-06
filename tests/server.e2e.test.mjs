@@ -2685,6 +2685,7 @@ try {
     assert.equal(team.members.find(m => m.memberUid === A.uid).concierge, true, 'the customer cannot tell a Concierge job from a person');
     assert.ok((await j(await fetch(`${API}/api/team`, { headers: auth(A) }))).body.sharedWithMe.some(s => s.ownerUid === D.uid && s.concierge), 'the team member cannot open the books');
     assert.ok((await j(await cc(D))).body.requests[0].teamAccess, 'the customer cannot see the access');
+    assert.ok(!JSON.stringify((await j(await cc(D))).body).includes(A.email), "the team member's email reached the customer after start"); assert.ok(!JSON.stringify(started.body.request.events).includes(A.email), 'the email is in the history');
     // The customer stops the access: it goes right away and the job waits
     const stop = await j(await cc(D, `/${id}/stop-access`, 'POST'));
     assert.equal(stop.status, 200); assert.equal(stop.body.request.status, 'accepted'); assert.equal(stop.body.request.teamAccess, undefined);
@@ -2722,6 +2723,18 @@ try {
     assert.equal((await ad(A, `/${tid}/start`, 'POST')).status, 200);
     // Closing ends access; switching the module off stops new requests but the team can still finish
     assert.equal((await ad(A, `/${tid}/close`, 'POST')).status, 200); assert.equal(await get(`workspace_members/${D.uid}_${A.uid}`), null, 'access left after closing');
+    assert.ok(!JSON.stringify((await j(await cc(D))).body).includes(A.email), "the team member's email reached the customer after close");
+    // A team member who already has their own access to these books keeps it through a job (viewers can't start one)
+    await put(`workspace_members/${D.uid}_${A.uid}`, { ownerUid: D.uid, ownerName: 'Dina', ownerEmail: D.email, memberUid: A.uid, email: A.email, role: 'viewer', addedAt: '2026-01-01T00:00:00.000Z' });
+    const three = await j(await mkReq('Three')); assert.equal(three.status, 201); const hid = three.body.request.id;
+    assert.equal((await ad(A, `/${hid}/quote`, 'POST', { amount: 50, etaDays: 1, note: 'Quick.' })).status, 200); assert.equal((await cc(D, `/${hid}/accept`, 'POST')).status, 200);
+    assert.equal((await ad(A, `/${hid}/paid`, 'POST', { method: 'cash' })).status, 200);
+    assert.equal((await ad(A, `/${hid}/start`, 'POST')).status, 409, 'a viewer was made an editor by a job'); assert.equal((await get(`workspace_members/${D.uid}_${A.uid}`)).role, 'viewer');
+    await put(`workspace_members/${D.uid}_${A.uid}`, { ...(await get(`workspace_members/${D.uid}_${A.uid}`)), role: 'editor' });
+    assert.equal((await ad(A, `/${hid}/start`, 'POST')).status, 200);
+    assert.equal((await ad(A, `/${hid}/deliver`, 'POST', { note: 'Done.' })).status, 200);
+    assert.equal((await get(`workspace_members/${D.uid}_${A.uid}`)).role, 'editor', "a team member's own access was removed by delivering a job"); assert.ok(!(await get(`workspace_members/${D.uid}_${A.uid}`)).concierge);
+    await fetch(`${API}/api/team/members/${A.uid}`, { method: 'DELETE', headers: auth(D) });
     assert.equal((await setC({ enabled: false })).status, 200);
     assert.equal((await cc(D)).status, 503); assert.equal((await ad(A)).status, 200, 'the team lost the queue when the module went off');
   });

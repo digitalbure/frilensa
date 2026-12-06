@@ -11,6 +11,14 @@ Bookkeeping catch-up, invoicing and chasing, VAT and tax filing prep, payroll ru
 (`CONCIERGE_KINDS`). The team does the work; nothing is automated or filed on the customer's behalf. Returns and pay runs are
 prepared for the customer to approve and file.
 
+## What the access can and can't do
+
+The team works through the same shared-books access an accountant gets (editor): clients, services and products, documents, expenses,
+transactions, suppliers, pay runs and the business details. So the team can prepare invoices and reminders, catch up the books, prepare a
+VAT return or a pay run, and set up services. It can't send documents or emails on the customer's behalf, take or record card payments,
+or change owner-only things (booking page, Bookings setup, marketplace, API keys, billing). Wording in the request form says this:
+invoicing is "prepared for you to review and send", and bookings is "setup help", with the customer switching the booking page on.
+
 ## The flow
 
 `requested → quoted → accepted → in_progress → delivered → completed`, with `declined` (customer, from a quote) and `cancelled`
@@ -29,7 +37,7 @@ enforces it with `canDo`.
 ## Access, always ends
 
 Team access ends when the work is delivered, the request is cancelled or closed, the customer presses "Stop access" (the job returns to
-"accepted"), or `expiresAt` passes (`conciergeSweep`, run by the 5-minute `POST /api/jobs/marketing` job). The customer's Team card shows it as a
+"accepted"), or `expiresAt` passes (`conciergeSweep`, run by the 5-minute `POST /api/jobs/marketing` job, which `scripts/deploy.sh` always schedules as `frilensa-marketing`). If the team member was already on the customer's team in their own right, that membership is left alone (a viewer must first be made an editor). The customer's Team card shows it as a
 "Concierge job" and they can also remove it there. Customers never see the team's private note, the team member's email, or who recorded payment.
 
 ## Payment
