@@ -1599,6 +1599,58 @@ try {
     // Tidy up: no budget, no price override, default limits
     assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, limits: { enabled: true, allowanceUsd: { free: 2, pro: 8, premium: 20 }, featureCaps: { receipt_ocr: 100 }, downshiftPercent: 80 } })).status, 200);
   });
+  await check('Transfer a business: the recipient accepts, and the books, share links and portal links move together', async () => {
+    const S = await user('sender.tx@studio.fj'), R = await user('receiver.tx@studio.fj'), X = await user('stranger.tx@studio.fj');
+    const T = 'txShareTokenAAAAAAAAAAAAAAAA';
+    const sdoc = { id: 'sd1', type: 'invoice', status: 'sent', documentNumber: 'INV-TX-1', total: 100, subtotal: 100, vatRate: 0, vatAmount: 0, shareToken: T, clientId: 'sc1', businessId: 'sb2', items: [] };
+    await put(`consultants/${S.uid}`, { consultantEmail: S.email, userProfile: { email: S.email, name: 'Sam Sender' }, activeBusinessId: 'sb1',
+      businesses: [{ id: 'sb1', name: 'Keep Co', isPrimary: true }, { id: 'sb2', name: 'Moving Co' }], clients: [{ id: 'sc1', name: 'Only Client', email: 'only@client.fj' }, { id: 'sc2', name: 'Kept' }],
+      documents: [sdoc, { id: 'sd2', type: 'invoice', status: 'draft', businessId: 'sb1', clientId: 'sc2', items: [] }], services: [{ id: 'ss1', businessId: 'sb2', name: 'Moving service' }], projects: [] });
+    await put(`documents/${S.uid}_sd1`, { ...sdoc, consultantId: S.uid, consultantEmail: S.email, businessName: 'Moving Co', clientEmail: 'only@client.fj', clientName: 'Only Client' });
+    await put(`consultants/${R.uid}`, { consultantEmail: R.email, userProfile: { email: R.email, name: 'Rae Receiver' }, activeBusinessId: 'rb1', businesses: [{ id: 'rb1', name: 'Rae Studio', isPrimary: true }], clients: [], documents: [], services: [], projects: [] });
+    await put(`portal_access/${S.uid}_portalrow`, { consultantId: S.uid, email: 'only@client.fj', clientId: 'sc1', clientName: 'Only Client', tokenHash: 'h' });
+    const tx = (who, path = '', method = 'GET', body) => fetch(`${API}/api/transfers${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+
+    // Starting one: signed in, a real second business, someone else's address, one waiting transfer per business
+    assert.equal((await fetch(`${API}/api/transfers`)).status, 401);
+    assert.equal((await tx(R, '', 'POST', { businessId: 'rb1', email: S.email })).status, 400, 'transferred a sole business');
+    assert.equal((await tx(S, '', 'POST', { businessId: 'sb2', email: S.email })).status, 400, 'to themselves');
+    assert.equal((await tx(S, '', 'POST', { businessId: 'sb2', email: 'nope' })).status, 400);
+    assert.equal((await tx(S, '', 'POST', { businessId: 'missing', email: R.email })).status, 400);
+    const made = await j(await tx(S, '', 'POST', { businessId: 'sb2', email: R.email.toUpperCase() }));
+    assert.equal(made.status, 200, JSON.stringify(made.body)); assert.equal(made.body.transfer.businessName, 'Moving Co'); assert.equal(made.body.transfer.counts.documents, 1);
+    const mail = await emailTo(R.email, /wants to transfer Moving Co/); assert.match(mail.html, /\?transfer=/);
+    assert.equal((await tx(S, '', 'POST', { businessId: 'sb2', email: R.email })).status, 409, 'two transfers for one business');
+    const id = made.body.transfer.id;
+    // Who can see and answer it
+    assert.equal((await j(await tx(S))).body.outgoing.length, 1); assert.equal((await j(await tx(R))).body.incoming[0].id, id);
+    assert.equal((await j(await tx(X))).body.incoming.length, 0);
+    assert.equal((await tx(X, '/accept', 'POST', { id })).status, 404, 'a stranger accepted it'); assert.equal((await tx(S, '/accept', 'POST', { id })).status, 404, 'the sender accepted it');
+    assert.equal((await tx(X, '/decline', 'POST', { id })).status, 404); assert.equal((await tx(X, `/${id}`, 'DELETE')).status, 404);
+    // Cancel and send again
+    assert.equal((await tx(S, `/${id}`, 'DELETE')).status, 200); assert.equal((await tx(R, '/accept', 'POST', { id })).status, 404, 'a cancelled transfer was accepted');
+    const again = await j(await tx(S, '', 'POST', { businessId: 'sb2', email: R.email })); assert.equal(again.status, 200); const id2 = again.body.transfer.id;
+    assert.equal((await tx(R, '/decline', 'POST', { id: id2 })).status, 200); await emailTo(S.email, /declined the transfer/);
+    assert.equal((await get(`consultants/${S.uid}`)).businesses.length, 2, 'declining moved something');
+    const third = await j(await tx(S, '', 'POST', { businessId: 'sb2', email: R.email })); const id3 = third.body.transfer.id;
+
+    // Accept: everything moves in one go
+    const acc = await j(await tx(R, '/accept', 'POST', { id: id3 })); assert.equal(acc.status, 200, JSON.stringify(acc.body)); assert.equal(acc.body.finished, true);
+    const sw = await get(`consultants/${S.uid}`), rw = await get(`consultants/${R.uid}`);
+    assert.deepEqual(sw.businesses.map(b => b.id), ['sb1']); assert.ok(!sw.documents.some(d => d.id === 'sd1')); assert.ok(sw.documents.some(d => d.id === 'sd2'), 'the sender lost a record of their other business');
+    assert.ok(!sw.services.some(x => x.id === 'ss1')); assert.deepEqual(sw.clients.map(c => c.id), ['sc2'], 'the client only that business used went with it');
+    assert.ok(sw.deletedIds.documents.includes('sd1') && sw.deletedIds.businesses.includes('sb2'), 'no tombstones for the sender');
+    assert.deepEqual(rw.businesses.map(b => b.id), ['rb1', 'sb2']); assert.equal(rw.businesses[0].isPrimary, true); assert.equal(rw.activeBusinessId, 'rb1');
+    assert.ok(rw.documents.some(d => d.id === 'sd1' && d.businessId === 'sb2')); assert.ok(rw.services.some(x => x.id === 'ss1')); assert.ok(rw.clients.some(c => c.id === 'sc1'));
+    // The copies kept outside the workspace follow: same share link, new owner; portal link; old rows gone
+    const flat = await get(`documents/${R.uid}_sd1`); assert.equal(flat.consultantId, R.uid); assert.equal(flat.shareToken, T); assert.equal(flat.consultantEmail, R.email);
+    assert.equal(await get(`documents/${S.uid}_sd1`), null, 'the old copy is still there');
+    assert.equal((await fetch(`${API}/api/public/documents/${T}`)).status, 200, 'the share link stopped working');
+    assert.equal(await get(`portal_access/${S.uid}_portalrow`), null);
+    await emailTo(S.email, /accepted Moving Co/);
+    assert.equal((await tx(R, '/accept', 'POST', { id: id3 })).status, 404, 'accepted twice');
+    assert.equal((await j(await tx(S))).body.outgoing.length, 0); assert.equal((await j(await tx(R))).body.incoming.length, 0);
+  });
   await check('Download everything: the person gets their own workspace and server records in one file, with no secrets', async () => {
     assert.equal((await fetch(`${API}/api/account/export`)).status, 401);
     const st0 = await j(await fetch(`${API}/api/account/export/status`, { headers: auth(A) })); assert.equal(st0.status, 200); assert.equal(st0.body.lastExportAt, null);

@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.54.0] - 2026-12-06
+
+### Added
+- **Transfer a business to someone else** (Settings → Businesses and branding → Transfer a business). Enter the new owner's email: they get an email, and when they sign in they see the offer and can accept or decline. Nothing moves until they accept. On accept, the business moves into their account with its invoices, quotes and receipts (the same share links keep working), services, expenses, payments, suppliers and staff, and the clients it works with. A client you also work with in another business is copied rather than moved. It is gone from your account, and an old copy open on a phone can't bring it back. You can cancel an offer until it is accepted. It works between any two accounts, so it also lets an admin hand a business over to its real owner.
+- The new owner's own PayPal connection, booking page and keys stay theirs, and yours stay yours, so they set those up for the business themselves.
+
 ## [4.53.0] - 2026-12-06
 
 ### Added

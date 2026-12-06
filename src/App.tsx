@@ -1,3 +1,4 @@
+import IncomingTransferBanner from './components/IncomingTransferBanner';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { setAnalyticsEnabled, trackScreen } from './lib/analytics';
 import ModuleGuard from './components/ModuleGuard';
@@ -802,6 +803,8 @@ export default function App() {
             <button type="button" onClick={() => setTeamNotice(null)} className="underline font-bold shrink-0 cursor-pointer">OK</button>
           </div>
         )}
+
+        <IncomingTransferBanner enabled={cloudReady && !sharedBooks} />
 
         {syncError && (
           <div className="bg-amber-100 text-amber-900 border-b border-amber-200 px-4 py-2 text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0 z-20">

@@ -14,7 +14,7 @@ import {
 // Server-only collection; Firestore rules deny all browser access.
 const ACCESS = "portal_access";
 
-function accessDocId(consultantId: string, email: string) {
+export function accessDocId(consultantId: string, email: string) {
   return `${consultantId}_${sha256(email).slice(0, 32)}`;
 }
 

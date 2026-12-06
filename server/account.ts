@@ -52,7 +52,9 @@ const OWNED: [collection: string, field: string][] = [
   ["be_slugs", "uid"],
   ["be_ical", "uid"],
   ["be_waitlist", "ownerUid"],
-  ["be_bookings", "ownerUid"]
+  ["be_bookings", "ownerUid"],
+  ["business_transfers", "fromUid"],
+  ["business_transfers", "toUid"]
 ];
 /** Documents keyed by the user's id. */
 const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states", "analytics_users", "be_profiles"];
@@ -84,6 +86,7 @@ export async function deleteAccountData(uid: string, email: string) {
     // Beta sign-up: the request (kept under a hash of the email) and any invite made for this address.
     await db.collection("beta_requests").doc(createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 32)).delete().catch(() => {});
     await db.collection("updates_subscribers").doc(createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 32)).delete().catch(() => {});
+    removed["business_transfers.toEmail"] = await deleteQuery(db.collection("business_transfers").where("toEmail", "==", email.trim().toLowerCase()));
     removed["platform_invites.email"] = await deleteQuery(db.collection("platform_invites").where("email", "==", email.trim().toLowerCase()));
   }
   for (const [name, field] of OWNED) {

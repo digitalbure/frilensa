@@ -36,7 +36,9 @@ import { useOnlineStatus } from '../lib/useOnlineStatus';
 import DeleteAccountCard from './DeleteAccountCard';
 import DataExportCard from './DataExportCard';
 import { workspaceFromFile } from '../lib/dataExport';
+import { sharedWorkspace } from '../lib/db';
 import BusinessListCard from './BusinessListCard';
+import TransferBusinessCard from './TransferBusinessCard';
 import { removeBusiness } from '../lib/removeBusiness';
 
 const CATEGORY_PRESETS: Record<string, { label: string; value: string; isPreset: boolean }[]> = {
@@ -932,6 +934,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       { id: 'businesses', label: 'Businesses and branding', icon: Building2, group: 'Business', description: 'Business details, logo, colours, socials, currencies and exchange rates', keywords: 'logo brand colour color socials currency exchange rate custom fields bank details', render: () => (
 <>
       <BusinessListCard data={data} selectedId={selectedBizId} onEdit={setSelectedBizId} onUpdateData={onUpdateData} onDone={triggerStatus} />
+      {!sharedWorkspace() && <TransferBusinessCard data={data} onDone={triggerStatus} />}
       {/* Multiple Business Profiles & Custom Fields Manager */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
