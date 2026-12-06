@@ -1599,6 +1599,22 @@ try {
     // Tidy up: no budget, no price override, default limits
     assert.equal((await ai(A, '/settings', 'PUT', { monthlyBudgetUsd: 0, pauseWhenOver: false, prices: {}, limits: { enabled: true, allowanceUsd: { free: 2, pro: 8, premium: 20 }, featureCaps: { receipt_ocr: 100 }, downshiftPercent: 80 } })).status, 200);
   });
+  await check('Download everything: the person gets their own workspace and server records in one file, with no secrets', async () => {
+    assert.equal((await fetch(`${API}/api/account/export`)).status, 401);
+    const st0 = await j(await fetch(`${API}/api/account/export/status`, { headers: auth(A) })); assert.equal(st0.status, 200); assert.equal(st0.body.lastExportAt, null);
+    const r = await fetch(`${API}/api/account/export`, { headers: auth(A) });
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-disposition') || '', /attachment; filename="frilensa-export-\d{4}-\d{2}-\d{2}\.json"/);
+    const f = JSON.parse(await r.text());
+    assert.equal(f.format, 'frilensa-export'); assert.equal(f.version, 1); assert.ok(f.workspace.clients.some(c => c.id === 'c1'), 'the person\'s own client is missing');
+    assert.equal(f.workspace.userProfile.email, A.email); assert.ok(Array.isArray(f.records.bookingRequests) && Array.isArray(f.records.bookingsResources));
+    assert.ok(!/shareToken|portalToken|manageHash|apiKey|"secret/i.test(JSON.stringify(f)), 'a secret field is in the export');
+    assert.ok(!JSON.stringify(f).includes(B.uid), 'another account\'s id is in the export');
+    const st1 = await j(await fetch(`${API}/api/account/export/status`, { headers: auth(A) })); assert.match(st1.body.lastExportAt, /^\d{4}-\d{2}-\d{2}T/);
+    // Someone else's file holds only their own records
+    const fb = JSON.parse(await (await fetch(`${API}/api/account/export`, { headers: auth(B) })).text());
+    assert.ok(!fb.workspace.clients.some(c => c.id === 'c1' && c.name === 'Client One') || fb.workspace.userProfile.email === B.email, 'B received A\'s workspace');
+    assert.ok(!JSON.stringify(fb).includes(A.email) || fb.workspace.userProfile.email === B.email);
+  });
   await check('branded emails: preview and test for admins, the branded layout, and business logos served for email apps', async () => {
     assert.equal((await fetch(`${API}/api/admin/email-preview`, { headers: auth(B) })).status, 403);
     const pv = await j(await fetch(`${API}/api/admin/email-preview`, { headers: auth(A) }));

@@ -6,6 +6,8 @@ import type { Query } from "firebase-admin/firestore";
 import { getAdminApp, getAdminDb, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { cleanFocus } from "../src/lib/focusProfile";
 import { fijiDate } from "../src/lib/analyticsEngine";
+import { EXPORT_COLLECTIONS, buildExport } from "../src/lib/dataExport";
+import { readWorkspace } from "./workspace";
 
 // DELETE /api/account: the signed-in user deletes their account and everything stored for it.
 // Needs a sign-in within the last 10 minutes, so a session left open can't be used to do it.
@@ -112,6 +114,36 @@ export function createAccountRouter() {
       const removed = await deleteAccountData(uid, email);
       console.log(JSON.stringify({ severity: "NOTICE", message: "[account] Account deleted", uid, removed }));
       res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+  // "Download everything": the person's workspace plus the records the server keeps for them, as one JSON file. Secrets
+  // (tokens, hashes, keys, PINs) are left out. Rate limited, since it reads everything the person owns.
+  router.get("/export", requireUser, rateLimit({ name: "account-export", max: 6, windowMs: 60 * 60_000 }), async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user!.uid, db = getAdminDb();
+      const ws = await readWorkspace(uid);
+      if (!ws) return res.status(404).json({ error: "There is nothing to download yet." });
+      const records: Record<string, any[]> = {};
+      await Promise.all(EXPORT_COLLECTIONS.map(async ([collection, field, name]) => {
+        const snap = await db.collection(collection).where(field, "==", uid).limit(5000).get();
+        records[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      }));
+      const file = buildExport(ws.data as any, records);
+      await db.collection("account_access").doc(uid).set({ lastExportAt: file.exportedAt }, { merge: true });
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="frilensa-export-${file.exportedAt.slice(0, 10)}.json"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(JSON.stringify(file, null, 2));
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get("/export/status", requireUser, rateLimit({ name: "account-export-status", max: 60, windowMs: 60 * 60_000 }), async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    try {
+      const d = (await getAdminDb().collection("account_access").doc(req.user!.uid).get()).data() || {};
+      res.json({ lastExportAt: typeof d.lastExportAt === "string" ? d.lastExportAt : null });
     } catch (err) {
       next(err);
     }

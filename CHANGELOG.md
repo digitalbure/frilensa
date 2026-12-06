@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.53.0] - 2026-12-06
+
+### Added
+- **Download everything** (Settings → Backups): one file with all your clients, documents, expenses, transactions, services and projects, plus your booking requests, bookings and marketplace records. Sign-in details, access links and keys are left out. Settings reminds you when it has been 30 days since your last download.
+- Importing a backup now accepts that file as well as older backups. It adds what is missing to your current records and never wipes anything.
+- A page for the operator on backups and restoring (`docs/BACKUPS.md`), including turning on daily Firestore backups.
+
 ### Changed
 - Project documentation brought up to date: a rewritten README and a milestones page (`docs/MILESTONES.md`). Nothing changes in the app.
 

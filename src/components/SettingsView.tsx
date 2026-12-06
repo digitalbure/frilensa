@@ -34,6 +34,8 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { auth } from '../lib/firebase';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import DeleteAccountCard from './DeleteAccountCard';
+import DataExportCard from './DataExportCard';
+import { workspaceFromFile } from '../lib/dataExport';
 import BusinessListCard from './BusinessListCard';
 import { removeBusiness } from '../lib/removeBusiness';
 
@@ -639,8 +641,8 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     reader.onload = (event) => {
       try {
         const content = event.target?.result as string;
-        const parsed = JSON.parse(content) as CRMData;
-        if (parsed.userProfile && parsed.businesses) {
+        const parsed = workspaceFromFile(JSON.parse(content)) as CRMData | null;
+        if (parsed) {
           const merged = mergeCRMData(data, parsed);
           onUpdateData(merged);
           saveLocalBackup(merged);
@@ -678,8 +680,8 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     }
 
     try {
-      const parsed = JSON.parse(importJson) as CRMData;
-      if (parsed.userProfile && parsed.businesses) {
+      const parsed = workspaceFromFile(JSON.parse(importJson)) as CRMData | null;
+      if (parsed) {
         const merged = mergeCRMData(data, parsed);
         onUpdateData(merged);
         saveLocalBackup(merged);
@@ -2420,6 +2422,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           <RefreshCw className="w-3.5 h-3.5" /> Sync now
         </button>
       </div>
+      <DataExportCard />
       {/* Database & App Management backups */}
       <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-4 text-xs text-zinc-600">
         <span className="block text-[10px] font-semibold text-zinc-400 uppercase tracking-widest flex items-center gap-1">
