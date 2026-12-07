@@ -156,40 +156,6 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   }
 };
 
-export const STREET_LEVEL_BUSINESS: Business = {
-  id: "biz-street-level-digital",
-  name: "Street Level Digital Engagement Pte Ltd",
-  tin: "99-88234-0-1",
-  address: "Suva, Viti Levu, Fiji",
-  email: "jnakasamai@gmail.com",
-  phone: "+679 991 2345",
-  bankDetails: "Westpac Bank Fiji\nAccount: 9801234567\nBranch: Suva Main Branch\nBSB: 039-001\nM-Paisa: 7771234",
-  colorTheme: "#0284c7",
-  type: "studio",
-  brandSlogan: "Digital Engagement, Enterprise Web Systems & Pacific Strategy",
-  logoType: "symbol",
-  logoSymbol: "Waves",
-  isPrimary: true,
-  category: "Software & Web Development",
-  mPaisaId: "7771234",
-  myCashId: "9001234",
-  isPublicDirectoryListed: true,
-  isFrcsVerified: true,
-  directoryBio: "Premier Fijian digital transformation and technology engagement firm delivering high-impact web systems, mobile architectures, and FRCS-compliant software solutions across the Pacific.",
-  directorySpecialties: ["Digital Engagement", "Enterprise Web Apps", "M-Paisa Solutions", "Strategic Tech Consulting"],
-  rating: 5.0,
-  reviewCount: 42,
-  city: "Suva, Viti Levu",
-  startingRate: 95.00,
-  rateUnit: "Hour",
-  featuredBadge: "Verified Admin Business",
-  ownerPlan: "premium",
-  ownerEmail: "jnakasamai@gmail.com",
-  availableForBooking: true,
-  currency: "FJD",
-  workingCurrencies: ["FJD", "AUD", "NZD", "USD", "EUR"]
-};
-
 /**
  * Clean production initial state for new users/tenants.
  * Starts with no demo clutter and prompts the onboarding flow.

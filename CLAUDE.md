@@ -22,6 +22,10 @@ Live at **frilensa.com**. React 19 + Vite SPA, Express server (`server.ts`, `ser
 - Platform-wide plans, taxes and fees and the standard VAT rate live in `platform/config` (`server/platformConfig.ts`: public `GET /api/public/platform-config`, admin `PUT /api/admin/platform-config`). The app overlays them on each workspace as it loads (`applyPlatformConfig` in `src/lib/platformConfigShared.ts`); a user's own plan choice and VAT rate stay in their workspace.
 - The directory switches (`directory.enabled`, `directory.paidOnly`) are in the same config and enforced in `server/directory.ts` (listing, browsing and booking), using the owner's plan from their workspace head (`readPlans`).
 
+## Due-diligence pack
+
+- `docs/DUE_DILIGENCE/` (architecture, third-party services, licences, secrets and config, runbook, owner checklist) must stay current: when you add a collection, an outside service, a secret or setting, a scheduled job or a dependency with a non-permissive licence, update the matching file in the same change. Never put secret values, customer data or personal emails in it or in demo data. Frilensa is developed by Digital Bure, the development division of Street Level Digital Engagement Pte Ltd.
+
 ## Every change must be logged
 
 - Add an entry under `## [Unreleased]` in `CHANGELOG.md` in the same commit as the change (Added / Changed / Fixed / Removed / Security). Write it for users: what changed for them, not file names.

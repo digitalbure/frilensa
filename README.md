@@ -97,3 +97,7 @@ Semantic versioning: major = needs operator or user action or breaks data or int
 ## Before every push
 
 `npm run lint`, `npm run build`, `npm run test:unit` and `npm run test:e2e`; plus `npm run test:rules` when `firestore.rules` changes.
+
+---
+
+Frilensa is developed by **Digital Bure**, the development division of **Street Level Digital Engagement Pte Ltd**. Handover and review material is in [`docs/DUE_DILIGENCE/`](docs/DUE_DILIGENCE/README.md).

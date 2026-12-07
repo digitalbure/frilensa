@@ -1,0 +1,60 @@
+# Architecture
+
+## In one picture
+
+```
+Browser (React 19 + Vite SPA, installable PWA)
+   │  Firebase Auth (sign-in)             │  /api/*  (Express, signed-in user token)
+   │  Firestore (own workspace only,      ▼
+   │  as allowed by firestore.rules)   Cloud Run service (Node 22, server.ts + server/)
+   ▼                                      │  Firebase Admin → Firestore, Auth, Storage
+ Firestore  ◄─────────────────────────────┤  Secret Manager (keys)
+                                          │  Claude (Anthropic) and Gemini (Google): assistant, marketing
+                                          │  Resend / SendGrid: email   PayPal: payments
+                                          │  Facebook Graph: scheduled posts   Turnstile: bot checks
+ Cloud Scheduler ── POST /api/jobs/* (X-Job-Secret) ─►  daily job (08:00 Fiji), marketing job (every 5 min)
+```
+
+One container serves the web app, the API and the public pages. There is no separate backend, queue or worker.
+
+## Code layout
+
+- `src/` browser app. `src/lib/` holds the business rules as plain TypeScript (VAT, payroll, journal, bookings, billing) shared by browser and server and covered by `tests/*.test.ts`.
+- `server.ts` and `server/` the API: one file per area (billing, bookings, marketplace, concierge, transfer, …).
+- `firestore.rules`, `storage.rules` access rules; `tests/firestore.rules.test.mjs` tests them.
+- `scripts/deploy.sh` the deploy; `scripts/loadtest.mjs` load test; `docs/` feature and operations docs.
+
+## Where data lives (Firestore, one database)
+
+- **A person's workspace**: `consultants/{uid}` (head) plus one record per item for the growing lists (`SPLIT_LISTS`). The browser reads and writes only its own, as the rules allow. The server touches workspaces only through `server/workspace.ts`.
+- **Server-only collections** (browser cannot read them): subscriptions and payments, API keys and OAuth grants, PayPal credentials (secret encrypted), booking requests, the bookings module, marketplace, concierge requests, transfers, AI usage, analytics, sign-up access, platform configuration. The list kept per person is `OWNED`/`KEYED_BY_UID` in `server/account.ts`.
+- **Files** (logos, photos, attachments) in the Cloud Storage bucket.
+- **Sign-ins** in Firebase Auth (not part of a Firestore export).
+
+## Who can reach what
+
+| Actor | Route in | Limits |
+| --- | --- | --- |
+| Signed-in person | Browser → own workspace; `/api/*` with their token | Rules + `requireUser`, per-user rate limits |
+| Client of a business | `/api/portal/*` with a portal token | Never loads the consultant's workspace |
+| Public visitor | `/api/public/*` (booking pages, marketplace, landing) | IP limits, honeypot, form tokens, Turnstile |
+| Another app | `/api/v1/*`, `/mcp` with an API key or OAuth token | Reads and drafts only; never emails, records payments |
+| Team member / accountant | `workspace_members`, as viewer or editor | Server-checked; owner-only features stay hidden |
+| Platform admin | `/api/admin/*` | `ADMIN_EMAILS` |
+| Scheduler | `/api/jobs/*` | `X-Job-Secret` |
+
+## Money
+
+Plans are charged and activated only on the server (`server/billing.ts`): manual payment approved by an admin, a PayPal capture verified on the server, or an admin grant. Customers' own PayPal keys are stored encrypted (`PAYMENT_SECRETS_KEY`). The app never holds card data.
+
+## AI
+
+Every AI call goes through `metered()` (`server/aiMeter.ts`), which records names and counts only, never what was sent. Per-plan allowances and a monthly budget can pause AI features. Nothing a customer typed is sent to AI for marketing.
+
+## Personal data
+
+Held: account email and name, a business's own clients and records, support messages, booking requests (a customer's name, email, answers). Account deletion (`server/account.ts`) removes everything a person owns, tested in `tests/server.e2e.test.mjs`. A person can download everything (`GET /api/account/export`). Analytics use names of screens and actions only, never typed content.
+
+## Environments and tests
+
+Production is one Cloud Run service plus Firestore/Storage in the Firebase project. There is no staging environment; the local emulators (`npm run test:e2e`, `test:rules`, `test:load`) stand in for it. Before every deploy, `scripts/deploy.sh` exports the database to a backup bucket.

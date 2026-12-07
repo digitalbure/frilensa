@@ -18,7 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.57.2] - 2026-12-07
+
+### Changed
+- Added a due-diligence pack for a buyer or investor: how the app is built, every outside service and who owns it, dependency licences (none that restrict a sale), secrets and settings, an operations runbook, and a checklist of what the owner must provide.
+- The README now credits Digital Bure, the development division of Street Level Digital Engagement Pte Ltd.
+
 ### Fixed
+- Removed unused demo data that contained a personal email address.
 - The deploy script now searches your other Google Cloud projects when it finds no Cloud Run service in the default one, and tells you which project to use.
 
 ## [4.57.1] - 2026-12-06
