@@ -100,4 +100,4 @@ Semantic versioning: major = needs operator or user action or breaks data or int
 
 ---
 
-Frilensa is developed by **Digital Bure**, the development division of **Street Level Digital Engagement Pte Ltd**. Handover and review material is in [`docs/DUE_DILIGENCE/`](docs/DUE_DILIGENCE/README.md).
+Frilensa is developed by **Vibrant**, the trading name of the development unit of **SLEDIEN**. Handover and review material is in [`docs/DUE_DILIGENCE/`](docs/DUE_DILIGENCE/README.md).

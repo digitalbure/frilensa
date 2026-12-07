@@ -24,7 +24,7 @@ Live at **frilensa.com**. React 19 + Vite SPA, Express server (`server.ts`, `ser
 
 ## Due-diligence pack
 
-- `docs/DUE_DILIGENCE/` (architecture, third-party services, licences, secrets and config, runbook, owner checklist) must stay current: when you add a collection, an outside service, a secret or setting, a scheduled job or a dependency with a non-permissive licence, update the matching file in the same change. Never put secret values, customer data or personal emails in it or in demo data. Frilensa is developed by Digital Bure, the development division of Street Level Digital Engagement Pte Ltd.
+- `docs/DUE_DILIGENCE/` (architecture, third-party services, licences, secrets and config, runbook, owner checklist) must stay current: when you add a collection, an outside service, a secret or setting, a scheduled job or a dependency with a non-permissive licence, update the matching file in the same change. Never put secret values, customer data or personal emails in it or in demo data. Frilensa is developed by Vibrant, the trading name of the development unit of SLEDIEN.
 
 ## Every change must be logged
 

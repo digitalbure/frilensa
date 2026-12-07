@@ -4,7 +4,7 @@ Tick these before showing the business to a buyer. I (the developer assistant) c
 
 ## 1. Who owns what
 
-- [ ] **Owner of the code and brand:** Street Level Digital Engagement Pte Ltd. The product is developed by **Digital Bure, the development division of Street Level Digital Engagement Pte Ltd.** A division is not a separate legal entity, so contracts, the domain, accounts and any sale are in the company's name. Confirm this is right, and if Digital Bure is (or will be) its own company, say so here and move the assets to it.
+- [ ] **Owner of the code and brand:** SLEDIEN (write its full registered name and company number here). The product is developed by **Vibrant, the trading name of SLEDIEN's development unit.** A trading name is not a separate legal entity, so contracts, the domain, accounts and any sale are in SLEDIEN's name. Register the trading name if the law in Fiji requires it, and if Vibrant is (or will be) its own company, say so here and move the assets to it. The GitHub organisation is still called `digitalbure`; rename or transfer it to match.
 - [ ] The name **Frilensa**, the logo and the domain **frilensa.com** are registered to that company. Consider a trade mark search and filing.
 - [ ] Written confirmation that every person who wrote code, design, copy or images for Frilensa (employees, contractors, freelancers) has assigned their rights to the company. Keep signed copies.
 - [ ] Any code, templates or images from outside (stock images, templates, AI Studio starter code) have a licence that allows commercial use and transfer. Keep the receipts.
