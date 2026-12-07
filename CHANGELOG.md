@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- The deploy script now searches your other Google Cloud projects when it finds no Cloud Run service in the default one, and tells you which project to use.
+
 ## [4.57.1] - 2026-12-06
 
 ### Fixed

@@ -89,8 +89,21 @@ echo "Deploying commit $COMMIT: $(git log -1 --format=%s 2>/dev/null || true)"
 if [[ -z "${SERVICE:-}" || -z "${REGION:-}" ]]; then
   SERVICES="$(gcloud run services list --project "$RUN_PROJECT" --quiet --format='value(metadata.name)' 2>/dev/null || true)"
   if [[ -z "$SERVICES" ]]; then
-    echo "No Cloud Run services found in project $RUN_PROJECT."
-    echo "If frilensa.com runs in another project, rerun with RUN_PROJECT=<that project id>."
+    echo "No Cloud Run services found in project $RUN_PROJECT. Looking in your other projects..."
+    FOUND_ANY=0
+    for P in $(gcloud projects list --format='value(projectId)' 2>/dev/null); do
+      [[ "$P" == "$RUN_PROJECT" ]] && continue
+      OUT="$(gcloud run services list --project "$P" --quiet --format='value(metadata.name,region,status.url)' 2>/dev/null || true)"
+      if [[ -n "$OUT" ]]; then
+        FOUND_ANY=1
+        echo "  $P:"; echo "$OUT" | sed 's/^/    /'
+      fi
+    done
+    if [[ "$FOUND_ANY" == 1 ]]; then
+      echo "Rerun with RUN_PROJECT=<the project whose URL serves frilensa.com>."
+    else
+      echo "None found anywhere. Check you are signed in with the right account: gcloud auth list"
+    fi
     exit 1
   fi
   echo "Cloud Run services in $RUN_PROJECT:"
