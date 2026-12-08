@@ -4,18 +4,20 @@ import { sharedWorkspace } from '../lib/db';
 import { tabVisible, type FocusProfile } from '../lib/focusProfile';
 import { motion } from 'motion/react';
 import { phoneNav, type NavId } from '../lib/navGroups';
-import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store, CalendarDays, MoreHorizontal, X } from 'lucide-react';
+import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store, CalendarDays, MoreHorizontal, X, Search } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
   onChangeTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings') => void;
   /** Items waiting on the user, shown as a badge on the Hub tab. */
   dashboardBadge?: number;
+  /** Opens search. */
+  onOpenSearch?: () => void;
   /** The person's walkthrough choices: screens they didn't pick are hidden. */
   focus?: FocusProfile;
 }
 
-export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, focus }: BottomNavProps) {
+export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, focus, onOpenSearch }: BottomNavProps) {
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
   // In someone else's books (team access), the owner-only screens are hidden.
@@ -102,7 +104,7 @@ export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, 
             </button>
           );
         })}
-        {moreItems.length > 0 && (
+        {(moreItems.length > 0 || !!onOpenSearch) && (
           <button
             type="button"
             onClick={() => { if ('vibrate' in navigator) navigator.vibrate?.(12); setMoreOpen(o => !o); }}
@@ -132,6 +134,11 @@ export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, 
               <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">More</p>
               <button type="button" onClick={() => setMoreOpen(false)} aria-label="Close" className="p-1 rounded-lg text-slate-400 hover:text-slate-600 min-h-[28px] min-w-[28px] flex items-center justify-center"><X className="w-4 h-4" /></button>
             </div>
+            {onOpenSearch && (
+              <button type="button" onClick={() => { setMoreOpen(false); onOpenSearch(); }} className="w-full flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 mb-2 text-left text-sm text-slate-500 min-h-[48px] touch-manipulation active:bg-slate-100">
+                <Search className="w-4 h-4 text-slate-400" /> Search clients, invoices, settings…
+              </button>
+            )}
             <div className="grid grid-cols-3 gap-2">
               {moreItems.map(item => {
                 const Icon = item.icon;

@@ -48,6 +48,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### Finance (bookkeeping)
 - ✅ P&L with category breakdown and VAT input/output summary.
+- ✅ Search from anywhere (Ctrl/Cmd+K, sidebar, phone More sheet): clients, documents, projects, services, screens, Finance screens and Settings sections (`src/lib/globalSearch.ts`). *(4.62.0)*
 - ✅ "New" button on phones: invoice, quote, client or expense from any browsing screen (`src/lib/quickCreate.ts`). *(4.61.0)*
 - ✅ Finance sub-screens grouped into Reports, Pay and bills, and Books, with the last screen remembered (`src/lib/financeTabs.ts`). *(4.60.0)*
 - ✅ Grouped navigation: four main screens and a More sheet on phones, grouped sidebar on computers (`src/lib/navGroups.ts`). *(4.59.0)*

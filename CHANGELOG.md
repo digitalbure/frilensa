@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.62.0] - 2026-12-08
+
+### Added
+- Search from anywhere. On a computer press Ctrl+K (or Cmd+K on a Mac), or use **Search** at the top of the sidebar. On a phone tap **More**, then **Search**. Type to find clients (by name, contact, email, phone or TIN), documents (by number, client, amount or what's on them), projects, services, screens, Finance screens and Settings sections, then press Enter or tap a result to go straight there. It searches what's already in your books on your device and sends nothing anywhere.
+
 ## [4.61.0] - 2026-12-08
 
 ### Added

@@ -1,3 +1,6 @@
+import GlobalSearch from './components/GlobalSearch';
+import { openSection } from './components/SectionedLayout';
+import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
 import { type QuickAction } from './lib/quickCreate';
 import { tabVisible } from './lib/focusProfile';
@@ -165,6 +168,7 @@ export default function App() {
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   // A form a screen should open as soon as it appears (set by the "+ New" button, cleared by the screen).
   const [launch, setLaunch] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   // "Review and send in Frilensa" links from other apps: /?tab=billing&open=<documentId> (see documentAppUrl in
   // server/apiService.ts). Opened once the workspace has loaded, for the signed-in owner only.
   const [pendingOpenDoc, setPendingOpenDoc] = useState<string | null>(() => {
@@ -580,6 +584,22 @@ export default function App() {
     }
   };
 
+  // Ctrl/Cmd+K opens search from anywhere once signed in.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(o => !o); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleSearchPick = (r: SearchResult) => {
+    if (r.docId) { handleNavigateWithAction(r.tab, r.docId); return; }
+    if (r.section) openSection('section', r.section); // read by Settings when it opens
+    setLaunch(r.launch || null);
+    setActiveTab(r.tab);
+  };
+
   const handleQuickCreate = (a: QuickAction) => {
     if (a.doc) { handleNavigateWithAction(a.tab, a.doc); return; }
     setLaunch(a.launch || null);
@@ -765,6 +785,7 @@ export default function App() {
         onUpdateData={handleUpdateData}
         onSignOut={handleSignOut}
         onOpenAdminPanel={canAdmin ? () => setShowAdminPanel(true) : undefined}
+        onOpenSearch={() => setSearchOpen(true)}
       />
 
       {needsWalkthrough(crmData.userProfile?.focus) && !sharedBooks && (
@@ -899,6 +920,8 @@ export default function App() {
               data={crmData} 
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
+              launch={launch}
+              onLaunchHandled={() => setLaunch(null)}
             />
             </ModuleGuard>
           )}
@@ -933,11 +956,13 @@ export default function App() {
           role={sharedBooks ? sharedBooks.role : 'owner'}
           onPick={handleQuickCreate}
         />
-        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} dashboardBadge={inboxDocumentCount(crmData)} focus={crmData.userProfile?.focus} />
+        <BottomNav onOpenSearch={() => setSearchOpen(true)} activeTab={activeTab} onChangeTab={setActiveTab} dashboardBadge={inboxDocumentCount(crmData)} focus={crmData.userProfile?.focus} />
       </div>
 
       {/* Install PWA Prompt Banner & Offline Status */}
       <PwaInstallPrompt />
+
+      <GlobalSearch open={searchOpen} data={crmData} onClose={() => setSearchOpen(false)} onPick={handleSearchPick} />
 
       {upgradeReason !== null && (
         <SubscriptionPaywallModal

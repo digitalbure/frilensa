@@ -10,6 +10,7 @@ import {
   LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles,
   Building2, Plus, ChevronDown, Check, LogOut, ShieldCheck, Calculator, ArrowUpRight, Zap,
   ShoppingBag, Clock, Camera, GraduationCap, Wrench, Palmtree, Edit2, Sliders, Tag, Store, CalendarDays
+  , Search
 } from 'lucide-react';
 import { CRMData, Business, VentureType } from '../types';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
@@ -28,6 +29,7 @@ interface DesktopSidebarProps {
   onOpenAdminPanel?: () => void;
   onOpenQuickPulse?: () => void;
   onOpenFxCalc?: () => void;
+  onOpenSearch?: () => void;
 }
 
 export default function DesktopSidebar({
@@ -38,7 +40,8 @@ export default function DesktopSidebar({
   onSignOut,
   onOpenAdminPanel,
   onOpenQuickPulse,
-  onOpenFxCalc
+  onOpenFxCalc,
+  onOpenSearch
 }: DesktopSidebarProps) {
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
@@ -345,6 +348,12 @@ export default function DesktopSidebar({
 
       {/* Navigation Links */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-none" aria-label="Main navigation">
+        {onOpenSearch && (
+          <button type="button" onClick={onOpenSearch} className="w-full flex items-center justify-between gap-2 px-3 py-2 mb-2 rounded-xl text-xs font-semibold text-slate-400 bg-slate-800/60 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/60 cursor-pointer">
+            <span className="flex items-center gap-2"><Search className="w-3.5 h-3.5" />Search</span>
+            <kbd className="text-[9px] font-bold text-slate-500 border border-slate-700 rounded px-1 py-0.5">Ctrl K</kbd>
+          </button>
+        )}
         {sidebarGroups(navItems.map(i => i.id)).map(group => (
          <div key={group.label || 'top'} className={group.label ? 'pt-3 space-y-1' : 'space-y-1'}>
           {group.label && <p className="px-3 pb-0.5 text-[9px] font-extrabold uppercase tracking-widest text-slate-500">{group.label}</p>}

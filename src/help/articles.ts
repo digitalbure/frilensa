@@ -29,6 +29,24 @@ export const HELP_ARTICLES: HelpArticle[] = [
 FRCS's published list includes supermarkets, pharmacies, accounting firms, medical centres, travel agencies, law firms, hardware, accommodation, architecture and engineering, commercial health care, construction, food services, freight operators, real estate agents, service stations, wholesalers and manufacturers. The list, the dates and any turnover limit can change, so check with FRCS (efdenquiry@frcs.org.fj) or your accountant. This is not legal advice.`
   },
   {
+    id: 'search',
+    title: 'Search',
+    summary: 'Find a client, invoice, project or setting from anywhere.',
+    keywords: ['search', 'find', 'look up', 'jump', 'shortcut', 'ctrl k', 'command k'],
+    body: `Search finds things in your books and takes you straight to them.
+
+### Open search
+- **On a computer:** press **Ctrl+K** (**Cmd+K** on a Mac), or use **Search** at the top of the sidebar.
+- **On a phone:** tap **More** in the bottom bar, then **Search**.
+
+### What you can find
+- **Clients** by name, contact person, email, phone number or TIN.
+- **Documents** by number, client name, amount, type (invoice, quote and so on) or what's on them.
+- **Projects**, **Services**, screens such as **Billing** or **Finance**, and Settings sections such as **Sync and backups**.
+
+Type, then press **Enter** or tap a result. Use the up and down arrow keys to move, and **Esc** to close. Search only looks at what is already in your books on your device, and only at screens you can use.`
+  },
+  {
     id: 'businesses',
     title: 'Set up your businesses',
     summary: 'Add a business, switch between businesses, and fill in the details shown on your documents.',

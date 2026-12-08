@@ -59,6 +59,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [expenseModalMode, setExpenseModalMode] = useState<'manual' | 'camera_ocr'>('manual');
   useEffect(() => {
     if (launch === 'new-expense') { setEditingExpense(null); setExpenseModalMode('manual'); setShowExpenseModal(true); onLaunchHandled?.(); }
+    else if (launch?.startsWith('finance:')) { setActiveSubTab(cleanFinanceTab(launch.slice(8))); onLaunchHandled?.(); }
   }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // AI Financial Advisor Modal State

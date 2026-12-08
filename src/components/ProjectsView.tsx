@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowAnother } from '../lib/billingClient';
 import { 
@@ -25,9 +25,12 @@ interface ProjectsViewProps {
   data: CRMData;
   onUpdateData: (newData: CRMData) => void;
   onNavigateToTab?: (tab: 'dashboard' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects', selectedDocId?: string) => void;
+  /** Set by search: open this project (project:<id>) on arrival. */
+  launch?: string | null;
+  onLaunchHandled?: () => void;
 }
 
-export default function ProjectsView({ data, onUpdateData, onNavigateToTab }: ProjectsViewProps) {
+export default function ProjectsView({ data, onUpdateData, onNavigateToTab, launch, onLaunchHandled }: ProjectsViewProps) {
   // Ensure data.projects exists
   const projects = data.projects || [];
 
@@ -35,6 +38,9 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab }: Pr
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  useEffect(() => {
+    if (launch?.startsWith('project:')) { const id = launch.slice(8); if ((data.projects || []).some(p => p.id === id)) setSelectedProjectId(id); onLaunchHandled?.(); }
+  }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [projectsViewMode, setProjectsViewMode] = useState<'kanban' | 'grid'>('kanban');
   
   // Modals

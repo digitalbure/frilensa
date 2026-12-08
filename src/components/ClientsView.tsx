@@ -239,6 +239,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
   };
   useEffect(() => {
     if (launch === 'new-client') { setEditingClient(null); setShowAddModal(true); onLaunchHandled?.(); }
+    else if (launch?.startsWith('client:')) { const c = data.clients.find(x => x.id === launch.slice(7)); if (c) setSelectedClient(c); onLaunchHandled?.(); }
   }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOpenEdit = (client: Client, e?: React.MouseEvent) => {
