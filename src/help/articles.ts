@@ -15,6 +15,20 @@ export interface HelpArticle {
 
 export const HELP_ARTICLES: HelpArticle[] = [
   {
+    id: 'fiscal-invoices',
+    title: 'Fiscal invoices and the FRCS VAT Monitoring System',
+    summary: 'Some industries must issue fiscal invoices through an FRCS-accredited system. Frilensa is not one yet.',
+    keywords: ['fiscal', 'fiscal invoice', 'VMS', 'EFD', 'FRCS', 'SDC', 'QR code', 'VAT monitoring', 'accredited', 'electronic fiscal device', 'tax invoice', 'compliance'],
+    body: `FRCS runs the VAT Monitoring System (VMS). Businesses in industries FRCS has listed must issue a **fiscal invoice** for every sale. A fiscal invoice is made by an FRCS-accredited invoicing system, signed with the business's digital certificate, reported to FRCS and printed with a QR code.
+
+### What Frilensa does and does not do
+- Frilensa is **not an FRCS-accredited system yet**. Invoices made in Frilensa are normal tax invoices, not fiscal invoices. Frilensa does not sign invoices or report them to FRCS.
+- **Finance → VAT return** shows a notice about this. It is a reminder worked out from your business's type of work and whether you have charged VAT. It does not stop you doing anything.
+
+### Does it apply to you?
+FRCS's published list includes supermarkets, pharmacies, accounting firms, medical centres, travel agencies, law firms, hardware, accommodation, architecture and engineering, commercial health care, construction, food services, freight operators, real estate agents, service stations, wholesalers and manufacturers. The list, the dates and any turnover limit can change, so check with FRCS (efdenquiry@frcs.org.fj) or your accountant. This is not legal advice.`
+  },
+  {
     id: 'businesses',
     title: 'Set up your businesses',
     summary: 'Add a business, switch between businesses, and fill in the details shown on your documents.',

@@ -27,4 +27,5 @@ Where Frilensa is and what comes next. Versions refer to `CHANGELOG.md`. Update 
 
 ## Open items
 
+- **Fiscal invoices (FRCS VMS).** Frilensa is not an accredited system. 4.58.0 adds a notice; whether to integrate an accredited service or seek accreditation waits on FRCS's answer (`docs/FRCS_EFD_ENQUIRY.md`).
 - `server/payNow.ts` still reads a whole workspace when a customer pays an invoice (see `docs/LOAD_TEST.md`).

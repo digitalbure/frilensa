@@ -3,6 +3,7 @@ import { AlertTriangle, Download, Printer, FileSpreadsheet } from 'lucide-react'
 import type { CRMData } from '../types';
 import { computeVatReturn, vatPeriod, type VatBasis } from '../lib/vatReturn';
 import { todayIn } from '../lib/retainers';
+import FiscalNoticeCard from './FiscalNoticeCard';
 import { documentsCsv, lineItemsCsv, expensesCsv, clientsCsv, transactionsCsv, vatReturnCsv, downloadCsv } from '../lib/exports';
 
 type PeriodKind = 'this_month' | 'last_month' | 'this_quarter' | 'last_quarter' | 'this_half' | 'last_half' | 'this_year' | 'last_year' | 'custom';
@@ -74,6 +75,7 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
 
   return (
     <div className="space-y-4">
+      <FiscalNoticeCard data={data} businessId={businessId || undefined} />
       <div className="bg-white rounded-2xl border border-zinc-100 p-4 space-y-3">
         <div>
           <h2 className="text-sm font-bold text-zinc-900">VAT return</h2>

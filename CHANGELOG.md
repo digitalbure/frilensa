@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.58.0] - 2026-12-08
+
+### Added
+- Finance → VAT return now shows a notice about FRCS fiscal invoices (the VAT Monitoring System). Some industries, such as accounting and law firms, architects and engineers, builders and real estate agents, must issue fiscal invoices through an FRCS-accredited system. Frilensa is not accredited yet, so its invoices are normal tax invoices. The notice is stronger when your business looks like one of those industries and you have charged VAT. It only reminds you; nothing is blocked.
+- A Help article, "Fiscal invoices and the FRCS VAT Monitoring System", explains what Frilensa does and does not do and who to ask at FRCS.
+
 ## [4.57.3] - 2026-12-07
 
 ### Changed

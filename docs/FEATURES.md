@@ -48,6 +48,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### Finance (bookkeeping)
 - ✅ P&L with category breakdown and VAT input/output summary.
+- ✅ Fiscal-invoice notice (FRCS VMS) on the VAT return: a reminder for businesses in FRCS's listed industries that Frilensa is not an accredited system. *(4.58.0)*
 - ✅ VAT return for any period (invoice or payments basis) with warnings, CSV and print; CSV exports for accountants. *(3.7.0)*
 - ✅ Expense logging: manual, or camera/receipt OCR (Gemini, with a basic fallback parser). Receipts are kept in Cloud Storage (`FILES_BUCKET`, `server/files.ts`).
 - ✅ Pay now on invoices (`server/payNow.ts`, `src/components/PayNowPanel.tsx`): bank transfer, M-PAiSA and MyCash (manual; client reports, consultant confirms) plus card and PayPal through each business's own PayPal REST app (keys in Settings, secret AES-GCM encrypted with `PAYMENT_SECRETS_KEY` in the server-only `paypal_accounts` collection). The server creates and captures orders, checks the amount and invoice, then marks the invoice paid, logs the ledger entry and issues the receipt; captures are recorded in `paypal_captures` so retries aren't double-counted. FJD and other non-PayPal currencies are charged in the business's chosen AUD/NZD/USD at its exchange rate; optional surcharge up to 10%.
