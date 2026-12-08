@@ -1,3 +1,4 @@
+import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import React, { useState, useEffect, useMemo } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import { motion, AnimatePresence } from 'motion/react';
@@ -37,7 +38,17 @@ interface BookkeepingViewProps {
 
 export default function BookkeepingView({ data, onUpdateData, onNavigateToTab }: BookkeepingViewProps) {
   // Navigation tabs inside Bookkeeping Center: 'pnl' (Default) | 'vat' | 'reconciler' | 'ledger' | 'rates' (working currencies and exchange rates). Services, rate cards, terms, bookings and rate rules are on the Services tab (CatalogueView).
-  const [activeSubTab, setActiveSubTab] = useState<'pnl' | 'vat' | 'reconciler' | 'ledger' | 'reports' | 'accounts' | 'bills' | 'contractors' | 'payroll' | 'rates'>('pnl');
+  const [activeSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
+    try { return cleanFinanceTab(localStorage.getItem('frilensa.financeTab')); } catch { return 'pnl'; }
+  });
+  // The sub-screen last used in each group, so switching groups comes back where you were.
+  const [lastInGroup, setLastInGroup] = useState<Partial<Record<FinanceGroup['id'], FinanceTab>>>(() => ({ [groupOf(activeSubTab).id]: activeSubTab }));
+  const setActiveSubTab = (tab: FinanceTab) => {
+    setActiveSubTabRaw(tab);
+    setLastInGroup(prev => ({ ...prev, [groupOf(tab).id]: tab }));
+    try { localStorage.setItem('frilensa.financeTab', tab); } catch { /* private window or blocked storage: just don't remember */ }
+  };
+  const activeGroup = groupOf(activeSubTab);
 
   // Expense Logging Modal State
   const [showExpenseModal, setShowExpenseModal] = useState<boolean>(false);
@@ -1015,108 +1026,42 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab }:
         </div>
       </div>
 
-      {/* Main Mode Sub-Navigation Slider */}
-      <div className="flex bg-zinc-100 p-0.5 rounded-xl border border-zinc-200 overflow-x-auto [&>button]:whitespace-nowrap [&>button]:px-2.5 [&>button]:shrink-0 sm:[&>button]:shrink">
-        <button
-          onClick={() => setActiveSubTab('pnl')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'pnl'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          P&L and expenses
-        </button>
-        <button
-          onClick={() => setActiveSubTab('vat')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'vat'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          VAT return
-        </button>
-        <button
-          onClick={() => setActiveSubTab('reconciler')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'reconciler'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Reconcile
-        </button>
-        <button
-          onClick={() => setActiveSubTab('ledger')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'ledger'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Ledger
-        </button>
-        <button
-          onClick={() => setActiveSubTab('reports')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'reports'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Reports
-        </button>
-        <button
-          onClick={() => setActiveSubTab('accounts')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'accounts'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Accounts
-        </button>
-        <button
-          onClick={() => setActiveSubTab('bills')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'bills'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Bills
-        </button>
-        <button
-          onClick={() => setActiveSubTab('contractors')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'contractors'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Contractors
-        </button>
-        <button
-          onClick={() => setActiveSubTab('payroll')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'payroll'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Payroll
-        </button>
-        <button
-          onClick={() => setActiveSubTab('rates')}
-          className={`flex-1 py-2 text-[10px] font-extrabold tracking-tight rounded-lg transition-all ${
-            activeSubTab === 'rates'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40'
-              : 'text-zinc-500 hover:text-zinc-900'
-          }`}
-        >
-          Currencies
-        </button>
+      {/* Finance navigation: three groups, then the screens in the chosen group */}
+      <div className="space-y-1.5">
+        <div className="flex bg-zinc-100 p-0.5 rounded-xl border border-zinc-200" role="tablist" aria-label="Finance sections">
+          {FINANCE_GROUPS.map(g => {
+            const on = g.id === activeGroup.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => { if (!on) setActiveSubTab(tabForGroup(g.id, lastInGroup)); }}
+                className={`flex-1 py-2 px-2 text-[11px] font-extrabold tracking-tight rounded-lg transition-all whitespace-nowrap ${on ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40' : 'text-zinc-500 hover:text-zinc-900'}`}
+              >
+                {g.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label={`${activeGroup.label} screens`}>
+          {activeGroup.tabs.map(t => {
+            const on = t.id === activeSubTab;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setActiveSubTab(t.id)}
+                className={`shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full border transition-all whitespace-nowrap ${on ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-white text-zinc-500 border-zinc-200 hover:text-zinc-900'}`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <AnimatePresence mode="wait">

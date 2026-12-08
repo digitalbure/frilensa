@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.60.0] - 2026-12-08
+
+### Changed
+- Finance is easier to move around. The row of ten tabs is now three groups: **Reports** (P&L and expenses, VAT return, Reports), **Pay and bills** (Bills, Contractors, Payroll) and **Books** (Accounts, Ledger, Reconcile, Currencies). Pick a group, then a screen. Switching groups returns you to the screen you last used there, and Frilensa remembers your last Finance screen on this device.
+
 ## [4.59.0] - 2026-12-08
 
 ### Changed
