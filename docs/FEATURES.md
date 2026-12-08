@@ -48,6 +48,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### Finance (bookkeeping)
 - ✅ P&L with category breakdown and VAT input/output summary.
+- ✅ Grouped navigation: four main screens and a More sheet on phones, grouped sidebar on computers (`src/lib/navGroups.ts`). *(4.59.0)*
 - ✅ Fiscal-invoice notice (FRCS VMS) on the VAT return: a reminder for businesses in FRCS's listed industries that Frilensa is not an accredited system. *(4.58.0)*
 - ✅ VAT return for any period (invoice or payments basis) with warnings, CSV and print; CSV exports for accountants. *(3.7.0)*
 - ✅ Expense logging: manual, or camera/receipt OCR (Gemini, with a basic fallback parser). Receipts are kept in Cloud Storage (`FILES_BUCKET`, `server/files.ts`).

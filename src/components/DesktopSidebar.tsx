@@ -1,3 +1,4 @@
+import { sidebarGroups } from '../lib/navGroups';
 import React, { useState, useRef, useEffect } from 'react';
 import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
@@ -344,7 +345,10 @@ export default function DesktopSidebar({
 
       {/* Navigation Links */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-none" aria-label="Main navigation">
-        {navItems.map((item) => {
+        {sidebarGroups(navItems.map(i => i.id)).map(group => (
+         <div key={group.label || 'top'} className={group.label ? 'pt-3 space-y-1' : 'space-y-1'}>
+          {group.label && <p className="px-3 pb-0.5 text-[9px] font-extrabold uppercase tracking-widest text-slate-500">{group.label}</p>}
+          {group.ids.map(id => navItems.find(i => i.id === id)!).map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
@@ -374,7 +378,9 @@ export default function DesktopSidebar({
               )}
             </button>
           );
-        })}
+          })}
+         </div>
+        ))}
       </nav>
 
       {/* Quick Launch & Tools Bar */}

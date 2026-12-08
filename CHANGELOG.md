@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.59.0] - 2026-12-08
+
+### Changed
+- Easier navigation. On a phone the bottom bar now has four main screens (Home, Billing, Clients, Finance) and a **More** button that opens the rest (Projects, Bookings, Services, Marketplace, Directory, Assistant, Settings). Before, ten small icons were squeezed along the bottom.
+- On a computer, the sidebar is grouped under Work, Money, Grow and Tools instead of one long list.
+- Screens you hide in My features, switch off or can't use in shared books stay out of both, and nothing about access changed.
+
 ## [4.58.0] - 2026-12-08
 
 ### Added

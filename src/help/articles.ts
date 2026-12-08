@@ -519,7 +519,7 @@ They arrive in your inbox under **Needs your attention** on **Home**, marked "Fr
     title: 'Using the assistant',
     summary: 'What the assistant can do: answer how-to questions, look up your figures, and propose tasks, clients, drafts and expenses for you to confirm.',
     keywords: ['assistant', 'AI', 'Claude', 'chat', 'ask', 'help', 'propose', 'confirm', 'memory', 'consultation', 'transcript', 'attach'],
-    body: `Open the **Assistant** tab. On a phone it's in the bottom bar.
+    body: `Open the **Assistant** tab. On a phone, tap **More** in the bottom bar and choose **Assistant**.
 
 ### What you can ask
 - **How to use Frilensa**: the assistant answers from these help articles. If they don't cover something, it says it's not sure rather than guessing.
