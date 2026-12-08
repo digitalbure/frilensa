@@ -48,6 +48,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 
 ### Finance (bookkeeping)
 - ✅ P&L with category breakdown and VAT input/output summary.
+- ✅ "New" button on phones: invoice, quote, client or expense from any browsing screen (`src/lib/quickCreate.ts`). *(4.61.0)*
 - ✅ Finance sub-screens grouped into Reports, Pay and bills, and Books, with the last screen remembered (`src/lib/financeTabs.ts`). *(4.60.0)*
 - ✅ Grouped navigation: four main screens and a More sheet on phones, grouped sidebar on computers (`src/lib/navGroups.ts`). *(4.59.0)*
 - ✅ Fiscal-invoice notice (FRCS VMS) on the VAT return: a reminder for businesses in FRCS's listed industries that Frilensa is not an accredited system. *(4.58.0)*

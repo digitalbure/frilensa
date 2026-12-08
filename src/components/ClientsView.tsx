@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
 import { allowAnother } from '../lib/billingClient';
@@ -23,9 +23,12 @@ interface ClientsViewProps {
   data: CRMData;
   onUpdateData: (newData: CRMData) => void;
   onNavigateToTab: (tab: 'dashboard' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings', selectedDocId?: string) => void;
+  /** Set by the "+ New" button: open the add-client form on arrival. */
+  launch?: string | null;
+  onLaunchHandled?: () => void;
 }
 
-export default function ClientsView({ data, onUpdateData, onNavigateToTab }: ClientsViewProps) {
+export default function ClientsView({ data, onUpdateData, onNavigateToTab, launch, onLaunchHandled }: ClientsViewProps) {
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
@@ -234,6 +237,9 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab }: Cli
     setEditingClient(null);
     setShowAddModal(true);
   };
+  useEffect(() => {
+    if (launch === 'new-client') { setEditingClient(null); setShowAddModal(true); onLaunchHandled?.(); }
+  }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOpenEdit = (client: Client, e?: React.MouseEvent) => {
     if (e) {

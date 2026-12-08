@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.61.0] - 2026-12-08
+
+### Added
+- A **New** button on phones. On Home, Clients, Finance, Projects and Services it opens a short menu: **Invoice**, **Quote**, **Client** and **Expense**, each opening the form you'd normally reach through that screen. It isn't shown on Billing (which has its own New buttons), the Assistant or Settings, in read-only shared books, or for screens you've hidden in My features.
+
 ## [4.60.0] - 2026-12-08
 
 ### Changed

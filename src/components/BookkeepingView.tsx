@@ -34,9 +34,12 @@ interface BookkeepingViewProps {
   data: CRMData;
   onUpdateData: (newData: CRMData) => void;
   onNavigateToTab?: (tab: 'dashboard' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings', options?: any) => void;
+  /** Set by the "+ New" button: open the expense form on arrival. */
+  launch?: string | null;
+  onLaunchHandled?: () => void;
 }
 
-export default function BookkeepingView({ data, onUpdateData, onNavigateToTab }: BookkeepingViewProps) {
+export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, launch, onLaunchHandled }: BookkeepingViewProps) {
   // Navigation tabs inside Bookkeeping Center: 'pnl' (Default) | 'vat' | 'reconciler' | 'ledger' | 'rates' (working currencies and exchange rates). Services, rate cards, terms, bookings and rate rules are on the Services tab (CatalogueView).
   const [activeSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
     try { return cleanFinanceTab(localStorage.getItem('frilensa.financeTab')); } catch { return 'pnl'; }
@@ -54,6 +57,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab }:
   const [showExpenseModal, setShowExpenseModal] = useState<boolean>(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [expenseModalMode, setExpenseModalMode] = useState<'manual' | 'camera_ocr'>('manual');
+  useEffect(() => {
+    if (launch === 'new-expense') { setEditingExpense(null); setExpenseModalMode('manual'); setShowExpenseModal(true); onLaunchHandled?.(); }
+  }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // AI Financial Advisor Modal State
   const [showAiFinancialAdvisor, setShowAiFinancialAdvisor] = useState<boolean>(false);

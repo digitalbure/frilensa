@@ -1,3 +1,6 @@
+import QuickCreateButton from './components/QuickCreateButton';
+import { type QuickAction } from './lib/quickCreate';
+import { tabVisible } from './lib/focusProfile';
 import IncomingTransferBanner from './components/IncomingTransferBanner';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { setAnalyticsEnabled, trackScreen } from './lib/analytics';
@@ -70,6 +73,7 @@ import MarketplaceView from './components/marketplace/MarketplaceView';
 import PublicMarketplace from './components/marketplace/PublicMarketplace';
 
 type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
+const QUICK_TABS = ['billing', 'clients', 'services'];
 const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant', 'bookings'];
 const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
 const SAVE_DEBOUNCE_MS = 1200;
@@ -159,6 +163,8 @@ export default function App() {
     return tabParam && TABS.includes(tabParam) ? tabParam : 'dashboard';
   });
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  // A form a screen should open as soon as it appears (set by the "+ New" button, cleared by the screen).
+  const [launch, setLaunch] = useState<string | null>(null);
   // "Review and send in Frilensa" links from other apps: /?tab=billing&open=<documentId> (see documentAppUrl in
   // server/apiService.ts). Opened once the workspace has loaded, for the signed-in owner only.
   const [pendingOpenDoc, setPendingOpenDoc] = useState<string | null>(() => {
@@ -574,6 +580,12 @@ export default function App() {
     }
   };
 
+  const handleQuickCreate = (a: QuickAction) => {
+    if (a.doc) { handleNavigateWithAction(a.tab, a.doc); return; }
+    setLaunch(a.launch || null);
+    setActiveTab(a.tab);
+  };
+
   const handleManualCloudSync = async () => {
     if (!auth.currentUser) return;
     if (!cloudReadyRef.current) {
@@ -854,6 +866,8 @@ export default function App() {
               data={crmData} 
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
+              launch={launch}
+              onLaunchHandled={() => setLaunch(null)}
             />
           )}
 
@@ -867,6 +881,8 @@ export default function App() {
               data={crmData} 
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
+              launch={launch}
+              onLaunchHandled={() => setLaunch(null)}
             />
             </ModuleGuard>
           )}
@@ -911,6 +927,12 @@ export default function App() {
         </main>
 
         {/* Fixed Mobile Bottom Tab Bar (hidden on md+) */}
+        <QuickCreateButton
+          activeTab={activeTab}
+          visibleTabs={QUICK_TABS.filter(t => tabVisible(crmData.userProfile?.focus, t) && !(sharedBooks && ['marketplace', 'directory', 'assistant', 'bookings'].includes(t)))}
+          role={sharedBooks ? sharedBooks.role : 'owner'}
+          onPick={handleQuickCreate}
+        />
         <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} dashboardBadge={inboxDocumentCount(crmData)} focus={crmData.userProfile?.focus} />
       </div>
 
