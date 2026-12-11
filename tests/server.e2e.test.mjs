@@ -2507,7 +2507,11 @@ try {
         ['POST', `/api/v1/documents/${quoteId}/send`], ['PATCH', `/api/v1/documents/${quoteId}`], ['POST', `/api/v1/documents/${quoteId}/payments`],
         ['POST', `/api/v1/documents/${quoteId}/email`], ['DELETE', `/api/v1/documents/${quoteId}`]
       ];
-      for (const [method, path] of tryWrite) assert.equal((await fetch(`${API}${path}`, { method, headers: keyAuth(tKey), body: '{}' })).status, 404, `${method} ${path}`);
+      for (const [method, path] of tryWrite) {
+        // Recording a payment exists now, but only for a key given payments access: others are refused (403), never served.
+        const want = path.endsWith('/payments') ? 403 : 404;
+        assert.equal((await fetch(`${API}${path}`, { method, headers: keyAuth(tKey), body: '{}' })).status, want, `${method} ${path}`);
+      }
       const all = JSON.stringify((await j(await fetch(`${API}/api/v1/documents`, { headers: keyAuth(tKey) }))).body);
       assert.ok(!/shareToken|accessToken|portalPin|pinHash/.test(all), 'portal secrets in the API');
       const tools = (await mcp(tKey, 'tools/list')).body.result.tools.map(t => t.name);
@@ -3166,6 +3170,37 @@ try {
     }
     assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'view' }) })).status, 204);
     assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'someone@example.com' }) })).status, 204);
+  });
+  // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
+  await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
+    const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;
+    const payKey = await mk('payments');
+    assert.deepEqual(payKey.scopes, ['read', 'draft', 'payments']);
+    const pay = (key, id, body) => fetch(`${API}/api/v1/documents/${id}/payments`, { method: 'POST', headers: keyAuth(key), body: JSON.stringify(body) });
+    const body = { amount: 50, date: '2026-12-01', method: 'Bank Transfer', reference: 'BSP-1', idempotencyKey: 'idem-key-0001' };
+    assert.equal((await pay(aliceKey, 'd1', body)).status, 403, 'a draft key is refused');
+    const readKey = await mk('read');
+    assert.equal((await pay(readKey.key, 'd1', body)).status, 403, 'a read-only key is refused');
+    assert.equal((await pay(payKey.key, 'd3', body)).status, 400, 'a quote cannot be paid');
+    assert.equal((await pay(payKey.key, 'd2', body)).status, 400, 'a draft invoice cannot be paid');
+    assert.equal((await pay(payKey.key, 'nope', body)).status, 404);
+    assert.equal((await pay(payKey.key, 'd1', { ...body, amount: 500 })).status, 400, 'more than the balance is refused');
+    assert.equal((await pay(payKey.key, 'd1', { ...body, sendReceipt: true })).status, 400, 'no option to email anyone');
+    const dry = await j(await pay(payKey.key, 'd1', { ...body, dryRun: true }));
+    assert.equal(dry.status, 200); assert.equal(dry.body.dryRun, true); assert.equal(dry.body.document.status, 'partial');
+    assert.equal((await j(await fetch(`${API}/api/v1/documents/d1`, { headers: keyAuth(payKey.key) }))).body.document.amountPaid, 0, 'a dry run saves nothing');
+    const first = await j(await pay(payKey.key, 'd1', body));
+    assert.equal(first.status, 200); assert.equal(first.body.recorded, true);
+    assert.equal(first.body.document.status, 'partial'); assert.equal(first.body.document.amountPaid, 50); assert.equal(first.body.document.balanceDue, 62.5);
+    const again = await j(await pay(payKey.key, 'd1', body));
+    assert.equal(again.body.duplicate, true, 'the same idempotency key records nothing new');
+    assert.equal(again.body.document.amountPaid, 50);
+    const rest = await j(await pay(payKey.key, 'd1', { amount: 62.5, date: '2026-12-02', method: 'Cash' }));
+    assert.equal(rest.body.document.status, 'paid'); assert.equal(rest.body.document.payments.length, 2);
+    assert.equal((await pay(payKey.key, 'd1', { amount: 1, method: 'Cash' })).status, 400, 'a paid invoice takes no more');
+    const tools = (await mcp(payKey.key, 'tools/list')).body.result.tools.map(t => t.name);
+    assert.ok(tools.includes('record_invoice_payment'));
+    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'record_invoice_payment'), 'not offered to a draft key');
   });
 } finally {
   // Kill the whole process group (npx -> tsx -> node), not just npx.
