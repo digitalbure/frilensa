@@ -15,6 +15,7 @@ import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord, ProductS
 import { gearLink } from "../src/lib/gearSync";
 import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/documentPayments";
 import { recordPayment } from "../src/lib/payments";
+import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
 // behave the same. Reads return trimmed public shapes, never portal tokens, PINs or attachments.
@@ -108,7 +109,9 @@ function expenseView(e: ExpenseRecord, data?: CRMData) {
     id: e.id, date: e.date, vendor: e.vendor, description: e.description || null, amount: e.amount,
     currency: e.currency || null, category: e.category, paymentMethod: e.paymentMethod || null,
     vatAmount: e.vatAmount || 0, vatClaimable: Boolean(e.isVatClaimable), businessId: e.businessId || null,
-    projectId: e.projectId || null, notes: e.notes || null
+    projectId: e.projectId || null, notes: e.notes || null,
+    originalCurrency: e.originalCurrency || null, originalAmount: e.originalAmount ?? null, exchangeRate: e.exchangeRate ?? null,
+    paidBy: paidByOf(e), businessUsePercent: businessUseOf(e), claimableAmount: claimableOf(e)
   };
 }
 
@@ -243,6 +246,11 @@ export const addExpenseInput = {
   vatAmount: money.optional().describe("VAT included in the amount. Worked out from your VAT rate if claimable and left out"),
   billToClientId: id.optional().describe("Mark it to bill back to this client as a reimbursable expense"),
   currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  originalCurrency: z.string().trim().regex(/^[A-Z]{3}$/).optional().describe("Foreign currency the charge was made in (e.g. USD). Send with originalAmount and exchangeRate; amount stays in the home currency"),
+  originalAmount: money.optional().describe("The charge in originalCurrency"),
+  exchangeRate: z.number().finite().positive().max(1_000_000).optional().describe("Home currency per 1 unit of originalCurrency, as applied"),
+  paidBy: z.enum(["business", "owner"]).optional().describe("owner: the user paid personally, so the business owes them (their owner's account). Default: the vendor's saved default, else business"),
+  businessUsePercent: z.number().finite().min(0).max(100).optional().describe("Share for the business (e.g. 50 for a shared internet plan). The full amount stays on the expense; reports and VAT use the share. Default: the vendor's saved default, else 100"),
   businessId: id.optional(),
   projectId: id.optional(),
   notes: text(1000).optional()
@@ -623,14 +631,27 @@ export async function addExpense(uid: string, keyName: string, input: unknown) {
     const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
     const vatAmount = q.vatAmount ?? (q.vatClaimable ? round2(q.amount * vatRate / (100 + vatRate)) : 0);
     if (vatAmount > q.amount) throw new ApiError(400, "vatAmount can't be more than the amount.");
-    const expense: ExpenseRecord = {
+    const fx = [q.originalCurrency, q.originalAmount, q.exchangeRate];
+    if (fx.some(v => v !== undefined) && fx.some(v => v === undefined)) throw new ApiError(400, "Send originalCurrency, originalAmount and exchangeRate together.");
+    const home = homeCurrency(data);
+    if (q.originalCurrency && q.originalCurrency === home) throw new ApiError(400, "originalCurrency is the foreign currency; it can't be the home currency.");
+    if (q.originalCurrency && Math.abs(q.originalAmount! * q.exchangeRate! - q.amount) > Math.max(0.05, q.amount * 0.01)) {
+      throw new ApiError(400, `amount (${q.amount}) doesn't match originalAmount x exchangeRate (${round2(q.originalAmount! * q.exchangeRate!)}). amount is what it cost in ${home}.`);
+    }
+    const expense0: ExpenseRecord = {
       id: newId("exp"), date: q.date, vendor: q.vendor, description: q.description || q.vendor, amount: round2(q.amount),
       category: q.category || "Other Expense", paymentMethod: q.paymentMethod || "Bank Transfer", vatAmount,
       isVatClaimable: Boolean(q.vatClaimable), currency: q.currency || homeCurrency(data),
       businessId: q.businessId || data.activeBusinessId || undefined, projectId: q.projectId, notes: q.notes,
       billToClientId: q.billToClientId,
+      ...(q.originalCurrency ? { originalCurrency: q.originalCurrency, originalAmount: round2(q.originalAmount!), exchangeRate: q.exchangeRate } : {}),
+      ...(q.paidBy ? { paidBy: q.paidBy } : {}),
       createdAt: new Date().toISOString()
     };
+    // The vendor's saved defaults fill in business use and payer when the call doesn't say.
+    const withDefaults = applyVendorDefault(data.userProfile, { ...expense0, ...(q.businessUsePercent !== undefined ? { businessUsePercent: q.businessUsePercent } : {}) });
+    if (withDefaults.paidBy === "business") delete withDefaults.paidBy;
+    const expense: ExpenseRecord = withBusinessUse(withDefaults, withDefaults.businessUsePercent);
     (expense as any).updatedAt = expense.createdAt;
     return {
       set: {

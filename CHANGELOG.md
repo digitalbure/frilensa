@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Zero-rated, exempt and out-of-scope VAT on ledger lines.** Money-in lines you type in Bookkeeping → Ledger (and takings) can now be Standard rate, Zero-rated, Exempt or Out of scope, instead of always carrying 12.5% VAT. Change an existing line from the dropdown on it, for example to fix a zero-rated sale that was entered with VAT. Output VAT, the VAT return and the books follow the choice; out-of-scope takings stay off the VAT return.
+- **Expenses paid by you personally, and an owner's account.** Mark an expense "Me, personally" and the business owes you for its business share. Accounts → Owner's account shows what the business owes you and lets you record money you put in, money repaid to you and drawings. These never count as income or as business costs, and the balance sheet shows the owner's account.
+- **Business use % on expenses.** Keep the full charge on an expense and say how much is for the business (for example 50% of Starlink). Profit and loss, VAT claims and the books use the business share; the rest is treated as your own use. Tick "Use these for every … expense from now on" to remember it for that vendor.
+- **API and AI assistants can record foreign-currency expenses** with their own originalCurrency, originalAmount and exchangeRate (checked against the amount), and can set paid by and business use %.
 - **Record a payment from your AI assistant or scripts.** A new key choice, "Read, drafts and record payments", lets a tool record a payment you have already received against a sent invoice (amount, date, method, reference). Part payments work as in the app, each gets its own receipt, nothing is emailed to the client, and a retry with the same idempotency key never records it twice (a dry run shows the result without saving). Not available by default or through Claude sign-in. Invoices in the API now show `amountPaid`, `balanceDue` and their `payments`.
 
 ### Fixed

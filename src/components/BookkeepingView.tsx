@@ -1,4 +1,6 @@
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
+import { claimableOf, claimableVatOf, withVendorDefault, type VendorDefault } from '../lib/expenseUse';
+import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, treatmentOf, isEditableVatLine, type VatTreatment } from '../lib/vatTreatment';
 import React, { useState, useEffect, useMemo } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import { motion, AnimatePresence } from 'motion/react';
@@ -98,6 +100,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [manualAmount, setManualAmount] = useState('');
   const [manualCategory, setManualCategory] = useState('Consulting Revenue');
   const [manualBank, setManualBank] = useState('BSP Fiji');
+  const [manualVat, setManualVat] = useState<VatTreatment>('standard');
   const [manualType, setManualType] = useState<'income' | 'expense'>('expense');
 
   // Paste statement text state
@@ -140,11 +143,11 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const rateRules: RateRule[] = data.rateRules || [];
 
   const totalIncome = transactions
-    .filter(t => t.amount > 0)
+    .filter(t => t.amount > 0 && !t.ownerEntry)
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalExpense = transactions
-    .filter(t => t.amount < 0)
+    .filter(t => t.amount < 0 && !t.ownerEntry)
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const netProfit = totalIncome - totalExpense;
@@ -763,7 +766,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     const vatDivisor = 1 + (currentVatRate / 100);
     // For foreign SaaS subscriptions, set to 0.
     const isForeignSaaS = manualCategory === "Software SaaS";
-    const calculatedVat = isForeignSaaS ? 0 : Number((numericAmount - (numericAmount / vatDivisor)).toFixed(2));
+    const treatment: VatTreatment = isForeignSaaS && manualVat === 'standard' ? 'out_of_scope' : manualVat;
+    const calculatedVat = vatForTreatment(numericAmount, treatment, currentVatRate);
 
     const newTx: Transaction = {
       id: `tx-m-${Date.now()}`,
@@ -774,7 +778,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       status: 'reconciled',
       confidence: 100,
       bankName: manualBank,
-      vatAmount: calculatedVat
+      vatAmount: calculatedVat,
+      vatTreatment: treatment
     };
 
     onUpdateData({
@@ -785,7 +790,14 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     // Reset form
     setManualDesc('');
     setManualAmount('');
+    setManualVat('standard');
     setShowAddManual(false);
+  };
+
+  // Change how VAT applies to a hand-entered line (e.g. a zero-rated sale entered at 12.5%)
+  const handleChangeVatTreatment = (id: string, treatment: VatTreatment) => {
+    const rate = data.userProfile.defaultVatRate ?? 12.5;
+    onUpdateData({ ...data, transactions: transactions.map(t => t.id === id ? withVatTreatment(t, treatment, rate) : t) });
   };
 
   // Toggle transaction reconciliation status
@@ -843,7 +855,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
 
   // Save / Update logged expense and keep transactions ledger synchronized
-  const handleSaveExpense = (expense: ExpenseRecord) => {
+  const handleSaveExpense = (expense: ExpenseRecord, options?: { rememberVendor?: VendorDefault | null }) => {
     const currentExpenses = data.expenses || [];
     const existingIdx = currentExpenses.findIndex(e => e.id === expense.id);
     let updatedExpenses: ExpenseRecord[];
@@ -896,7 +908,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     onUpdateData({
       ...data,
       expenses: updatedExpenses,
-      transactions: updatedTxs
+      transactions: updatedTxs,
+      ...(options?.rememberVendor ? { userProfile: withVendorDefault(data.userProfile, expense.vendor, options.rememberVendor) } : {})
     });
   };
 
@@ -919,7 +932,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     });
 
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0) {
+      if (tx.amount > 0 && !tx.ownerEntry) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc) {
@@ -931,10 +944,10 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     });
 
     const allExp = data.expenses || [];
-    const totalExpenses = allExp.reduce((sum, e) => sum + e.amount, 0);
+    const totalExpenses = allExp.reduce((sum, e) => sum + claimableOf(e), 0);
     const inputVat = allExp
       .filter(e => e.isVatClaimable !== false)
-      .reduce((sum, e) => sum + (e.vatAmount || 0), 0);
+      .reduce((sum, e) => sum + claimableVatOf(e), 0);
 
     const netProfit = totalRevenue - totalExpenses;
     const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
@@ -1949,6 +1962,17 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           <option value="M-Paisa">M-PAiSA</option>
                         </select>
                       </div>
+                      <div className="space-y-1">
+                        <label className="text-[8px] font-extrabold text-zinc-500 uppercase block">VAT</label>
+                        <select
+                          value={manualVat}
+                          onChange={(e) => setManualVat(e.target.value as VatTreatment)}
+                          className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px]"
+                          title={VAT_TREATMENTS.find(v => v.id === manualVat)?.hint}
+                        >
+                          {VAT_TREATMENTS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+                        </select>
+                      </div>
                     </div>
 
                     <div className="flex justify-end gap-1.5 pt-1">
@@ -2077,6 +2101,16 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             <span className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}
                             </span>
+                          )}
+                          {isEditableVatLine(tx) && (
+                            <select
+                              value={treatmentOf(tx)}
+                              onChange={(e) => handleChangeVatTreatment(tx.id, e.target.value as VatTreatment)}
+                              className="text-[8px] bg-white border border-zinc-200 rounded px-0.5 py-0.5 text-zinc-600 font-bold cursor-pointer"
+                              title="How VAT applies to this line"
+                            >
+                              {VAT_TREATMENTS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+                            </select>
                           )}
                           {tx.balance !== undefined && (
                             <span className="text-[8px] bg-emerald-50 text-emerald-700 px-1 rounded font-mono font-semibold">

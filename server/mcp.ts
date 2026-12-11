@@ -160,7 +160,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
     server.registerTool("add_expense", {
       title: "Add an expense",
-      description: "Records a business expense. amount is the total paid including VAT; set vatClaimable for expenses with a valid VAT tax invoice, and billToClientId to bill it back to a client later. Receipts can only be attached in the Frilensa app.",
+      description: "Records a business expense. amount is the total paid including VAT; set vatClaimable for expenses with a valid VAT tax invoice, and billToClientId to bill it back to a client later. For a foreign charge send originalCurrency, originalAmount and exchangeRate (amount stays in the home currency). paidBy: 'owner' when the user paid personally; businessUsePercent for a shared cost such as 50 for a shared internet plan (the full amount stays on the expense). Receipts can only be attached in the Frilensa app.",
       inputSchema: api.addExpenseInput, annotations: write
     }, args => run(() => api.addExpense(uid, key.name, args)));
   }

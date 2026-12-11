@@ -2,6 +2,7 @@ import type { CRMData, CRMDocument, ExpenseRecord, Transaction } from '../types'
 import { getDocumentHomeValues } from './currencies';
 import { resolveAccount, type MoneyAccount } from './accounts';
 import { isBill } from './bills';
+import { businessUseOf, paidByOf, OWNER_ENTRY_LABEL } from './expenseUse';
 
 // A double-entry journal worked out from everything Frilensa records: invoices, receipts and credit notes,
 // payments, expenses and supplier bills, contractor tax, payroll, and payments to FRCS and FNPF. Nothing is
@@ -34,6 +35,7 @@ const FIXED: LedgerAccount[] = [
   { code: 'nrwht', name: 'Non-resident withholding tax owing to FRCS', type: 'liability', group: 'Tax' },
   { code: 'fnpf', name: 'FNPF owing', type: 'liability', group: 'Payroll' },
   { code: 'payroll_deductions', name: 'Other pay deductions to pay over', type: 'liability', group: 'Payroll' },
+  { code: 'owner_account', name: "Owner's account (what the business owes the owner)", type: 'liability', group: 'Equity' },
   { code: 'opening_equity', name: 'Opening balances and capital', type: 'equity', group: 'Equity' },
   { code: 'drawings', name: 'Owner drawings', type: 'equity', group: 'Equity' },
   { code: 'sales', name: 'Sales', type: 'income', group: 'Income' },
@@ -154,8 +156,19 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
       if (cp.kind === 'nrwht' && cp.paidToFrcs && cp.withheld > 0) push({ id: `nrwhtpay:${e.id}`, date: day(cp.paidToFrcs.date), description: `Non-resident withholding tax paid (${cp.contractorName})`, source: { kind: 'tax_payment', id: e.id, reference: cp.paidToFrcs.reference },
         lines: [dr('nrwht', cp.withheld), cr(cash({ businessId: e.businessId }), cp.withheld)] });
     } else {
-      push({ id: `exp:${e.id}`, date: day(e.date), description: `${e.vendor || 'Expense'}${e.description ? `: ${e.description}` : ''}`, source: { kind: 'expense', id: e.id },
-        lines: [dr(expAcct, cost), dr('vat', vat), cr(cash({ accountId: ownTx?.accountId || e.accountId, method: ownTx?.bankName || e.paymentMethod, businessId: e.businessId }), e.amount || 0)] });
+      // Business use: only the business share is a cost (and VAT claim). On a business-paid expense the rest is
+      // the owner's drawing; on an owner-paid one it was never the business's, so the business owes only its share.
+      const use = businessUseOf(e) / 100;
+      const costShare = r2(cost * use), vatShare = r2(vat * use);
+      const businessShare = r2(costShare + vatShare);
+      const description = `${e.vendor || 'Expense'}${e.description ? `: ${e.description}` : ''}`;
+      if (paidByOf(e) === 'owner') {
+        push({ id: `exp:${e.id}`, date: day(e.date), description: `${description} (paid by owner)`, source: { kind: 'expense', id: e.id },
+          lines: [dr(expAcct, costShare), dr('vat', vatShare), cr('owner_account', businessShare)] });
+      } else {
+        push({ id: `exp:${e.id}`, date: day(e.date), description, source: { kind: 'expense', id: e.id },
+          lines: [dr(expAcct, costShare), dr('vat', vatShare), dr('drawings', r2((e.amount || 0) - businessShare)), cr(cash({ accountId: ownTx?.accountId || e.accountId, method: ownTx?.bankName || e.paymentMethod, businessId: e.businessId }), e.amount || 0)] });
+      }
     }
   }
 
@@ -164,6 +177,12 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     if (expenseIds.has(t.id) || (t.expenseId && expenseIds.has(t.expenseId))) continue;
     const ids = (t.documentId || '').split(',').map(s => s.trim()).filter(id => docTotal.has(id));
     const acct = t.category === 'Provisional Tax Withheld' ? 'tax_credit' : cash({ accountId: t.accountId, method: t.bankName || t.paymentMethod, businessId: t.businessId });
+    if (t.ownerEntry === 'funding' || t.ownerEntry === 'repayment') {
+      const a = Math.abs(t.amount);
+      const lines = t.ownerEntry === 'funding' ? [dr(acct, a), cr('owner_account', a)] : [dr('owner_account', a), cr(acct, a)];
+      push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || OWNER_ENTRY_LABEL[t.ownerEntry], source: { kind: 'transaction', id: t.id }, lines });
+      continue;
+    }
     if (ids.length) {
       // A payment for one or more invoices: shared out in proportion to what each was for.
       const sum = ids.reduce((s, id) => s + (docTotal.get(id) || 0), 0) || 1;

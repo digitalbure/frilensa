@@ -1,0 +1,78 @@
+import React, { useMemo, useState } from 'react';
+import type { CRMData } from '../types';
+import { OWNER_ENTRY_LABEL, makeOwnerEntry, ownerAccountOf, type OwnerEntryKind } from '../lib/expenseUse';
+import { trackAction } from '../lib/analytics';
+
+const money = (n: number, cur: string) => `${cur} ${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The owner's account: what the business owes the owner for money put in and costs the owner paid, less repayments. */
+export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData; onUpdateData: (d: CRMData) => void }) {
+  const businessId = data.activeBusinessId || data.businesses[0]?.id || '';
+  const cur = data.userProfile.defaultCurrency || 'FJD';
+  const acct = useMemo(() => ownerAccountOf(data, businessId), [data, businessId]);
+  const [kind, setKind] = useState<OwnerEntryKind | null>(null);
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const accounts = (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === businessId));
+
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = parseFloat(amount);
+    if (!kind || !Number.isFinite(n) || n <= 0) return;
+    const bank = accounts.find(a => a.id === accountId);
+    const tx = makeOwnerEntry(kind, { amount: n, date, note, accountId: accountId || undefined, bankName: bank?.name, businessId });
+    onUpdateData({ ...data, transactions: [tx, ...(data.transactions || [])] });
+    trackAction('owner_account_entry');
+    setKind(null); setAmount(''); setNote('');
+  };
+
+  return (
+    <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3" data-testid="owner-account">
+      <div>
+        <h3 className="text-sm font-bold text-zinc-800">Owner's account</h3>
+        <p className="text-[11px] text-zinc-500 leading-snug">
+          Costs you paid personally for the business and money you put in add to what the business owes you; repayments reduce it.
+          Drawings are recorded here but don't change it. None of these count as income or as business costs twice.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">{acct.balance >= 0 ? 'Business owes you' : 'You owe the business'}</div><div className="font-bold text-zinc-900 font-mono">{money(acct.balance, cur)}</div></div>
+        <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Paid personally</div><div className="font-mono">{money(acct.paidPersonally, cur)}</div></div>
+        <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Put in / repaid</div><div className="font-mono">{money(acct.funded, cur)} / {money(acct.repaid, cur)}</div></div>
+        <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Drawings</div><div className="font-mono">{money(acct.drawings, cur)}</div></div>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {(['funding', 'repayment', 'drawing'] as OwnerEntryKind[]).map(k => (
+          <button key={k} type="button" onClick={() => setKind(kind === k ? null : k)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${kind === k ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-700 border-zinc-200'}`}>
+            {OWNER_ENTRY_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {kind && (
+        <form onSubmit={add} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
+          <input type="number" step="0.01" min="0" required placeholder="Amount" value={amount} onChange={e => setAmount(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
+          <input type="date" required value={date} onChange={e => setDate(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
+          <select value={accountId} onChange={e => setAccountId(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs">
+            <option value="">Account (optional)</option>
+            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <input type="text" placeholder="Note (optional)" value={note} onChange={e => setNote(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
+          <button type="submit" className="bg-zinc-900 text-white rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer">Add</button>
+        </form>
+      )}
+      {acct.lines.length > 0 && (
+        <ul className="divide-y divide-zinc-100 text-[11px] max-h-48 overflow-auto border border-zinc-100 rounded-lg">
+          {acct.lines.slice().reverse().slice(0, 50).map((l, i) => (
+            <li key={i} className="flex justify-between gap-2 px-2.5 py-1.5">
+              <span className="min-w-0 truncate"><span className="font-mono text-zinc-400">{l.date}</span> {l.description}</span>
+              <span className="font-mono shrink-0">{l.kind === 'drawing' ? 'drawing' : `${l.amount < 0 ? '-' : '+'}${Math.abs(l.amount).toFixed(2)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

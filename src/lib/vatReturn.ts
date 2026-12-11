@@ -1,4 +1,5 @@
 import type { CRMData, CRMDocument } from '../types';
+import { claimableOf, claimableVatOf } from './expenseUse';
 import { getDocumentHomeValues } from './currencies';
 import { paymentsOf } from './documentPayments';
 import { lineTotals, isReimbursement } from './invoiceTotals';
@@ -134,6 +135,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   // Takings (sales recorded without an invoice) count on the day the money came in, on either basis.
   for (const t of data.transactions || []) {
     if (!t.takings || t.amount <= 0 || !inBusiness(t.businessId) || !inRange(day(t.date), from, to)) continue;
+    if (t.vatTreatment === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
     const vat = Math.min(t.amount, t.vatAmount || 0);
     if (vat > 0) sales.standardRated += t.amount - vat; else sales.zeroRatedOrExempt += t.amount;
     sales.outputVat += vat;
@@ -162,13 +164,14 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
       continue;
     }
     if (!inRange(day(e.date), from, to)) continue;
-    const gross = e.amount || 0;
+    // Only the business share of a part-private expense counts (the full charge stays on the expense).
+    const gross = claimableOf(e);
     if (!e.isVatClaimable) {
       purchases.notClaimedGross += gross;
       purchases.notClaimedCount++;
       continue;
     }
-    const vat = e.vatAmount || 0;
+    const vat = claimableVatOf(e);
     if (vat <= 0) claimableWithoutVat++;
     purchases.gross += gross;
     purchases.inputVat += vat;

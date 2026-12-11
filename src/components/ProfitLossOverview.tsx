@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { claimableOf, claimableVatOf } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   TrendingUp, TrendingDown, DollarSign, Plus, Camera, Sparkles, Filter, 
@@ -58,7 +59,7 @@ export default function ProfitLossOverview({
     if (data.transactions && data.transactions.length > 0) {
       data.transactions.forEach(tx => {
         // Bill payments belong to their bill, which is already counted.
-        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId) {
+        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId && !tx.ownerEntry) {
           if (!data.activeBusinessId || tx.businessId === data.activeBusinessId || !tx.businessId) {
             const cost = Math.abs(tx.amount);
             const calculatedVat = tx.vatAmount !== undefined ? tx.vatAmount : (cost - (cost / (1 + currentVatRate / 100)));
@@ -192,7 +193,7 @@ export default function ProfitLossOverview({
 
     // Also include positive bank ledger transactions that aren't already represented by paid documents
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0) {
+      if (tx.amount > 0 && !tx.ownerEntry) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc && inPeriod(tx.date)) {
@@ -210,14 +211,14 @@ export default function ProfitLossOverview({
   const pnlStats = useMemo(() => {
     const recoveredExpenses = filteredExpenses.filter(item => item.billedDocumentId && revenueSummary.settledDocIds.has(item.billedDocumentId));
     const recoveredExpenseTotal = recoveredExpenses.reduce((sum, item) => sum + item.amount, 0);
-    const totalExpenses = filteredExpenses.reduce((sum, item) => sum + item.amount, 0) - recoveredExpenseTotal;
+    const totalExpenses = filteredExpenses.reduce((sum, item) => sum + claimableOf(item), 0) - recoveredExpenseTotal;
     const inputVat = filteredExpenses
       .filter(item => item.isVatClaimable !== false)
-      .reduce((sum, item) => sum + (item.vatAmount || 0), 0);
+      .reduce((sum, item) => sum + claimableVatOf(item), 0);
     
     const taxDeductibleTotal = filteredExpenses
       .filter(item => item.isTaxDeductible !== false)
-      .reduce((sum, item) => sum + item.amount, 0);
+      .reduce((sum, item) => sum + claimableOf(item), 0);
 
     const totalRevenue = revenueSummary.totalRevenue;
     const outputVat = revenueSummary.outputVat;

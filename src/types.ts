@@ -8,6 +8,7 @@ export interface UserProfile {
   tin: string; // Tax Identification Number (Crucial for Fiji invoicing)
   defaultCurrency: string; // E.g., "FJD"
   defaultVatRate: number; // E.g., 12.5 (Fiji VAT standard with decimal support)
+  vendorDefaults?: Record<string, { businessUsePercent?: number; paidBy?: 'business' | 'owner' }>; // by lower-case vendor name, e.g. starlink: 50% business use
   enableTax?: boolean; // Toggle to turn off tax component completely for non-VAT businesses
   phone?: string;
   emailVerified?: boolean;
@@ -817,6 +818,9 @@ export interface ExpenseRecord {
   bill?: import('./lib/bills').BillDetails; // a supplier's bill: paid later, in one or more payments
   supplierId?: string; // the supplier, when chosen from the supplier list
   accountId?: string; // the bank, cash, card or mobile money account it was paid from
+  paidBy?: 'business' | 'owner'; // 'owner': the owner paid personally; the business owes them the business share (see lib/expenseUse)
+  businessUsePercent?: number; // share for the business, 0 to 100 (left out = 100). amount stays the full charge
+  claimableAmount?: number; // amount x businessUsePercent, kept for exports; reports work it out from the percentage
 }
 
 /** A file kept in server file storage (see server/files.ts). */
@@ -843,10 +847,12 @@ export interface Transaction {
   netReceived?: number; // Net amount after deductions in home currency
   documentId?: string; // Linked invoice/quote/receipt ID
   expenseId?: string; // the bill this entry pays (bill payments)
+  ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
   takings?: boolean; // cash, card or mobile money sales recorded without an invoice (Record takings)
   accountId?: string; // the bank, cash or card account it went through
   referenceNumber?: string; // Bank telegraphic transfer / receipt reference
   vatAmount?: number; // Fiji standard VAT portion (e.g. 12.5%, 15% or 9%)
+  vatTreatment?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // how VAT applies to a hand-entered line (see lib/vatTreatment)
   balance?: number; // Account balance from bank statement (e.g. BSP running balance)
   vendor?: string;
   paymentMethod?: string;
