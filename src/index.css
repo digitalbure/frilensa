@@ -124,3 +124,18 @@ input[type="time"], input[type="date"], input[type="datetime-local"], input[type
   appearance: none;
 }
 .grid > label, .grid > div { min-width: 0; }
+
+/* ---- Design tokens (one accent, neutral base, status colours only for status) ---- */
+@theme {
+  --color-accent: #0369a1;       /* sky-700: 5.9:1 on white */
+  --color-accent-soft: #f0f9ff;
+  --color-app-bg: #f8fafc;
+  --color-line: #e2e8f0;
+  --radius-card: 0.75rem;
+}
+
+/* Money and counts: equal-width digits so columns line up. */
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+/* Visible keyboard focus everywhere. */
+:focus-visible { outline: 2px solid #0369a1; outline-offset: 2px; }
