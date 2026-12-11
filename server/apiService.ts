@@ -13,6 +13,8 @@ import { lineTotals, reimbursementLines, linkBilledExpenses, isReimbursement } f
 import { documentDefaults } from "../src/lib/documentTerms";
 import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord, ProductService } from "../src/types";
 import { gearLink } from "../src/lib/gearSync";
+import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/documentPayments";
+import { recordPayment } from "../src/lib/payments";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
 // behave the same. Reads return trimmed public shapes, never portal tokens, PINs or attachments.
@@ -56,8 +58,9 @@ function clientView(c: Client) {
 }
 
 export function documentView(d: CRMDocument, data: CRMData, today: string) {
-  const paid = d.status === "paid" ? d.total : (d.partiallyPaidAmount || 0);
-  const balanceDue = d.type === "invoice" && d.status !== "cancelled" && d.status !== "draft" ? Math.max(0, round2(d.total - paid)) : 0;
+  const withTotals = d.type === "invoice" ? withPaymentTotals(d) : d;
+  const paid = d.type === "invoice" ? amountPaidOf(withTotals) : 0;
+  const balanceDue = d.type === "invoice" && d.status !== "cancelled" && d.status !== "draft" ? Math.max(0, balanceDueOf(withTotals)) : 0;
   const daysOverdue = d.type === "invoice" && balanceDue > 0 && d.dueDate ? daysBetween(d.dueDate.slice(0, 10), today) : 0;
   const shareable = d.status !== "draft" && /^[A-Za-z0-9_-]{16,64}$/.test(d.shareToken || "");
   return {
@@ -81,6 +84,9 @@ export function documentView(d: CRMDocument, data: CRMData, today: string) {
     total: d.total,
     amountPaid: round2(paid),
     balanceDue,
+    payments: d.type === "invoice"
+      ? (withTotals.payments || []).map(p => ({ id: p.id, date: p.date, amount: p.amount, method: p.method || null, reference: p.reference || null, receiptId: p.receiptId || null }))
+      : [],
     overdue: daysOverdue > 0,
     daysOverdue: Math.max(0, daysOverdue),
     notes: d.notes || null,
@@ -213,6 +219,17 @@ export const createDraftInput = {
   projectId: id.optional(),
   notes: text(2000).optional().describe("Default: the business's terms for this document type"),
   source: sourceInput.optional().describe("Your app's name and its own reference (e.g. a rental id). Sending the same app + reference + type again returns the existing document instead of making another")
+};
+
+export const recordPaymentInput = {
+  documentId: id.describe("Invoice id or number"),
+  amount: z.number().finite().positive().max(1_000_000_000).describe("This payment's amount in the invoice's currency. Not more than the balance due"),
+  date: date.optional().describe("Day the money was received. Default: today"),
+  method: text(60).min(1).describe("e.g. Bank Transfer, Cash, M-PAiSA"),
+  reference: text(200).optional().describe("Bank or transaction reference"),
+  notes: text(500).optional(),
+  idempotencyKey: text(100).min(8).optional().describe("Send the same key to retry safely: a second call with it returns the payment already recorded"),
+  dryRun: z.boolean().optional().describe("Check the payment and show the result without saving anything")
 };
 
 export const addExpenseInput = {
@@ -624,4 +641,57 @@ export async function addExpense(uid: string, keyName: string, input: unknown) {
       result: { expense: expenseView(expense, data) }
     };
   });
+}
+
+
+/**
+ * Records one payment received against an invoice (key needs "payments" access). Same rules as the app: invoices
+ * only, never more than the balance, own ledger entry and own receipt (not emailed or shared by this call).
+ * `idempotencyKey` makes a retry return the payment already recorded; `dryRun` saves nothing.
+ */
+export async function recordInvoicePayment(uid: string, keyName: string, input: unknown) {
+  const q = parse(recordPaymentInput, input);
+  return updateWorkspace<Record<string, unknown>>(uid, (raw, data) => {
+    const doc = data.documents.find(d => d.id === q.documentId || d.documentNumber === q.documentId);
+    if (!doc) throw new ApiError(404, "Document not found.");
+    if (doc.type !== "invoice") throw new ApiError(400, "Only an invoice can be paid. Convert a quote to an invoice first.");
+    if (doc.status === "draft") throw new ApiError(400, "This invoice is still a draft. Send it from Frilensa first.");
+    if (q.idempotencyKey) {
+      const prev = (withPaymentTotals(doc).payments || []).find(p => p.viaApi?.idempotencyKey === q.idempotencyKey);
+      if (prev) {
+        return { set: {}, result: { recorded: false, duplicate: true, payment: paymentView(prev), document: documentView(doc, data, todayIn()), note: "This idempotencyKey was already used: nothing new was recorded." } };
+      }
+    }
+    const result = recordPayment(data, doc.id, {
+      amount: q.amount, date: q.date, method: q.method, reference: q.reference, notes: q.notes, makeReceipt: true
+    });
+    if (result.error || !result.payment) throw new ApiError(400, result.error || "Couldn't record the payment.");
+    const paymentId = result.payment.id;
+    const stamp = { keyName, ...(q.idempotencyKey ? { idempotencyKey: q.idempotencyKey } : {}) };
+    const documents = result.data.documents.map(d => d.id === doc.id
+      ? { ...d, payments: (d.payments || []).map(p => p.id === paymentId ? { ...p, viaApi: stamp } : p) }
+      : d);
+    const next: CRMData = { ...result.data, documents };
+    const updated = documents.find(d => d.id === doc.id)!;
+    const payment = (updated.payments || []).find(p => p.id === paymentId)!;
+    const view = {
+      recorded: !q.dryRun, dryRun: Boolean(q.dryRun), payment: paymentView(payment), document: documentView(updated, next, todayIn()),
+      receiptNumber: result.receipt?.documentNumber || null,
+      note: q.dryRun ? "Dry run: nothing was saved." : "Payment recorded. No email was sent to the client."
+    };
+    if (q.dryRun) return { set: {}, result: view };
+    return {
+      newDocuments: [updated, ...(result.receipt ? [documents.find(d => d.id === result.receipt!.id) || result.receipt] : [])],
+      set: {
+        documents: next.documents, transactions: next.transactions,
+        activityLogs: [activity("payment_received", "Payment recorded", `${doc.documentNumber}: ${updated.currency || homeCurrency(data)} ${q.amount.toFixed(2)} (${q.method})`, keyName,
+          { entityType: "invoice", entityId: doc.id, amount: q.amount, currency: updated.currency || homeCurrency(data) }), ...(raw.activityLogs || [])].slice(0, 500)
+      },
+      result: view
+    };
+  });
+}
+
+function paymentView(p: { id: string; date: string; amount: number; method?: string; reference?: string; receiptId?: string }) {
+  return { id: p.id, date: p.date, amount: p.amount, method: p.method || null, reference: p.reference || null, receiptId: p.receiptId || null };
 }

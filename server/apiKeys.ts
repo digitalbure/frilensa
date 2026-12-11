@@ -9,7 +9,8 @@ import { verifyAccessToken, publicOrigin } from "./oauth";
 
 const KEYS = "api_keys";
 const MAX_KEYS_PER_USER = 10;
-export type ApiScope = "read" | "draft";
+/** "payments" is opt-in and never granted by default: it lets a key record a payment received against an invoice. */
+export type ApiScope = "read" | "draft" | "payments";
 
 export interface ApiKeyRecord {
   uid: string;
@@ -61,7 +62,9 @@ export function requireApiKey(scope: ApiScope = "read") {
       const key = snap.data() as ApiKeyRecord | undefined;
       if (!key || key.revokedAt) return res.status(401).json({ error: "This API key isn't valid or has been revoked." });
       if (!key.scopes.includes(scope)) {
-        return res.status(403).json({ error: "This API key is read-only. Create a key with draft access in Settings → API keys." });
+        return res.status(403).json({ error: scope === "payments"
+          ? "This API key can't record payments. Create a key with \"Read, drafts and record payments\" access in Settings → API keys."
+          : "This API key is read-only. Create a key with draft access in Settings → API keys." });
       }
       req.apiKey = { id, uid: key.uid, name: key.name, scopes: key.scopes };
       // Record use at most once a minute per key.
@@ -106,7 +109,7 @@ export function createApiKeysRouter() {
   router.post("/", async (req: AuthedRequest, res, next) => {
     try {
       const name = String(req.body?.name || "").trim().slice(0, 60) || "API key";
-      const scopes: ApiScope[] = req.body?.access === "read" ? ["read"] : ["read", "draft"];
+      const scopes: ApiScope[] = req.body?.access === "read" ? ["read"] : req.body?.access === "payments" ? ["read", "draft", "payments"] : ["read", "draft"];
       const db = getAdminDb();
       const existing = await db.collection(KEYS).where("uid", "==", req.user!.uid).get();
       const apiModule = (await moduleSettings()).api;

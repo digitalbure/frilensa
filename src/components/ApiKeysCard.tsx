@@ -7,7 +7,7 @@ export default function ApiKeysCard() {
   const [keys, setKeys] = useState<ApiKeyInfo[] | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [name, setName] = useState('');
-  const [access, setAccess] = useState<'draft' | 'read'>('draft');
+  const [access, setAccess] = useState<'draft' | 'read' | 'payments'>('draft');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export default function ApiKeysCard() {
           <p className="text-[11px] text-zinc-500 leading-snug">
             Connect Claude or another AI assistant (MCP), or your own scripts and tools (REST API), to this workspace.
             Keys can read your clients, quotes, invoices, expenses and summaries, and with draft access add clients,
-            draft quotes and invoices, and expenses. They can't send anything to clients or record payments.
+            draft quotes and invoices, and expenses. They can't send anything to clients. Only a key you give payments access can record a payment you have received.
           </p>
         </div>
       </div>
@@ -109,11 +109,12 @@ export default function ApiKeysCard() {
         />
         <select
           value={access}
-          onChange={e => setAccess(e.target.value as 'draft' | 'read')}
+          onChange={e => setAccess(e.target.value as 'draft' | 'read' | 'payments')}
           className="bg-white border border-zinc-200 rounded-lg py-1.5 px-2 text-xs text-zinc-800"
         >
           <option value="draft">Read and create drafts</option>
           <option value="read">Read only</option>
+          <option value="payments">Read, drafts and record payments</option>
         </select>
         <button type="button" onClick={handleCreate} disabled={busy} className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold text-xs disabled:opacity-60 cursor-pointer">
           {busy ? 'Creating…' : 'Create key'}
@@ -121,7 +122,7 @@ export default function ApiKeysCard() {
       </div>
 
       <p className="text-[11px] text-zinc-500">
-        <strong>Read and create drafts</strong> lets the app read your records and add clients, draft quotes and invoices, expenses, tasks and <strong>booking requests</strong> (for example from your website or a booking app). <strong>Read only</strong> can't change anything. No key can send anything to your clients or record payments.
+        <strong>Read and create drafts</strong> lets the app read your records and add clients, draft quotes and invoices, expenses, tasks and <strong>booking requests</strong> (for example from your website or a booking app). <strong>Read only</strong> can't change anything. No key can send anything to your clients. <strong>Read, drafts and record payments</strong> also lets the key record a payment you have already received against an invoice (it never emails the client); only choose it for tools you trust.
       </p>
 
       {error && <p className="text-[11px] text-rose-700">{error}</p>}
@@ -133,7 +134,7 @@ export default function ApiKeysCard() {
               <div className="min-w-0">
                 <span className="block text-[11px] font-semibold text-zinc-800 truncate">{k.name}</span>
                 <span className="block text-[10px] text-zinc-500">
-                  <span className="font-mono">{k.prefix}…</span> · {k.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} ·{' '}
+                  <span className="font-mono">{k.prefix}…</span> · {k.scopes.includes('payments') ? 'Read, drafts and payments' : k.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} ·{' '}
                   {k.lastUsedAt ? `Last used ${new Date(k.lastUsedAt).toLocaleDateString()}` : 'Not used yet'}
                 </span>
               </div>

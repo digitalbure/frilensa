@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Record a payment from your AI assistant or scripts.** A new key choice, "Read, drafts and record payments", lets a tool record a payment you have already received against a sent invoice (amount, date, method, reference). Part payments work as in the app, each gets its own receipt, nothing is emailed to the client, and a retry with the same idempotency key never records it twice (a dry run shows the result without saving). Not available by default or through Claude sign-in. Invoices in the API now show `amountPaid`, `balanceDue` and their `payments`.
+
 ### Fixed
 - A payment smaller than the invoice no longer marks the whole invoice paid. The invoice becomes **Partial** and shows what was paid and what is still owed; each payment keeps its own date and amount, so you can record the next one later. Every payment gets its own receipt for the amount received, with its share of the VAT.
 - The VAT return and income reports now count each payment on the day it was received (a part payment in April and the rest in May land in April and May).

@@ -19,7 +19,8 @@ const INSTRUCTIONS = `Frilensa is invoicing and bookkeeping for freelancers and 
 Amounts are in the document's currency unless a tool says otherwise; the home currency is usually FJD and
 Fiji VAT is usually 12.5%. Look up ids with list_clients / list_documents before using them.
 Tools here can read data and create drafts (clients, draft quotes and invoices, expenses). They can't send
-anything to clients or record payments: tell the user to review and send drafts in Frilensa.`;
+anything to clients: tell the user to review and send drafts in Frilensa. Recording a payment received
+(record_invoice_payment) is offered only to a key the user gave payments access; it never emails the client.`;
 
 function ok(result: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
@@ -162,6 +163,14 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
       description: "Records a business expense. amount is the total paid including VAT; set vatClaimable for expenses with a valid VAT tax invoice, and billToClientId to bill it back to a client later. Receipts can only be attached in the Frilensa app.",
       inputSchema: api.addExpenseInput, annotations: write
     }, args => run(() => api.addExpense(uid, key.name, args)));
+  }
+
+  if (key.scopes.includes("payments")) {
+    server.registerTool("record_invoice_payment", {
+      title: "Record a payment received on an invoice",
+      description: "Records money the user has already received against a sent invoice: amount (this payment only, not more than balanceDue), date, method, reference. Part payments make the invoice 'partial' until paid in full; each payment gets its own ledger entry and its own receipt, and nothing is emailed to the client. Quotes can't be paid. Send idempotencyKey so a retry doesn't record it twice, and dryRun to check the result first. Only record a payment the user has confirmed was received.",
+      inputSchema: api.recordPaymentInput, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    }, args => run(() => api.recordInvoicePayment(uid, key.name, args)));
   }
 
   return server;

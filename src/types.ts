@@ -509,6 +509,8 @@ export interface DocumentPayment {
   /** False for an older payment that never reached the ledger; the next payment logged sweeps it in. */
   ledgered?: boolean;
   correction?: boolean;
+  /** Set when the payment came in through the API or MCP: the key's name and the caller's idempotency key. */
+  viaApi?: { keyName: string; idempotencyKey?: string };
 }
 
 export interface CRMDocument {
