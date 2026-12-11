@@ -278,7 +278,7 @@ export interface ApiKeyInfo {
   id: string;
   name: string;
   prefix: string;
-  scopes: ('read' | 'draft')[];
+  scopes: ('read' | 'draft' | 'payments')[];
   createdAt: string;
   lastUsedAt: string | null;
 }
@@ -287,7 +287,7 @@ export async function listApiKeys(): Promise<ApiKeyInfo[]> {
   return (await readJson(await fetch('/api/keys'))).keys;
 }
 
-export async function createApiKey(name: string, access: 'read' | 'draft'): Promise<ApiKeyInfo & { key: string }> {
+export async function createApiKey(name: string, access: 'read' | 'draft' | 'payments'): Promise<ApiKeyInfo & { key: string }> {
   return readJson(await fetch('/api/keys', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -304,7 +304,7 @@ export async function revokeApiKey(id: string): Promise<void> {
 export interface OAuthConnection {
   id: string;
   name: string;
-  scopes: ('read' | 'draft')[];
+  scopes: ('read' | 'draft' | 'payments')[];
   createdAt: string;
   lastUsedAt: string | null;
 }

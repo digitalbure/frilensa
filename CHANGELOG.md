@@ -18,6 +18,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.63.0] - 2026-12-11
+
+### Added
+- **Zero-rated, exempt and out-of-scope VAT on ledger lines.** Money-in lines you type in Bookkeeping → Ledger (and takings) can now be Standard rate, Zero-rated, Exempt or Out of scope, instead of always carrying 12.5% VAT. Change an existing line from the dropdown on it, for example to fix a zero-rated sale that was entered with VAT. Output VAT, the VAT return and the books follow the choice; out-of-scope takings stay off the VAT return.
+- **Expenses paid by you personally, and an owner's account.** Mark an expense "Me, personally" and the business owes you for its business share. Accounts → Owner's account shows what the business owes you and lets you record money you put in, money repaid to you and drawings. These never count as income or as business costs, and the balance sheet shows the owner's account.
+- **Business use % on expenses.** Keep the full charge on an expense and say how much is for the business (for example 50% of Starlink). Profit and loss, VAT claims and the books use the business share; the rest is treated as your own use. Tick "Use these for every … expense from now on" to remember it for that vendor.
+- **API and AI assistants can record foreign-currency expenses** with their own originalCurrency, originalAmount and exchangeRate (checked against the amount), and can set paid by and business use %.
+- **Record a payment from your AI assistant or scripts.** A new key choice, "Read, drafts and record payments", lets a tool record a payment you have already received against a sent invoice (amount, date, method, reference). Part payments work as in the app, each gets its own receipt, nothing is emailed to the client, and a retry with the same idempotency key never records it twice (a dry run shows the result without saving). Not available by default or through Claude sign-in. Invoices in the API now show `amountPaid`, `balanceDue` and their `payments`.
+
+### Fixed
+- A payment smaller than the invoice no longer marks the whole invoice paid. The invoice becomes **Partial** and shows what was paid and what is still owed; each payment keeps its own date and amount, so you can record the next one later. Every payment gets its own receipt for the amount received, with its share of the VAT.
+- The VAT return and income reports now count each payment on the day it was received (a part payment in April and the rest in May land in April and May).
+- Home "Collected" and "VAT collected" no longer count a paid invoice and its receipt twice. The dashboard and the profit and loss summary now use the same figures, counting only the money received on invoices (a receipt is proof of a payment, not extra income).
+- A quote can no longer be marked paid or partly paid, in the list, the status buttons or the editor. Pay the invoice made from it instead. Quotes that were already marked paid are fixed when your books load: the payment moves to the invoice made from the quote, or the quote is flagged for you to check. Nothing is deleted.
+
+### Changed
+- Record payment now starts with the amount still owed, today's date and a blank reference. Type a smaller amount for a part payment.
+- Turning a quote into an invoice now links the two both ways.
+
 ## [4.62.0] - 2026-12-08
 
 ### Added

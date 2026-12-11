@@ -1,5 +1,7 @@
 import type { CRMData, CRMDocument } from '../types';
+import { claimableOf, claimableVatOf } from './expenseUse';
 import { getDocumentHomeValues } from './currencies';
+import { paymentsOf } from './documentPayments';
 import { lineTotals, isReimbursement } from './invoiceTotals';
 
 // VAT return figures for a period, shared by Bookkeeping → VAT return, the CSV export, the API and
@@ -102,12 +104,14 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
       if (basis === 'invoice') {
         if (inRange(issued, from, to)) addSale(d, issued);
       } else {
-        const paidOn = day(d.paymentDate) || issued;
-        if (!inRange(paidOn, from, to)) continue;
-        if (d.status === 'paid') addSale(d, paidOn);
-        else if (d.status === 'partial' && d.total > 0 && (d.partiallyPaidAmount || 0) > 0) {
-          partials++;
-          addSale(d, paidOn, Math.min(1, (d.partiallyPaidAmount || 0) / d.total), 'Part payment');
+        // On the payments basis each payment is a sale on its own date, with its share of the VAT.
+        const pays = paymentsOf(d);
+        const whole = pays.length === 1 && d.status === 'paid';
+        for (const p of pays) {
+          const paidOn = day(p.date) || issued;
+          if (!inRange(paidOn, from, to) || d.total <= 0) continue;
+          if (!whole) partials++;
+          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment');
         }
       }
     } else if (d.type === 'receipt') {
@@ -131,6 +135,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   // Takings (sales recorded without an invoice) count on the day the money came in, on either basis.
   for (const t of data.transactions || []) {
     if (!t.takings || t.amount <= 0 || !inBusiness(t.businessId) || !inRange(day(t.date), from, to)) continue;
+    if (t.vatTreatment === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
     const vat = Math.min(t.amount, t.vatAmount || 0);
     if (vat > 0) sales.standardRated += t.amount - vat; else sales.zeroRatedOrExempt += t.amount;
     sales.outputVat += vat;
@@ -159,13 +164,14 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
       continue;
     }
     if (!inRange(day(e.date), from, to)) continue;
-    const gross = e.amount || 0;
+    // Only the business share of a part-private expense counts (the full charge stays on the expense).
+    const gross = claimableOf(e);
     if (!e.isVatClaimable) {
       purchases.notClaimedGross += gross;
       purchases.notClaimedCount++;
       continue;
     }
-    const vat = e.vatAmount || 0;
+    const vat = claimableVatOf(e);
     if (vat <= 0) claimableWithoutVat++;
     purchases.gross += gross;
     purchases.inputVat += vat;

@@ -8,6 +8,7 @@ import {
   Globe, ArrowRightLeft, Coins, Calculator
 } from 'lucide-react';
 import { CRMData, Transaction, ExpenseRecord, StoredFile } from '../types';
+import { vendorDefaultFor, withBusinessUse, claimableOf, businessUseOf, type PaidBy, type VendorDefault } from '../lib/expenseUse';
 import { uploadFile, openOwnFile } from '../lib/files';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
 import DateInput from './DateInput';
@@ -17,7 +18,8 @@ interface ExpenseLoggingModalProps {
   isOpen: boolean;
   onClose: () => void;
   data: CRMData;
-  onSaveExpense: (expense: ExpenseRecord) => void;
+  /** `rememberVendor` is set when the person asked to keep the business use and payer as this vendor's default. */
+  onSaveExpense: (expense: ExpenseRecord, options?: { rememberVendor?: VendorDefault | null }) => void;
   initialExpense?: ExpenseRecord | null;
   initialMode?: 'manual' | 'camera_ocr';
 }
@@ -86,6 +88,18 @@ export default function ExpenseLoggingModal({
     initialExpense?.receiptFileName || null
   );
   const [notes, setNotes] = useState<string>(initialExpense?.notes || '');
+  // Who paid, and how much of it is for the business
+  const [paidBy, setPaidBy] = useState<PaidBy>(initialExpense?.paidBy === 'owner' ? 'owner' : 'business');
+  const [usePercent, setUsePercent] = useState<string>(initialExpense?.businessUsePercent !== undefined ? String(initialExpense.businessUsePercent) : '100');
+  const [useTouched, setUseTouched] = useState<boolean>(initialExpense?.businessUsePercent !== undefined);
+  const [rememberVendor, setRememberVendor] = useState(false);
+  const vendorDefault = vendorDefaultFor(data.userProfile, vendor);
+  useEffect(() => {
+    // A new expense for a vendor with a saved default starts with it (Starlink at 50%, for example).
+    if (initialExpense || useTouched || !vendorDefault) return;
+    if (vendorDefault.businessUsePercent !== undefined) setUsePercent(String(vendorDefault.businessUsePercent));
+    if (vendorDefault.paidBy) setPaidBy(vendorDefault.paidBy);
+  }, [vendor]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     initialExpense?.projectId || ''
   );
@@ -581,7 +595,12 @@ export default function ExpenseLoggingModal({
       exchangeRate: isForeignCurrency && !isNaN(fxRate) && fxRate > 0 ? fxRate : undefined
     };
 
-    onSaveExpense(expenseRecord);
+    const pct = Math.min(100, Math.max(0, parseFloat(usePercent)));
+    const withUse = withBusinessUse({ ...expenseRecord, paidBy: paidBy === 'owner' ? 'owner' : undefined }, Number.isFinite(pct) ? pct : 100);
+    if (paidBy !== 'owner') delete withUse.paidBy;
+    onSaveExpense(withUse, rememberVendor && vendor.trim()
+      ? { rememberVendor: { businessUsePercent: Number.isFinite(pct) ? pct : 100, paidBy } }
+      : undefined);
     stopCamera();
     onClose();
   };
@@ -1464,6 +1483,46 @@ export default function ExpenseLoggingModal({
               </button>
             </div>
           )}
+
+          {/* Who paid, and business use */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label className="text-[9px] font-black uppercase text-slate-500 block">Paid by</label>
+              <select
+                value={paidBy}
+                onChange={(e) => setPaidBy(e.target.value as PaidBy)}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+              >
+                <option value="business">The business</option>
+                <option value="owner">Me, personally (the business owes me)</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[9px] font-black uppercase text-slate-500 block">Business use %</label>
+              <input
+                type="number" min={0} max={100} step="1" inputMode="decimal"
+                value={usePercent}
+                onChange={(e) => { setUsePercent(e.target.value); setUseTouched(true); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+              />
+            </div>
+            {(() => {
+              const amt = Math.abs(parseFloat(amount));
+              const pct = parseFloat(usePercent);
+              if (!Number.isFinite(amt) || !Number.isFinite(pct) || pct >= 100) return null;
+              return (
+                <p className="col-span-2 text-[10px] text-slate-500">
+                  The full {amt.toFixed(2)} stays on the expense. Reports count {claimableOf({ amount: amt, businessUsePercent: pct }).toFixed(2)} ({businessUseOf({ businessUsePercent: pct })}%) as a business cost{isVatClaimable ? ' and claim that share of the VAT' : ''}.
+                </p>
+              );
+            })()}
+            {vendor.trim() && (
+              <label className="col-span-2 flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={rememberVendor} onChange={(e) => setRememberVendor(e.target.checked)} />
+                Use these for every {vendor.trim()} expense from now on
+              </label>
+            )}
+          </div>
 
           {/* Additional Notes */}
           <div className="space-y-1">

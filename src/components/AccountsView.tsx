@@ -4,6 +4,7 @@ import type { CRMData } from '../types';
 import { ACCOUNT_KINDS, cleanAccount, suggestedMatchWords, type AccountKind, type MoneyAccount } from '../lib/accounts';
 import { accountActivity, accountBalances, assignEntryAccount } from '../lib/journal';
 import { trackAction } from '../lib/analytics';
+import OwnerAccountCard from './OwnerAccountCard';
 
 // Finance → Accounts: bank accounts, cash, cards and mobile money with their balances, worked out from
 // everything recorded (lib/journal.ts). Entries Frilensa can't place can be assigned here.
@@ -44,6 +45,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
 
   return (
     <div className="space-y-4" data-testid="accounts-view">
+      <OwnerAccountCard data={data} onUpdateData={onUpdateData} />
       <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>

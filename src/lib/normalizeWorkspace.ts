@@ -1,5 +1,6 @@
 import type { CRMData } from '../types';
 import { normalizeDocuments } from './normalizeDocuments';
+import { migrateDocumentPayments, migrateQuotePayments } from './documentPayments';
 
 /**
  * Repairs list items with missing or malformed fields so every screen can render them, the same way
@@ -55,7 +56,8 @@ export function normalizeItem<T>(item: T, shape: Shape): T {
 
 /** Documents and every list above, repaired. */
 export function normalizeWorkspace(data: CRMData): CRMData {
-  let out: any = normalizeDocuments(data);
+  // Payments move off quotes onto invoices, and older invoices get their payments listed (both only add; see documentPayments).
+  let out: any = migrateDocumentPayments(migrateQuotePayments(normalizeDocuments(data)));
   for (const [list, shape] of Object.entries(SHAPES) as [keyof CRMData, Shape][]) {
     const items = (out as any)[list];
     if (items == null) continue;

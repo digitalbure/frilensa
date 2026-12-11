@@ -17,7 +17,8 @@ Authorization: Bearer frk_…
 | Access | Can | Can't |
 | --- | --- | --- |
 | **Read only** | Read the account, businesses, clients, quotes, invoices, receipts, credit notes, expenses, projects, tasks, summaries, booking forms and booking requests | Change anything |
-| **Read and create drafts** | Everything above, plus add clients, create **draft** quotes and invoices, add expenses, add tasks to projects, create **booking requests**, and keep a synced copy of **gear** from an inventory app (with a service for each item, when the user has that on) | Send anything to clients, mark anything paid, edit or delete existing records |
+| **Read and create drafts** | Everything above, plus add clients, create **draft** quotes and invoices, add expenses, add tasks to projects, create **booking requests**, and keep a synced copy of **gear** from an inventory app (with a service for each item, when the user has that on) | Send anything to clients, record or mark anything paid, edit or delete existing records |
+| **Read, drafts and record payments** | Everything above, plus **record a payment received** against a sent invoice (`record_invoice_payment`, `POST /api/v1/documents/{id}/payments`). Given only when the user picks it for a personal key in Settings → API keys; never through OAuth and never by default | Send anything to clients, mark an invoice paid without an amount, pay a quote, take more than the balance, edit or delete existing records |
 
 Drafts aren't visible to clients until the user sends them from Frilensa. Everything a key creates
 appears in the activity log as "via API key "<name>"".
@@ -61,6 +62,7 @@ Tools:
 | `create_draft_document` | drafts | Draft quote or invoice for an existing client; on invoices, `expenseIds` adds reimbursable expenses as lines |
 | `create_task` | drafts | Add a to-do task to a project |
 | `add_expense` | drafts | Record an expense; `billToClientId` marks it reimbursable by that client |
+| `record_invoice_payment` | payments | Record money already received on a sent invoice: `documentId` (id or number), `amount` (this payment only, not above `balanceDue`), `date?`, `method`, `reference?`, `notes?`, `idempotencyKey?`, `dryRun?`. Part payments make the invoice `partial`; each payment gets its own ledger entry and receipt. Nothing is emailed to the client |
 
 ### Claude on the web, desktop and phone (OAuth)
 
@@ -121,10 +123,11 @@ have no limit. Upgrading never moves or changes records: the plan is a setting o
 | `GET /api/v1/documents/{id or number}` | read | |
 | `POST /api/v1/documents` | drafts | `{ type: "invoice" \| "quote", clientId, items: [{ name?, description?, quantity, rate?, serviceId?, gear? }], businessId?, issueDate?, dueInDays?, currency?, vatRate?, projectId?, notes?, expenseIds?, markupPercent?, chargeVatOnExpenses?, source? }` (below) |
 | `GET /api/v1/expenses?from=&to=&category=&businessId=&unbilledForClientId=&limit=` | read | Each expense has `billToClientId`, `billedOn` (invoice number, if billed) and `hasReceipt` |
-| `POST /api/v1/expenses` | drafts | `{ date, vendor, amount, description?, category?, paymentMethod?, vatClaimable?, vatAmount?, currency?, businessId?, projectId?, notes?, billToClientId? }` |
+| `POST /api/v1/expenses` | drafts | `{ date, vendor, amount, description?, category?, paymentMethod?, vatClaimable?, vatAmount?, currency?, businessId?, projectId?, notes?, billToClientId?, originalCurrency?, originalAmount?, exchangeRate?, paidBy?, businessUsePercent? }`. `amount` is the full charge in the home currency; for a foreign charge send `originalCurrency`, `originalAmount` and `exchangeRate` together (they must agree with `amount`). `paidBy: "owner"` means the user paid personally (the business owes them). `businessUsePercent` (0 to 100) is the business share; reports and VAT use it and the full `amount` stays on the expense. Left out, the vendor's saved default is used |
 | `GET /api/v1/projects` | read | |
 | `GET /api/v1/tasks?projectId=&status=open&dueBefore=&limit=` | read | Soonest due first |
 | `POST /api/v1/tasks` | drafts | `{ projectId, title, description?, dueDate?, priority?: "low" \| "medium" \| "high", status?: "todo" \| "in_progress" }` |
+| `POST /api/v1/documents/{id or number}/payments` | payments | `{ amount, date?, method, reference?, notes?, idempotencyKey?, dryRun? }`. Invoices only (a quote returns 400); more than `balanceDue` returns 400. Same `idempotencyKey` returns the payment already recorded (`duplicate: true`); `dryRun: true` saves nothing. Documents show `amountPaid`, `balanceDue` and `payments` |
 | `GET /api/v1/summary?from=&to=&businessId=` | read | Defaults to this year to date |
 | `GET /api/v1/vat-return?period=last_quarter&basis=invoice&businessId=&includeLines=true` | read | Or `from=&to=` for custom dates. Same figures as Bookkeeping → VAT return |
 

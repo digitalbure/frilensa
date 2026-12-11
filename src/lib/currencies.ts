@@ -1,6 +1,7 @@
 /**
  * Fiji Freelancer CRM - Currency Management & Multi-Currency Conversion Utilities
  */
+import { paymentsOf } from './documentPayments';
 
 export interface CurrencyConfig {
   code: string;
@@ -508,8 +509,75 @@ export interface BusinessFinancialStats {
   }>;
 }
 
+/** One amount of money received, counted once. */
+export interface ReceivedLine {
+  docId: string;
+  /** The day it was received (the payment's own date), or the date of a stand-alone receipt. */
+  date: string;
+  kind: 'payment' | 'receipt';
+  currency: string;
+  /** The amount in the document's currency. */
+  foreignAmount: number;
+  /** Home currency. */
+  homeAmount: number;
+  vatHome: number;
+  isForeign: boolean;
+  effectiveRate: number;
+  /** The invoice's whole payment, or a part of it. */
+  share: number;
+  /** True when the invoice is paid in full (or this is a stand-alone receipt). */
+  settles: boolean;
+}
+
 /**
- * Calculates unified business financial statistics normalized to base currency
+ * The money received, each amount counted once, from the invoice payments: every payment on its own date,
+ * in proportion to the invoice (so its share of VAT follows). A receipt made for an invoice is evidence of
+ * that payment, never a second income; only a stand-alone receipt (no invoice behind it) counts. Quotes,
+ * drafts, cancelled invoices and credit notes count for nothing. The dashboard and the profit and loss
+ * summary both use this, so they always agree.
+ */
+export function receivedIncome(
+  documents: any[] = [],
+  transactions: any[] = [],
+  opts: { businessId?: string; baseCurrency?: string; customExchangeRates?: Record<string, number>; from?: string; to?: string } = {}
+): ReceivedLine[] {
+  const base = (opts.baseCurrency || 'FJD').trim().toUpperCase();
+  const day = (d?: string) => (d || '').slice(0, 10);
+  const inRange = (d: string) => (!opts.from || d >= opts.from) && (!opts.to || d <= opts.to);
+  const lines: ReceivedLine[] = [];
+  for (const doc of documents) {
+    if (opts.businessId && doc.businessId !== opts.businessId) continue;
+    if (doc.status === 'cancelled') continue;
+    if (doc.type === 'invoice') {
+      const payments = paymentsOf(doc);
+      if (!payments.length) continue;
+      const conv = getDocumentHomeValues(doc, base, opts.customExchangeRates, transactions);
+      const total = Number(doc.total) || 0;
+      const paidAll = Math.round(payments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+      for (const p of payments) {
+        const date = day(p.date) || day(doc.issueDate);
+        if (!inRange(date)) continue;
+        const share = total > 0 ? p.amount / total : 0;
+        lines.push({
+          docId: doc.id, date, kind: 'payment', currency: conv.currency, foreignAmount: p.amount,
+          homeAmount: conv.homeTotal * share, vatHome: conv.vatHome * share,
+          isForeign: conv.isForeign, effectiveRate: conv.effectiveRate, share,
+          settles: total > 0 && paidAll >= total - 0.005
+        });
+      }
+    } else if (doc.type === 'receipt' && !doc.originalInvoiceId) {
+      const date = day(doc.issueDate);
+      if (!inRange(date)) continue;
+      const conv = getDocumentHomeValues(doc, base, opts.customExchangeRates, transactions);
+      lines.push({ docId: doc.id, date, kind: 'receipt', currency: conv.currency, foreignAmount: conv.foreignTotal, homeAmount: conv.homeTotal, vatHome: conv.vatHome, isForeign: conv.isForeign, effectiveRate: conv.effectiveRate, share: 1, settles: true });
+    }
+  }
+  return lines;
+}
+
+/**
+ * Calculates unified business financial statistics normalized to base currency.
+ * "Paid" is money received, counted once through receivedIncome (payments on invoices; receipts are evidence).
  */
 export function calculateBusinessFinancialStats(
   documents: any[] = [],
@@ -520,66 +588,36 @@ export function calculateBusinessFinancialStats(
 ): BusinessFinancialStats {
   const baseCode = (baseCurrency || 'FJD').trim().toUpperCase();
   let totalInvoiced = 0;
-  let totalPaid = 0;
   let totalPending = 0;
   let totalQuotes = 0;
-  let totalVatCollected = 0;
-  let paidInvoicesCount = 0;
   let totalItemsQuantity = 0;
 
   const foreignCurrenciesPaid: Record<string, { foreignAmount: number; homeAmount: number; count: number; effectiveRate: number }> = {};
 
   const filteredDocs = documents.filter(doc => !activeBusinessId || doc.businessId === activeBusinessId);
 
+  const received = receivedIncome(documents, transactions, { businessId: activeBusinessId, baseCurrency: baseCode, customExchangeRates });
+  const totalPaid = received.reduce((s, l) => s + l.homeAmount, 0);
+  const totalVatCollected = received.reduce((s, l) => s + l.vatHome, 0);
+  const paidInvoicesCount = new Set(received.filter(l => l.settles).map(l => l.docId)).size;
+  for (const l of received) {
+    if (!l.isForeign) continue;
+    const f = foreignCurrenciesPaid[l.currency] || (foreignCurrenciesPaid[l.currency] = { foreignAmount: 0, homeAmount: 0, count: 0, effectiveRate: l.effectiveRate });
+    f.foreignAmount += l.foreignAmount;
+    f.homeAmount += l.homeAmount;
+    f.count++;
+  }
+
   filteredDocs.forEach(doc => {
     const conv = getDocumentHomeValues(doc, baseCode, customExchangeRates, transactions);
 
     if (doc.type === 'invoice') {
       totalInvoiced += conv.homeTotal;
-      if (doc.status === 'paid') {
-        totalPaid += conv.homeTotal;
-        totalVatCollected += conv.vatHome;
-        paidInvoicesCount++;
-
-        if (conv.isForeign) {
-          if (!foreignCurrenciesPaid[conv.currency]) {
-            foreignCurrenciesPaid[conv.currency] = {
-              foreignAmount: 0,
-              homeAmount: 0,
-              count: 0,
-              effectiveRate: conv.effectiveRate
-            };
-          }
-          foreignCurrenciesPaid[conv.currency].foreignAmount += conv.foreignTotal;
-          foreignCurrenciesPaid[conv.currency].homeAmount += conv.homeTotal;
-          foreignCurrenciesPaid[conv.currency].count++;
-        }
-      } else if (doc.status === 'draft' || doc.status === 'sent' || doc.status === 'partial') {
-        if (doc.status === 'partial' && doc.partiallyPaidAmount) {
-          const partialPaidConv = getDocumentHomeValues({ ...doc, total: doc.partiallyPaidAmount }, baseCode, customExchangeRates, transactions);
-          totalPaid += partialPaidConv.homeTotal;
-          totalPending += Math.max(0, conv.homeTotal - partialPaidConv.homeTotal);
-        } else {
-          totalPending += conv.homeTotal;
-        }
-      }
-    } else if (doc.type === 'receipt') {
-      totalPaid += conv.homeTotal;
-      totalVatCollected += conv.vatHome;
-      paidInvoicesCount++;
-
-      if (conv.isForeign) {
-        if (!foreignCurrenciesPaid[conv.currency]) {
-          foreignCurrenciesPaid[conv.currency] = {
-            foreignAmount: 0,
-            homeAmount: 0,
-            count: 0,
-            effectiveRate: conv.effectiveRate
-          };
-        }
-        foreignCurrenciesPaid[conv.currency].foreignAmount += conv.foreignTotal;
-        foreignCurrenciesPaid[conv.currency].homeAmount += conv.homeTotal;
-        foreignCurrenciesPaid[conv.currency].count++;
+      if (doc.status === 'draft' || doc.status === 'sent' || doc.status === 'partial') {
+        // What is still owed: the invoice less the payments on it.
+        const total = Number(doc.total) || 0;
+        const paid = Math.min(total, paymentsOf(doc).reduce((s, p) => s + p.amount, 0));
+        totalPending += total > 0 ? conv.homeTotal * ((total - paid) / total) : 0;
       }
     } else if (doc.type === 'quote') {
       totalQuotes += conv.homeTotal;

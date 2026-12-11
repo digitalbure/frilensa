@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { claimableOf, claimableVatOf } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   TrendingUp, TrendingDown, DollarSign, Plus, Camera, Sparkles, Filter, 
@@ -8,7 +9,7 @@ import {
 } from 'lucide-react';
 import { CRMData, Transaction, ExpenseRecord } from '../types';
 import { lineTotals } from '../lib/invoiceTotals';
-import { getDocumentHomeValues } from '../lib/currencies';
+import { receivedIncome } from '../lib/currencies';
 
 interface ProfitLossOverviewProps {
   data: CRMData;
@@ -58,7 +59,7 @@ export default function ProfitLossOverview({
     if (data.transactions && data.transactions.length > 0) {
       data.transactions.forEach(tx => {
         // Bill payments belong to their bill, which is already counted.
-        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId) {
+        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId && !tx.ownerEntry) {
           if (!data.activeBusinessId || tx.businessId === data.activeBusinessId || !tx.businessId) {
             const cost = Math.abs(tx.amount);
             const calculatedVat = tx.vatAmount !== undefined ? tx.vatAmount : (cost - (cost / (1 + currentVatRate / 100)));
@@ -170,28 +171,29 @@ export default function ProfitLossOverview({
     let outputVat = 0;
     let reimbursed = 0;
     const paidDocIds = new Set<string>();
+    const settledDocIds = new Set<string>();
 
-    // From Invoices and Receipts (normalized to base currency)
+    // Money received, each amount once: invoice payments on their own dates. A receipt for an invoice is
+    // evidence of that payment, not more income; only a stand-alone receipt counts (see receivedIncome).
     const baseCurrency = data.userProfile?.defaultCurrency || 'FJD';
-    (data.documents || []).forEach(doc => {
-      if (!data.activeBusinessId || doc.businessId === data.activeBusinessId) {
-        if ((doc.type === 'invoice' && doc.status === 'paid') || (doc.type === 'receipt' && !doc.originalInvoiceId)) {
-          paidDocIds.add(doc.id);
-          if (!inPeriod(doc.type === 'invoice' ? (doc.paymentDate || doc.issueDate) : doc.issueDate)) return;
-          const conv = getDocumentHomeValues(doc, baseCurrency, undefined, data.transactions);
-          // Costs passed on to the client are recovered, not earned: they're left out of income,
-          // and the matching expenses are left out of expenses below.
-          const recovered = doc.total > 0 ? lineTotals(doc.items || []).recoveredCost * (conv.homeTotal / doc.total) : 0;
-          reimbursed += recovered;
-          totalRevenue += conv.homeTotal - recovered;
-          outputVat += conv.vatHome;
-        }
-      }
+    const docsById = new Map((data.documents || []).map(d => [d.id, d]));
+    const received = receivedIncome(data.documents || [], data.transactions || [], { businessId: data.activeBusinessId || undefined, baseCurrency });
+    received.forEach(line => {
+      paidDocIds.add(line.docId);
+      if (line.settles) settledDocIds.add(line.docId);
+      if (!inPeriod(line.date)) return;
+      const doc = docsById.get(line.docId)!;
+      // Costs passed on to the client are recovered, not earned: they're left out of income,
+      // and the matching expenses are left out of expenses below.
+      const recovered = doc.total > 0 ? lineTotals(doc.items || []).recoveredCost * (line.homeAmount / doc.total) : 0;
+      reimbursed += recovered;
+      totalRevenue += line.homeAmount - recovered;
+      outputVat += line.vatHome;
     });
 
     // Also include positive bank ledger transactions that aren't already represented by paid documents
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0) {
+      if (tx.amount > 0 && !tx.ownerEntry) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc && inPeriod(tx.date)) {
@@ -202,21 +204,21 @@ export default function ProfitLossOverview({
       }
     });
 
-    return { totalRevenue, outputVat, reimbursed, paidDocIds };
+    return { totalRevenue, outputVat, reimbursed, paidDocIds, settledDocIds };
   }, [data.documents, data.transactions, data.activeBusinessId, data.userProfile?.defaultCurrency, inPeriod]);
 
   // Calculate P&L aggregates
   const pnlStats = useMemo(() => {
-    const recoveredExpenses = filteredExpenses.filter(item => item.billedDocumentId && revenueSummary.paidDocIds.has(item.billedDocumentId));
+    const recoveredExpenses = filteredExpenses.filter(item => item.billedDocumentId && revenueSummary.settledDocIds.has(item.billedDocumentId));
     const recoveredExpenseTotal = recoveredExpenses.reduce((sum, item) => sum + item.amount, 0);
-    const totalExpenses = filteredExpenses.reduce((sum, item) => sum + item.amount, 0) - recoveredExpenseTotal;
+    const totalExpenses = filteredExpenses.reduce((sum, item) => sum + claimableOf(item), 0) - recoveredExpenseTotal;
     const inputVat = filteredExpenses
       .filter(item => item.isVatClaimable !== false)
-      .reduce((sum, item) => sum + (item.vatAmount || 0), 0);
+      .reduce((sum, item) => sum + claimableVatOf(item), 0);
     
     const taxDeductibleTotal = filteredExpenses
       .filter(item => item.isTaxDeductible !== false)
-      .reduce((sum, item) => sum + item.amount, 0);
+      .reduce((sum, item) => sum + claimableOf(item), 0);
 
     const totalRevenue = revenueSummary.totalRevenue;
     const outputVat = revenueSummary.outputVat;

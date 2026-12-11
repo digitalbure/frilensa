@@ -8,6 +8,7 @@ export interface UserProfile {
   tin: string; // Tax Identification Number (Crucial for Fiji invoicing)
   defaultCurrency: string; // E.g., "FJD"
   defaultVatRate: number; // E.g., 12.5 (Fiji VAT standard with decimal support)
+  vendorDefaults?: Record<string, { businessUsePercent?: number; paidBy?: 'business' | 'owner' }>; // by lower-case vendor name, e.g. starlink: 50% business use
   enableTax?: boolean; // Toggle to turn off tax component completely for non-VAT businesses
   phone?: string;
   emailVerified?: boolean;
@@ -493,6 +494,26 @@ export interface PaymentAttachment {
   caption?: string; // e.g. "ANZ TT Bank Slip", "M-Paisa SMS Screenshot", "Deposit Remittance"
 }
 
+/** One payment received against an invoice. Each keeps its own date and amount (in the document's currency). */
+export interface DocumentPayment {
+  id: string;
+  date: string; // YYYY-MM-DD, the day the money was received
+  amount: number; // document currency; negative only for a correction of an earlier entry
+  method?: string;
+  reference?: string;
+  notes?: string;
+  amountHome?: number; // what reached the account in the home currency (net of fees)
+  transactionId?: string; // the ledger entry for this payment
+  receiptId?: string; // the receipt issued for this payment
+  /** Made from the fields older versions kept on the invoice itself (see migrateDocumentPayments). */
+  legacy?: boolean;
+  /** False for an older payment that never reached the ledger; the next payment logged sweeps it in. */
+  ledgered?: boolean;
+  correction?: boolean;
+  /** Set when the payment came in through the API or MCP: the key's name and the caller's idempotency key. */
+  viaApi?: { keyName: string; idempotencyKey?: string };
+}
+
 export interface CRMDocument {
   id: string;
   type: 'quote' | 'invoice' | 'receipt' | 'credit_note';
@@ -517,6 +538,14 @@ export interface CRMDocument {
   roundingRule?: import('./lib/documentAdjustments').RoundingRule; // how the rounding was chosen, for editing
   total: number;
   status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted';
+  payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
+  amountPaid?: number; // sum of payments (document currency); kept in step with payments
+  balanceDue?: number; // total less amountPaid, never below zero
+  paymentId?: string; // On a receipt: the payment it was issued for
+  needsReview?: string; // Set by a data migration when a person should look at this document
+  convertedToInvoiceId?: string; // On a quote: the invoice made from it (the invoice has sourceQuoteId)
+  /** On a quote that was marked paid: the payment a migration found on it (money only sits on invoices). */
+  movedPayment?: { amount: number; date: string; method?: string; toInvoiceId?: string; movedAt: string };
   partiallyPaidAmount?: number; // Amount partially received so far
   partialLoggedAmount?: number; // How much of partiallyPaidAmount is already in the ledger (document currency)
   notes?: string;
@@ -789,6 +818,9 @@ export interface ExpenseRecord {
   bill?: import('./lib/bills').BillDetails; // a supplier's bill: paid later, in one or more payments
   supplierId?: string; // the supplier, when chosen from the supplier list
   accountId?: string; // the bank, cash, card or mobile money account it was paid from
+  paidBy?: 'business' | 'owner'; // 'owner': the owner paid personally; the business owes them the business share (see lib/expenseUse)
+  businessUsePercent?: number; // share for the business, 0 to 100 (left out = 100). amount stays the full charge
+  claimableAmount?: number; // amount x businessUsePercent, kept for exports; reports work it out from the percentage
 }
 
 /** A file kept in server file storage (see server/files.ts). */
@@ -815,10 +847,12 @@ export interface Transaction {
   netReceived?: number; // Net amount after deductions in home currency
   documentId?: string; // Linked invoice/quote/receipt ID
   expenseId?: string; // the bill this entry pays (bill payments)
+  ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
   takings?: boolean; // cash, card or mobile money sales recorded without an invoice (Record takings)
   accountId?: string; // the bank, cash or card account it went through
   referenceNumber?: string; // Bank telegraphic transfer / receipt reference
   vatAmount?: number; // Fiji standard VAT portion (e.g. 12.5%, 15% or 9%)
+  vatTreatment?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // how VAT applies to a hand-entered line (see lib/vatTreatment)
   balance?: number; // Account balance from bank statement (e.g. BSP running balance)
   vendor?: string;
   paymentMethod?: string;
