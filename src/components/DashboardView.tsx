@@ -22,6 +22,9 @@ import FirstWeekCard from './FirstWeekCard';
 import MultiCurrencyBreakdownModal from './MultiCurrencyBreakdownModal';
 import { resolveProjectCurrency, calculateBusinessFinancialStats, getDocumentHomeValues, getCurrencyConfig } from '../lib/currencies';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
+import Card from './ui/Card';
+import StatusBadge, { type StatusKey } from './ui/StatusBadge';
+import { formatMoney, formatDate } from '../lib/format';
 
 interface DashboardViewProps {
   data: CRMData;
@@ -447,7 +450,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           <button
             type="button"
             onClick={() => setShowQuickPulse(true)}
-            className="bg-gradient-to-r from-sky-500/10 to-teal-500/10 hover:from-sky-500/20 hover:to-teal-500/20 text-sky-700 border border-sky-200/80 px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer active:scale-95"
+            className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer active:scale-95"
             title="Recent activity"
           >
             <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
@@ -1116,17 +1119,14 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                   ? card.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                   : card.value.toLocaleString();
               return i === 0 ? (
-                <div key={card.label} className={`bg-gradient-to-br ${ventureCards.gradient} rounded-2xl p-4 text-white shadow-md relative overflow-hidden`}>
-                  <div className="absolute right-0 bottom-0 translate-x-3 translate-y-3 opacity-10">
-                    <Icon className="w-24 h-24" />
+                <div key={card.label} className="bg-white rounded-xl p-5 border border-slate-200">
+                  <span className="text-sm text-slate-600 block">{card.label}</span>
+                  <div className="mt-1 flex items-baseline gap-1 text-slate-900">
+                    {card.money && card.value !== null && <span className="text-sm text-slate-600">{data.userProfile.defaultCurrency}</span>}
+                    <span className="text-2xl font-semibold num">{shown}</span>
+                    {card.unit && card.value !== null && <span className="text-sm text-slate-600 ml-1">{card.unit}</span>}
                   </div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider opacity-85 block">{card.label}</span>
-                  <div className="mt-1 flex items-baseline gap-1">
-                    {card.money && card.value !== null && <span className="text-xs opacity-90">{data.userProfile.defaultCurrency}</span>}
-                    <span className="text-xl font-extrabold tracking-tight">{shown}</span>
-                    {card.unit && card.value !== null && <span className="text-xs opacity-90 ml-1">{card.unit}</span>}
-                  </div>
-                  <span className="text-[9px] opacity-85 mt-2 block">{card.note}</span>
+                  <span className="text-sm text-slate-600 mt-2 block">{card.note}</span>
                 </div>
               ) : (
                 <div key={card.label} className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
@@ -1157,181 +1157,79 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           </div>
         ) : (
           /* Standard Invoicing / VAT Cards */
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-            {/* Paid Card */}
-            <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-4 text-white shadow-md shadow-emerald-500/10 relative overflow-hidden flex flex-col justify-between">
-              <div className="absolute right-0 bottom-0 translate-x-3 translate-y-3 opacity-10">
-                <CheckCircle2 className="w-24 h-24" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm text-slate-600">Collected</h3>
+                {stats.hasForeignIncome && (
+                  <span className="text-xs text-slate-600 flex items-center gap-1"><Globe className="w-3 h-3" aria-hidden="true" /> Multi-currency</span>
+                )}
               </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold tracking-wider opacity-85 block">Collected</span>
-                  {stats.hasForeignIncome && (
-                    <span className="bg-white/20 text-white text-[8.5px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-xs">
-                      <Globe className="w-2.5 h-2.5" /> Multi-currency
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-xs opacity-90">{data.userProfile.defaultCurrency}</span>
-                  <span className="text-xl font-extrabold tracking-tight">
-                    {stats.totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </div>
-
+              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalPaid, data.userProfile.defaultCurrency || 'FJD')}</p>
               {stats.hasForeignIncome ? (
-                <div className="mt-2 pt-2 border-t border-white/20">
-                  <button 
-                    onClick={() => setShowFxBreakdownModal(true)}
-                    className="w-full text-left bg-black/15 hover:bg-black/25 text-white p-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-between group"
-                    title="See foreign currency breakdown"
-                  >
-                    <div className="min-w-0 pr-1">
-                      <span className="text-[8px] uppercase font-bold opacity-80 block tracking-tight">Foreign payments</span>
-                      <span className="text-[10px] font-bold truncate block text-emerald-100">{stats.primaryForeignSummary}</span>
-                    </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
-                  </button>
-                </div>
+                <button onClick={() => setShowFxBreakdownModal(true)} className="mt-2 text-sm text-sky-800 hover:underline text-left" title="See foreign currency breakdown">
+                  Foreign payments: {stats.primaryForeignSummary}
+                </button>
               ) : (
-                <span className="text-[9px] opacity-75 mt-2 block flex items-center gap-1">
-                  <TrendingUp className="w-3 h-3" /> Paid invoices and receipts
-                </span>
+                <p className="mt-2 text-sm text-slate-600">Paid invoices and receipts</p>
               )}
-            </div>
-
-            {/* Pending Card */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Unpaid invoices</span>
-              <div className="mt-1 flex items-baseline gap-1 text-slate-800">
-                <span className="text-xs text-slate-500">{data.userProfile.defaultCurrency}</span>
-                <span className="text-xl font-extrabold tracking-tight">
-                  {stats.totalPending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-400 mt-2 block flex items-center gap-1">
-                <Clock className="w-3 h-3 text-amber-500" /> Drafts and sent
-              </span>
-            </div>
-
-            {/* Quotes Value */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Quotes</span>
-              <div className="mt-1 flex items-baseline gap-1 text-slate-800">
-                <span className="text-xs text-slate-500">{data.userProfile.defaultCurrency}</span>
-                <span className="text-xl font-bold tracking-tight">
-                  {stats.totalQuotes.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-400 mt-2 block">Open quotes</span>
-            </div>
-
-            {/* Total VAT Estimated / Collected */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Fiji VAT Collected ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
-              <div className="mt-1 flex items-baseline gap-1 text-slate-800">
-                <span className="text-xs text-slate-500">{data.userProfile.defaultCurrency}</span>
-                <span className="text-xl font-bold tracking-tight">
-                  {stats.totalVatCollected.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              {stats.totalVatCollected === 0 && stats.totalPaid > 0 ? (
-                <span className="text-[9px] text-emerald-600 font-semibold mt-2 block flex items-center gap-1">
-                  <Check className="w-2.5 h-2.5" /> No VAT on paid invoices
-                </span>
-              ) : (
-                <span className="text-[9px] text-teal-600 font-semibold mt-2 block flex items-center gap-1">
-                  <Check className="w-2.5 h-2.5" /> For your VAT return
-                </span>
-              )}
-            </div>
+            </Card>
+            <Card>
+              <h3 className="text-sm text-slate-600">Unpaid invoices</h3>
+              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalPending, data.userProfile.defaultCurrency || 'FJD')}</p>
+              <p className="mt-2 text-sm text-slate-600">Drafts and sent</p>
+            </Card>
+            <Card>
+              <h3 className="text-sm text-slate-600">Open quotes</h3>
+              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalQuotes, data.userProfile.defaultCurrency || 'FJD')}</p>
+              <p className="mt-2 text-sm text-slate-600">Not yet accepted</p>
+            </Card>
+            <Card>
+              <h3 className="text-sm text-slate-600">VAT collected ({data.userProfile.defaultVatRate ?? 12.5}%)</h3>
+              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalVatCollected, data.userProfile.defaultCurrency || 'FJD')}</p>
+              <p className="mt-2 text-sm text-slate-600">
+                {stats.totalVatCollected === 0 && stats.totalPaid > 0 ? 'No VAT on paid invoices' : 'For your VAT return'}
+              </p>
+            </Card>
           </div>
         )}
       </div>
 
-      {/* Quick Actions (Bento Grid Style) */}
+      {/* Quick actions */}
       <div className={show('quickActions') ? undefined : 'hidden'}>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-3">Quick actions</h3>
-        <div className="grid grid-cols-5 gap-2 sm:gap-3">
-          <button
-            onClick={() => onNavigateToTab('billing', 'NEW_QUOTE')}
-            className="bg-white hover:bg-slate-50 border border-slate-100 p-2.5 text-center flex flex-col items-center justify-center transition-all group active:scale-95 rounded-2xl shadow-2xs"
-          >
-            <div className="w-9 h-9 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600 mb-1.5 group-hover:scale-110 transition-transform">
-              <FileText className="w-4.5 h-4.5" />
-            </div>
-            <span className="text-[10px] font-bold text-slate-700">Quote</span>
-          </button>
-
-          <button
-            onClick={() => onNavigateToTab('billing', 'NEW_INVOICE')}
-            className="bg-white hover:bg-slate-50 border border-slate-100 p-2.5 text-center flex flex-col items-center justify-center transition-all group active:scale-95 rounded-2xl shadow-2xs"
-          >
-            <div className="w-9 h-9 bg-sky-50 rounded-xl flex items-center justify-center text-sky-600 mb-1.5 group-hover:scale-110 transition-transform">
-              <ArrowUpRight className="w-4.5 h-4.5" />
-            </div>
-            <span className="text-[10px] font-bold text-slate-700">Invoice</span>
-          </button>
-
-          <button
-            onClick={() => onNavigateToTab('billing', 'NEW_RECEIPT')}
-            className="bg-white hover:bg-slate-50 border border-slate-100 p-2.5 text-center flex flex-col items-center justify-center transition-all group active:scale-95 rounded-2xl shadow-2xs"
-          >
-            <div className="w-9 h-9 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 mb-1.5 group-hover:scale-110 transition-transform">
-              <CheckCircle2 className="w-4.5 h-4.5" />
-            </div>
-            <span className="text-[10px] font-bold text-slate-700">Receipt</span>
-          </button>
-
-          <button
-            onClick={() => onNavigateToTab('clients')}
-            className="bg-white hover:bg-slate-50 border border-slate-100 p-2.5 text-center flex flex-col items-center justify-center transition-all group active:scale-95 rounded-2xl shadow-2xs"
-          >
-            <div className="w-9 h-9 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 mb-1.5 group-hover:scale-110 transition-transform">
-              <UserPlus className="w-4.5 h-4.5" />
-            </div>
-            <span className="text-[10px] font-bold text-slate-700">Client</span>
-          </button>
-
-          <button
-            onClick={() => onNavigateToTab('projects')}
-            className="bg-white hover:bg-slate-50 border border-slate-100 p-2.5 text-center flex flex-col items-center justify-center transition-all group active:scale-95 rounded-2xl shadow-2xs"
-          >
-            <div className="w-9 h-9 bg-sky-50 rounded-xl flex items-center justify-center text-sky-600 mb-1.5 group-hover:scale-110 transition-transform">
-              <FolderKanban className="w-4.5 h-4.5" />
-            </div>
-            <span className="text-[10px] font-bold text-slate-700">Projects</span>
-          </button>
+        <h2 className="text-base font-semibold text-slate-900 mb-3">Quick actions</h2>
+        <div className="flex flex-wrap gap-2">
+          {([
+            ['New invoice', () => onNavigateToTab('billing', 'NEW_INVOICE'), ArrowUpRight],
+            ['New quote', () => onNavigateToTab('billing', 'NEW_QUOTE'), FileText],
+            ['New receipt', () => onNavigateToTab('billing', 'NEW_RECEIPT'), CheckCircle2],
+            ['Add client', () => onNavigateToTab('clients'), UserPlus],
+            ['Projects', () => onNavigateToTab('projects'), FolderKanban],
+          ] as const).map(([label, fn, Icon]) => (
+            <button key={label} type="button" onClick={fn}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-white border border-slate-300 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <Icon className="w-4 h-4 text-slate-600" aria-hidden="true" /> {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Fiji Directory & Booking Discovery Card */}
-      <div 
+      {/* Directory */}
+      <button
+        type="button"
         onClick={() => onNavigateToTab('directory')}
         hidden={!show('directory')}
-        className="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white rounded-2xl p-4.5 border border-sky-900/50 shadow-xs cursor-pointer hover:border-sky-500/50 transition-all flex items-center justify-between group"
+        className="w-full text-left bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-slate-50"
       >
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-500/30 group-hover:scale-105 transition-transform shrink-0">
-            <Globe className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h4 className="text-xs md:text-sm font-bold text-white tracking-tight font-display">Directory</h4>
-              <span className="bg-sky-500/20 text-sky-300 text-[8px] font-extrabold px-2 py-0.5 rounded-full uppercase border border-sky-400/30">
-                Bookings
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-300 mt-0.5 line-clamp-1">
-              Find Fiji service providers on Frilensa, list your business and receive booking requests.
-            </p>
-          </div>
-        </div>
-        <div className="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center group-hover:bg-sky-500 group-hover:text-slate-950 transition-colors shrink-0 ml-2">
-          <ChevronRight className="w-4 h-4" />
-        </div>
-      </div>
+        <span className="flex items-center gap-3 min-w-0">
+          <Globe className="w-5 h-5 text-slate-600 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-900">Directory</span>
+            <span className="block text-sm text-slate-600">List your business and get booking requests from Fiji customers.</span>
+          </span>
+        </span>
+        <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+      </button>
 
       {/* 2-Column Responsive Layout for Projects and Recent History on Tablets / PC */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1339,10 +1237,10 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
         {/* Active Projects & Milestones Widget */}
         <div className={show('projects') ? undefined : 'hidden'}>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wide">Projects</h3>
+            <h2 className="text-base font-semibold text-slate-900">Projects</h2>
             <button 
               onClick={() => onNavigateToTab('projects')}
-              className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center transition-all"
+              className="text-sm font-medium text-sky-800 hover:underline flex items-center"
             >
               Manage
             </button>
@@ -1394,7 +1292,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div 
-                          className="bg-gradient-to-r from-sky-450 to-sky-600 h-full rounded-full transition-all duration-300"
+                          className="bg-sky-600 h-full rounded-full transition-all duration-300"
                           style={{ width: `${progress}%` }}
                         />
                       </div>
@@ -1409,10 +1307,10 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
         {/* Recent Activity List */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wide">Recent documents</h3>
+            <h2 className="text-base font-semibold text-slate-900">Recent documents</h2>
             <button 
               onClick={() => onNavigateToTab('billing')}
-              className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center transition-all"
+              className="text-sm font-medium text-sky-800 hover:underline flex items-center"
             >
               View all
             </button>
@@ -1444,54 +1342,39 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                 }
 
                 return (
-                  <motion.div
+                  <div
                     key={doc.id}
-                    whileTap={{ scale: 0.99 }}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onNavigateToTab('billing', doc.id)}
-                    className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between cursor-pointer hover:border-sky-200 transition-all"
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateToTab('billing', doc.id); } }}
+                    className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50"
                   >
-                    <div className="flex items-center space-x-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl border flex flex-col items-center justify-center shrink-0 ${colorClasses}`}>
-                        <span className="text-[8px] font-extrabold uppercase tracking-tight leading-none">
-                          {typeLabel.slice(0, 3)}
-                        </span>
-                        <span className="text-[9px] font-semibold mt-0.5 font-mono">
-                          #{doc.documentNumber.split('-').pop()}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-slate-800 truncate">{client?.name || 'No client'}</h4>
-                        <p className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                          <span>{doc.issueDate}</span>
-                          <span>•</span>
-                          <span className={`px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
-                            doc.status === 'paid' ? 'bg-emerald-50 text-emerald-600' :
-                            doc.status === 'sent' ? 'bg-sky-50 text-sky-600' :
-                            doc.status === 'draft' ? 'bg-slate-100 text-slate-600' : 'bg-red-50 text-red-600'
-                          }`}>
-                            {doc.status}
-                          </span>
-                        </p>
-                      </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">{client?.name || 'No client'}</p>
+                      <p className="text-sm text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
+                        <span className="num">{doc.documentNumber}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="num">{formatDate(doc.issueDate)}</span>
+                        <StatusBadge status={doc.status === 'cancelled' ? 'void' : doc.status as StatusKey} />
+                      </p>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-[10px] text-slate-400 font-semibold block">{doc.currency || data.userProfile.defaultCurrency}</span>
-                      <span className="text-xs font-extrabold text-slate-800 font-mono">
-                        {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <span className="text-sm font-medium text-slate-900 num block">
+                        {formatMoney(doc.total, doc.currency || data.userProfile.defaultCurrency || 'FJD')}
                       </span>
                       {(() => {
                         const conv = getDocumentHomeValues(doc, data.userProfile.defaultCurrency || 'FJD', activeBusiness?.customExchangeRates, data.transactions);
                         if (!conv.isForeign) return null;
                         return (
-                          <span className="text-[9px] text-emerald-600 font-bold block font-mono">
-                            ≈ {data.userProfile.defaultCurrency} ${conv.homeTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <span className="text-sm text-slate-600 num block">
+                            ≈ {formatMoney(conv.homeTotal, data.userProfile.defaultCurrency || 'FJD')}
                           </span>
                         );
                       })()}
                     </div>
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>
