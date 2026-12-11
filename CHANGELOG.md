@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 **How to release**
 1. Add changes under `## [Unreleased]` as you work, grouped as Added / Changed / Fixed / Removed / Security.
+
+### Fixed
+- The home page no longer shows an error if the settings it reads can't be loaded; it falls back to the built-in text and the app still opens.
 2. When deploying, rename `[Unreleased]` to the new version and today's date, and add a fresh empty `[Unreleased]` above it.
 3. Set the same version in `package.json` (`npm version <major|minor|patch> --no-git-tag-version`).
 4. Commit as `Release vX.Y.Z`, tag it `vX.Y.Z`, and deploy. `GET /api/health` reports the live version.

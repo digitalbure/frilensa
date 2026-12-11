@@ -7,7 +7,8 @@ import { fijiDay } from "../src/lib/marketingSchedule";
 import { CONSENT_TEXT } from "../src/lib/updatesList";
 import { COUNTRIES } from "../src/lib/regions";
 import { PERSONAS, personaFor, showsLanding, exampleInvoice, fjd, isLandingEvent } from "../src/lib/landing";
-import type { AppBranding } from "../src/lib/brandingShared";
+import { DEFAULT_BRANDING, type AppBranding } from "../src/lib/brandingShared";
+import { DEFAULT_PLATFORM_CONFIG } from "../src/lib/platformConfigShared";
 
 // The public landing page at "/": plain server-rendered HTML with its own small stylesheet and script, so it opens
 // fast on a phone and doesn't load the app. People who are signed in (or arrive with any app link) get the app as before.
@@ -24,13 +25,33 @@ export function landingHandler(req: Request, res: Response, next: NextFunction) 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=60");
     res.send(html);
-  }).catch(next);
+  }).catch(err => {
+    // The address with no path must never be an error page: if the page can't be made, the app opens instead.
+    console.error("[landing] Could not render the landing page, serving the app:", err?.message || err);
+    next();
+  });
+}
+
+type Loaders = { branding: () => Promise<AppBranding>; vatRate: () => Promise<number> };
+
+/**
+ * The landing page HTML. Branding and the VAT rate come from the database, but if either can't be read the
+ * built-in defaults are used, so a slow or failing read never takes the home page down. Exported for tests.
+ */
+export async function renderLandingSafe(query: Record<string, unknown>, load: Loaders): Promise<string> {
+  const [brand, vatRate] = await Promise.all([
+    load.branding().catch(() => DEFAULT_BRANDING),
+    load.vatRate().catch(() => DEFAULT_PLATFORM_CONFIG.defaultVatRate)
+  ]);
+  const persona = personaFor(String(query.for || ""));
+  return landingHtml(brand, vatRate, persona?.id);
 }
 
 async function renderLanding(req: Request): Promise<string> {
-  const [brand, platform] = await Promise.all([getBranding(), getPlatformConfig()]);
-  const persona = personaFor(String(req.query.for || ""));
-  return landingHtml(brand, platform.config.defaultVatRate, persona?.id);
+  return renderLandingSafe(req.query as Record<string, unknown>, {
+    branding: getBranding,
+    vatRate: async () => (await getPlatformConfig()).config.defaultVatRate
+  });
 }
 
 /** The page. Exported for tests. */

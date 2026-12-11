@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { showsLanding, personaFor, PERSONAS, exampleInvoice, isLandingEvent, LANDING_KEYS } from "../src/lib/landing";
-import { landingHtml } from "../server/landing";
+import { landingHtml, renderLandingSafe } from "../server/landing";
 import { DEFAULT_BRANDING } from "../src/lib/brandingShared";
 
 // Which links show the landing page and which go to the app.
@@ -41,3 +41,13 @@ assert.ok(html.includes(PERSONAS.find(p => p.id === "trades")!.headline.replace(
 // The hero shows a picture of the real invoice page, with a text alternative and a fixed size.
 assert.ok(/<img class="sheet" src="\/landing-app-invoice\.png" width="672" height="482" alt="[^"]+"/.test(html));
 console.log("landing tests passed");
+
+// The home page still renders when the database can't be read (it used to become an error page).
+(async () => {
+  const down = () => Promise.reject(new Error("firestore unavailable"));
+  const page = await renderLandingSafe({}, { branding: down, vatRate: down });
+  assert.ok(page.includes("<!doctype html>") && page.includes('href="/?app=1"'));
+  const withPersona = await renderLandingSafe({ for: "trades" }, { branding: down, vatRate: () => Promise.resolve(15) });
+  assert.ok(withPersona.includes('data-id="trades" open'));
+  console.log("landing fallback tests passed");
+})();
