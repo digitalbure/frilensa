@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.63.0] - 2026-12-11
+
 ### Added
 - **Zero-rated, exempt and out-of-scope VAT on ledger lines.** Money-in lines you type in Bookkeeping → Ledger (and takings) can now be Standard rate, Zero-rated, Exempt or Out of scope, instead of always carrying 12.5% VAT. Change an existing line from the dropdown on it, for example to fix a zero-rated sale that was entered with VAT. Output VAT, the VAT return and the books follow the choice; out-of-scope takings stay off the VAT return.
 - **Expenses paid by you personally, and an owner's account.** Mark an expense "Me, personally" and the business owes you for its business share. Accounts → Owner's account shows what the business owes you and lets you record money you put in, money repaid to you and drawings. These never count as income or as business costs, and the balance sheet shows the owner's account.
