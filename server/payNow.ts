@@ -6,7 +6,7 @@ import { notifyConsultant, later } from "./notify";
 import { syncBookingStages } from "./webhooks";
 import { encryptSecret, decryptSecret, secretsConfigured } from "./secrets";
 import { manualPayMethods, paypalQuote, formatMoney, homeRate, PAYPAL_CURRENCIES } from "../src/lib/payNow";
-import { applyConfirmedPayment, addReceiptForInvoice } from "../src/lib/payments";
+import { applyConfirmedPayment } from "../src/lib/payments";
 
 // "Pay now" on invoices. Bank, M-PAiSA and MyCash are manual: the client sees the business's
 // details and reports the payment (portal.ts reportPayment). PayPal and card payments go to the
@@ -165,9 +165,12 @@ export async function capturePaypalOrder(flat: any, orderId: unknown) {
       paidAmountForeign: invoice.total,
       paidAmountHome: Math.round(invoice.total * toHome * 100) / 100,
       exchangeRate: invoiceCurrency !== home ? toHome : undefined,
-      paymentExchangeNotes: note
+      paymentExchangeNotes: note,
+      makeReceipt: true
     });
-    const { data: next, receipt } = addReceiptForInvoice(paid, invoice.id, { paymentMethod: method });
+    const next = paid;
+    const updated0 = next.documents.find(d => d.id === invoice.id)!;
+    const receipt = updated0.receiptId ? next.documents.find(d => d.id === updated0.receiptId) || null : null;
     const updated = next.documents.find(d => d.id === invoice.id)!;
     const logs = [{ id: `log-${Date.now()}`, type: "payment_received", title: "Paid online", description: `${invoice.documentNumber}: ${note}`, timestamp: new Date().toISOString(), entityType: "invoice", entityId: invoice.id, amount: invoice.total, currency: invoice.currency }, ...(raw.activityLogs || [])].slice(0, 500);
     return {

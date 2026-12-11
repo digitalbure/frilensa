@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- A payment smaller than the invoice no longer marks the whole invoice paid. The invoice becomes **Partial** and shows what was paid and what is still owed; each payment keeps its own date and amount, so you can record the next one later. Every payment gets its own receipt for the amount received, with its share of the VAT.
+- The VAT return and income reports now count each payment on the day it was received (a part payment in April and the rest in May land in April and May).
+- Home "Collected" and "VAT collected" no longer count a paid invoice and its receipt twice. The dashboard and the profit and loss summary now use the same figures, counting only the money received on invoices (a receipt is proof of a payment, not extra income).
+- A quote can no longer be marked paid or partly paid, in the list, the status buttons or the editor. Pay the invoice made from it instead. Quotes that were already marked paid are fixed when your books load: the payment moves to the invoice made from the quote, or the quote is flagged for you to check. Nothing is deleted.
+
+### Changed
+- Record payment now starts with the amount still owed, today's date and a blank reference. Type a smaller amount for a part payment.
+- Turning a quote into an invoice now links the two both ways.
+
 ## [4.62.0] - 2026-12-08
 
 ### Added

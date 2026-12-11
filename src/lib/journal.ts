@@ -179,6 +179,18 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
       lines: [dr(categoryAccount(t.category, false), -t.amount - vat), dr('vat', vat), cr(acct, -t.amount)] });
   }
 
+  // ---------- Payments recorded without a ledger entry: each goes in on its own date ----------
+  for (const d of docs) {
+    if (d.type !== 'invoice' || !Array.isArray(d.payments)) continue;
+    const c = conv(d);
+    for (const p of d.payments) {
+      if (p.ledgered !== false || p.legacy) continue;
+      const home = r2(p.amountHome ?? (d.total > 0 ? c.homeTotal * (p.amount / d.total) : 0));
+      push({ id: `paid:${d.id}:${p.id}`, date: day(p.date), description: `${p.amount < 0 ? 'Payment correction' : 'Payment'}: invoice ${d.documentNumber}`, source: { kind: 'payment', id: d.id, reference: d.documentNumber },
+        lines: [dr(cash({ method: p.method, businessId: d.businessId }), home), cr('ar', home, d.id)] });
+    }
+  }
+
   // ---------- Paid invoices: settle what's left (bank fees, exchange differences) ----------
   const arByDoc = new Map<string, number>();
   for (const e of entries) for (const l of e.lines) if (l.account === 'ar' && l.docId) arByDoc.set(l.docId, (arByDoc.get(l.docId) || 0) + l.debit - l.credit);

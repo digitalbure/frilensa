@@ -10,6 +10,7 @@ import { SUPPORTED_CURRENCIES, getCurrencyConfig, computeFxConversion, formatCur
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import AccountSelect from './AccountSelect';
 import { publishedPlatformConfig, DEFAULT_PLATFORM_CONFIG } from '../lib/platformConfig';
+import { balanceDueOf, withPaymentTotals } from '../lib/documentPayments';
 
 interface RecordPaymentModalProps {
   isOpen: boolean;
@@ -60,15 +61,18 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   const client = data.clients.find(c => c.id === document.clientId);
   const business = data.businesses.find(b => b.id === document.businessId) || data.businesses[0];
 
+  // Each payment is its own entry: the amount defaults to what is still owed, and a smaller one is a part payment.
+  const balanceDue = balanceDueOf(withPaymentTotals(document));
+  const alreadyPaid = Math.round((document.total - balanceDue) * 100) / 100;
+
   // Form states
-  const [foreignAmount, setForeignAmount] = useState<number>(document.total);
+  const [foreignAmount, setForeignAmount] = useState<number>(balanceDue);
   const [exchangeRate, setExchangeRate] = useState<number>(() => {
     return document.exchangeRate || docCurrencyCfg.approxFjdMultiplier || 1.485;
   });
   const [grossHomeAmount, setGrossHomeAmount] = useState<number>(() => {
-    if (document.paidAmountHome) return document.paidAmountHome;
     const rate = document.exchangeRate || docCurrencyCfg.approxFjdMultiplier || 1.0;
-    return Number((document.total * rate).toFixed(2));
+    return Number((balanceDue * rate).toFixed(2));
   });
   const [calculationMode, setCalculationMode] = useState<'rate' | 'gross'>('rate');
   const [bankDeduction, setBankDeduction] = useState<number>(document.bankFeesDeduction || 0);
@@ -76,43 +80,37 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
     if (document.paymentMethod) return document.paymentMethod;
     return isForeignCurrency ? 'Overseas Telegraphic Transfer (TT)' : 'Vodafone M-PAiSA';
   });
-  const [paymentDate, setPaymentDate] = useState<string>(() => {
-    return document.paymentDate || new Date().toISOString().split('T')[0];
-  });
-  const [referenceNotes, setReferenceNotes] = useState<string>(() => {
-    return document.paymentExchangeNotes || '';
-  });
+  const [paymentDate, setPaymentDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [referenceNotes, setReferenceNotes] = useState<string>('');
   const [notes, setNotes] = useState<string>(() => {
     return document.notes || '';
   });
   const [autoLogTx, setAutoLogTx] = useState<boolean>(true);
   const [accountId, setAccountId] = useState<string>('');
-  const [attachments, setAttachments] = useState<PaymentAttachment[]>(() => {
-    return document.paymentAttachments || [];
-  });
+  const [attachments, setAttachments] = useState<PaymentAttachment[]>([]);
   // Provisional tax the client withheld (local currency only: PT is for payments to Fiji residents).
   const ptRate = (publishedPlatformConfig() || DEFAULT_PLATFORM_CONFIG).withholding.rate;
   const ptBase = Math.max(0, document.total - (document.isTaxExempt ? 0 : (document.vatAmount || 0)));
   const ptSuggestion = Math.round(ptBase * ptRate) / 100;
-  const [withheld, setWithheld] = useState<number>(document.withholdingTax?.amount || 0);
+  const [withheld, setWithheld] = useState<number>(0);
   const [certificateReceived, setCertificateReceived] = useState<boolean>(!!document.withholdingTax?.certificateReceived);
 
   // Sync state if document changes
   useEffect(() => {
     if (!document) return;
-    setForeignAmount(document.total);
+    setForeignAmount(balanceDue);
     const rate = document.exchangeRate || docCurrencyCfg.approxFjdMultiplier || 1.485;
     setExchangeRate(rate);
-    setGrossHomeAmount(document.paidAmountHome || Number((document.total * rate).toFixed(2)));
+    setGrossHomeAmount(Number((balanceDue * rate).toFixed(2)));
     setCalculationMode('rate');
     setBankDeduction(document.bankFeesDeduction || 0);
     setPaymentMethod(document.paymentMethod || (isForeignCurrency ? 'Overseas Telegraphic Transfer (TT)' : 'Vodafone M-PAiSA'));
-    setPaymentDate(document.paymentDate || new Date().toISOString().split('T')[0]);
-    setReferenceNotes(document.paymentExchangeNotes || '');
+    setPaymentDate(new Date().toISOString().split('T')[0]);
+    setReferenceNotes('');
     setNotes(document.notes || '');
-    setAttachments(document.paymentAttachments || []);
-    setWithheld(document.withholdingTax?.amount || 0);
-    setCertificateReceived(!!document.withholdingTax?.certificateReceived);
+    setAttachments([]);
+    setWithheld(0);
+    setCertificateReceived(false);
   }, [document?.id]);
 
   // Sync calculations whenever inputs change
@@ -150,9 +148,13 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
     }
   };
 
+  const overBalance = foreignAmount > balanceDue + 0.005;
+  const isPartial = foreignAmount > 0 && foreignAmount < balanceDue - 0.005;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (overBalance || !(foreignAmount > 0)) return;
+
     if (isForeignCurrency) {
       onConfirmPayment(document.id, {
         paymentMethod,
@@ -216,7 +218,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
 
             <div className="flex items-center gap-2 mb-1 text-sky-300 text-[10px] font-extrabold uppercase tracking-wider">
               <Receipt className="w-3.5 h-3.5" />
-              <span>Record payment</span>
+              <span>{isPartial ? 'Record part payment' : 'Record payment'}</span>
             </div>
 
             <div className="flex items-start justify-between gap-3">
@@ -595,6 +597,16 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               />
             </div>
 
+            {/* What this payment does to the invoice */}
+            <p className={`text-[11px] font-semibold rounded-xl px-3 py-2 border ${overBalance ? 'bg-rose-50 text-rose-700 border-rose-200' : isPartial ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+              {overBalance
+                ? `That is more than the ${docCurrency} ${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })} still owed.`
+                : isPartial
+                  ? `Part payment: ${docCurrency} ${(balanceDue - foreignAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })} will still be owed. Each payment keeps its own date and gets its own receipt.`
+                  : 'This settles the invoice.'}
+              {alreadyPaid > 0 ? ` Already received: ${docCurrency} ${alreadyPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}.` : ''}
+            </p>
+
             {/* Actions */}
             <div className="flex gap-2.5 pt-2">
               <button
@@ -606,7 +618,8 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               </button>
               <button
                 type="submit"
-                className="flex-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+                disabled={overBalance || !(foreignAmount > 0)}
+                className="flex-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Record payment</span>

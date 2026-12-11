@@ -493,6 +493,24 @@ export interface PaymentAttachment {
   caption?: string; // e.g. "ANZ TT Bank Slip", "M-Paisa SMS Screenshot", "Deposit Remittance"
 }
 
+/** One payment received against an invoice. Each keeps its own date and amount (in the document's currency). */
+export interface DocumentPayment {
+  id: string;
+  date: string; // YYYY-MM-DD, the day the money was received
+  amount: number; // document currency; negative only for a correction of an earlier entry
+  method?: string;
+  reference?: string;
+  notes?: string;
+  amountHome?: number; // what reached the account in the home currency (net of fees)
+  transactionId?: string; // the ledger entry for this payment
+  receiptId?: string; // the receipt issued for this payment
+  /** Made from the fields older versions kept on the invoice itself (see migrateDocumentPayments). */
+  legacy?: boolean;
+  /** False for an older payment that never reached the ledger; the next payment logged sweeps it in. */
+  ledgered?: boolean;
+  correction?: boolean;
+}
+
 export interface CRMDocument {
   id: string;
   type: 'quote' | 'invoice' | 'receipt' | 'credit_note';
@@ -517,6 +535,14 @@ export interface CRMDocument {
   roundingRule?: import('./lib/documentAdjustments').RoundingRule; // how the rounding was chosen, for editing
   total: number;
   status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted';
+  payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
+  amountPaid?: number; // sum of payments (document currency); kept in step with payments
+  balanceDue?: number; // total less amountPaid, never below zero
+  paymentId?: string; // On a receipt: the payment it was issued for
+  needsReview?: string; // Set by a data migration when a person should look at this document
+  convertedToInvoiceId?: string; // On a quote: the invoice made from it (the invoice has sourceQuoteId)
+  /** On a quote that was marked paid: the payment a migration found on it (money only sits on invoices). */
+  movedPayment?: { amount: number; date: string; method?: string; toInvoiceId?: string; movedAt: string };
   partiallyPaidAmount?: number; // Amount partially received so far
   partialLoggedAmount?: number; // How much of partiallyPaidAmount is already in the ledger (document currency)
   notes?: string;

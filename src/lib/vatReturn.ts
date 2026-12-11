@@ -1,5 +1,6 @@
 import type { CRMData, CRMDocument } from '../types';
 import { getDocumentHomeValues } from './currencies';
+import { paymentsOf } from './documentPayments';
 import { lineTotals, isReimbursement } from './invoiceTotals';
 
 // VAT return figures for a period, shared by Bookkeeping → VAT return, the CSV export, the API and
@@ -102,12 +103,14 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
       if (basis === 'invoice') {
         if (inRange(issued, from, to)) addSale(d, issued);
       } else {
-        const paidOn = day(d.paymentDate) || issued;
-        if (!inRange(paidOn, from, to)) continue;
-        if (d.status === 'paid') addSale(d, paidOn);
-        else if (d.status === 'partial' && d.total > 0 && (d.partiallyPaidAmount || 0) > 0) {
-          partials++;
-          addSale(d, paidOn, Math.min(1, (d.partiallyPaidAmount || 0) / d.total), 'Part payment');
+        // On the payments basis each payment is a sale on its own date, with its share of the VAT.
+        const pays = paymentsOf(d);
+        const whole = pays.length === 1 && d.status === 'paid';
+        for (const p of pays) {
+          const paidOn = day(p.date) || issued;
+          if (!inRange(paidOn, from, to) || d.total <= 0) continue;
+          if (!whole) partials++;
+          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment');
         }
       }
     } else if (d.type === 'receipt') {

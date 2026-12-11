@@ -3,7 +3,7 @@ import { trackAction } from '../lib/analytics';
 import { BellRing, CheckCircle2, XCircle, FileCheck2, MessageSquare, CalendarClock, ChevronRight, ClipboardList } from 'lucide-react';
 import type { CRMData, CRMDocument, DirectoryBooking, SupportMessage } from '../types';
 import { paymentsToConfirm, newlyAcceptedQuotes } from '../lib/inbox';
-import { applyConfirmedPayment, addReceiptForInvoice, type ConfirmedPaymentDetails } from '../lib/payments';
+import { applyConfirmedPayment, type ConfirmedPaymentDetails } from '../lib/payments';
 import { loadSupportMessagesForConsultant, updateSupportMessageStatus } from '../lib/db';
 import { fetchDirectoryBookings } from '../lib/api';
 import { sendDocumentEmail } from '../lib/emailService';
@@ -118,15 +118,17 @@ export default function InboxPanel({ data, onUpdateData, onNavigateToTab }: Inbo
 
   const handleConfirm = async (docId: string, details: ConfirmedPaymentDetails) => {
     const now = new Date().toISOString();
-    const paid = applyConfirmedPayment(data, docId, details);
+    const paid = applyConfirmedPayment(data, docId, { ...details, makeReceipt: true });
     const confirmed: CRMData = {
       ...paid,
       documents: paid.documents.map(d => d.id === docId && d.clientPaymentReport
         ? { ...d, clientPaymentReport: { ...d.clientPaymentReport, status: 'confirmed' as const, resolvedAt: now }, updatedAt: now }
         : d)
     };
-    // Issue the receipt automatically.
-    const { data: next, receipt } = addReceiptForInvoice(confirmed, docId, { paymentMethod: details.paymentMethod, paymentDate: details.paymentDate });
+    // The receipt for this payment was made with the payment.
+    const next = confirmed;
+    const inv0 = next.documents.find(d => d.id === docId);
+    const receipt = inv0?.receiptId ? next.documents.find(d => d.id === inv0.receiptId) || null : null;
     onUpdateData(next);
     setConfirming(null);
     const invoice = next.documents.find(d => d.id === docId)!;

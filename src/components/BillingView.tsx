@@ -21,6 +21,7 @@ import SubscriptionPaywallModal from './SubscriptionPaywallModal';
 import { suggestDocumentNumber as suggestNextDocumentNumber } from '../lib/documentNumbers';
 import { documentPublicUrl, generateShareToken } from '../lib/documentLinks';
 import { applyConfirmedPayment, addReceiptForInvoice, applyPartialPayment } from '../lib/payments';
+import { withPaymentTotals } from '../lib/documentPayments';
 import { runDueRetainers, generateRetainerNow, retainerVatRate, todayIn } from '../lib/retainers';
 import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, recalcDocumentTotals, chargeLabel } from '../lib/invoiceTotals';
 import { openOwnFile } from '../lib/files';
@@ -375,16 +376,18 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
       onUpdateData({
         ...data,
-        documents: [newInv, ...data.documents]
+        // The quote and the invoice point at each other (the invoice has sourceQuoteId).
+        documents: [newInv, ...data.documents.map(d => d.id === doc.id ? { ...d, convertedToInvoiceId: d.convertedToInvoiceId || newInv.id, status: d.status === 'draft' ? d.status : (d.status === 'sent' ? d.status : 'accepted' as const), updatedAt: now } : d)]
       });
       setSelectedDoc(newInv);
     } else if (doc.type === 'invoice') {
-      // Convert to Receipt (shared builder: own number, own share link, linked to this invoice)
-      const paidInvoiceData: CRMData = {
-        ...data,
-        documents: data.documents.map(d => d.id === doc.id ? { ...d, status: 'paid' as const, updatedAt: new Date().toISOString() } : d)
-      };
-      const { data: next, receipt } = addReceiptForInvoice(paidInvoiceData, doc.id, { paymentMethod: doc.paymentMethod });
+      // An unpaid invoice is paid by recording the payment (which also issues the receipt).
+      if (doc.status !== 'paid') {
+        setPaymentModalDoc(doc);
+        return;
+      }
+      // Already paid: make (or open) its receipt (shared builder: own number, own share link, linked to this invoice)
+      const { data: next, receipt } = addReceiptForInvoice(data, doc.id, { paymentMethod: doc.paymentMethod });
       onUpdateData(next);
       if (receipt) setSelectedDoc(receipt);
     }
@@ -430,6 +433,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setTimeout(() => setShareToast(null), 5000);
   };
 
+  // Status choices by type: a quote is draft, sent or accepted (never paid); an invoice follows its payments.
+  const statusOptionsFor = (type: CRMDocument['type']): ReadonlyArray<'draft' | 'sent' | 'partial' | 'paid' | 'accepted'> =>
+    type === 'quote' ? ['draft', 'sent', 'accepted'] : ['draft', 'sent', 'partial', 'paid'];
+
   // Direct Document Status Quick Change & Toggle
   const handleDirectStatusChange = (
     doc: CRMDocument, 
@@ -438,6 +445,18 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   ) => {
     if (newStatus === 'cancelled') {
       handleOpenCancelModal(doc);
+      return;
+    }
+    // Money only sits on invoices: a quote is never paid. Convert it to an invoice first.
+    if (doc.type === 'quote' && (newStatus === 'paid' || newStatus === 'partial')) {
+      setShareToast('A quote can’t be paid. Convert it to an invoice, then record the payment on the invoice.');
+      setTimeout(() => setShareToast(null), 4500);
+      return;
+    }
+    // An invoice with payments recorded stays partial or paid; it can't be set back to draft or sent.
+    if (doc.type === 'invoice' && (newStatus === 'draft' || newStatus === 'sent') && (doc.payments?.length || 0) > 0) {
+      setShareToast('This invoice has payments recorded, so its status follows them. It can’t be set back to ' + newStatus + '.');
+      setTimeout(() => setShareToast(null), 4500);
       return;
     }
     if (newStatus === 'partial') {
@@ -493,7 +512,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if (!target) return;
 
     const next = applyPartialPayment(data, docId, {
-      amountSoFar: partialAmount, paymentMethod: pmMethod, paymentDate: pmDate, notes,
+      amountSoFar: partialAmount, paymentMethod: pmMethod, paymentDate: pmDate, notes, makeReceipt: true,
       paymentAttachments: attachments !== undefined ? attachments : target.paymentAttachments
     });
     onUpdateData(next);
@@ -692,10 +711,15 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const finalPaymentDate = paymentDetails.paymentDate || new Date().toISOString().split('T')[0];
     const finalAttachments = paymentDetails.paymentAttachments || targetDoc.paymentAttachments || [];
     // Paying an invoice also issues its receipt (as confirming a client's payment report does).
-    const paid = applyConfirmedPayment(data, docId, paymentDetails);
-    const { data: withReceipt, receipt } = targetDoc.type === 'invoice'
-      ? addReceiptForInvoice(paid, docId, { paymentMethod: paymentDetails.paymentMethod, paymentDate: finalPaymentDate })
-      : { data: paid, receipt: null };
+    const withReceipt = applyConfirmedPayment(data, docId, { ...paymentDetails, makeReceipt: true });
+    const afterDoc = withReceipt.documents.find(d => d.id === docId);
+    const receipt = afterDoc?.receiptId ? withReceipt.documents.find(d => d.id === afterDoc.receiptId) || null : null;
+    if (withReceipt === data) {
+      setShareToast('That payment could not be recorded. Only an invoice can be paid.');
+      setTimeout(() => setShareToast(null), 4000);
+      setPaymentModalDoc(null);
+      return;
+    }
     onUpdateData(withReceipt);
     if (receipt) {
       setShareToast(`Payment recorded. Receipt ${receipt.documentNumber} was created.`);
@@ -703,22 +727,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
 
     setPaymentModalDoc(null);
-    setSelectedDoc(prev => prev && prev.id === targetDoc.id ? {
-      ...prev,
-      status: 'paid' as const,
-      paymentMethod: paymentDetails.paymentMethod,
-      paymentDate: finalPaymentDate,
-      paidAmountForeign: paymentDetails.paidAmountForeign,
-      paidAmountHome: paymentDetails.paidAmountHome,
-      exchangeRate: paymentDetails.exchangeRate,
-      bankFeesDeduction: paymentDetails.bankFeesDeduction,
-      netReceivedHome: paymentDetails.netReceivedHome,
-      paymentExchangeNotes: paymentDetails.paymentExchangeNotes,
-      paymentAttachments: finalAttachments,
-      updatedAt: new Date().toISOString()
-    } : null);
+    setSelectedDoc(prev => prev && prev.id === targetDoc.id && afterDoc ? afterDoc : prev);
 
-    setShareToast(`Payment of ${docCur} ${(paymentDetails.paidAmountForeign || targetDoc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })} recorded`);
+    setShareToast(`Payment of ${docCur} ${(paymentDetails.paidAmountForeign || afterDoc?.balanceDue || targetDoc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })} recorded${afterDoc?.status === 'partial' ? `. ${docCur} ${(afterDoc.balanceDue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} still owed` : ''}`);
     setTimeout(() => setShareToast(null), 5000);
   };
 
@@ -1011,7 +1022,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       roundingAdjustment: totals.roundingAdjustment || undefined,
       roundingRule: totals.roundingAdjustment || roundingRule ? roundingRule || undefined : undefined,
       total: totals.total,
-      status: docStatus,
+      status: docType === 'quote' && (docStatus === 'paid' || (docStatus as string) === 'partial') ? 'sent' : docStatus,
       currency: docCurrency || data.userProfile.defaultCurrency || 'FJD',
       notes,
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
@@ -1022,14 +1033,26 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       cancelledBy: editingDoc?.cancelledBy,
       creditNoteNumber: editingDoc?.creditNoteNumber,
       originalInvoiceId: editingDoc?.originalInvoiceId,
+      // Editing an invoice never loses its payments: they keep their own dates and amounts.
+      ...(editingDoc && docType === 'invoice' ? {
+        payments: editingDoc.payments, amountPaid: editingDoc.amountPaid, balanceDue: editingDoc.balanceDue,
+        partiallyPaidAmount: editingDoc.partiallyPaidAmount, partialLoggedAmount: editingDoc.partialLoggedAmount,
+        paymentDate: editingDoc.paymentDate, paymentMethod: editingDoc.paymentMethod, receiptId: editingDoc.receiptId,
+        paidAmountForeign: editingDoc.paidAmountForeign, paidAmountHome: editingDoc.paidAmountHome, exchangeRate: editingDoc.exchangeRate,
+        bankFeesDeduction: editingDoc.bankFeesDeduction, netReceivedHome: editingDoc.netReceivedHome,
+        withholdingTax: editingDoc.withholdingTax, paymentAttachments: editingDoc.paymentAttachments
+      } : {}),
       updatedAt: new Date().toISOString()
     };
+    Object.keys(docPayload).forEach(k => (docPayload as any)[k] === undefined && delete (docPayload as any)[k]);
+    // The status of an invoice with payments follows them.
+    const savedPayload: CRMDocument = docPayload.type === 'invoice' && docPayload.payments?.length ? withPaymentTotals(docPayload) : docPayload;
 
     let updatedDocs = [];
     if (editingDoc) {
-      updatedDocs = data.documents.map(d => d.id === editingDoc.id ? docPayload : d);
+      updatedDocs = data.documents.map(d => d.id === editingDoc.id ? savedPayload : d);
     } else {
-      updatedDocs = [docPayload, ...data.documents];
+      updatedDocs = [savedPayload, ...data.documents];
     }
 
     onUpdateData({
@@ -1854,7 +1877,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                               {isStatusMenuOpen && (
                                 <div className="absolute left-0 top-full mt-1 bg-white border border-slate-200 shadow-xl rounded-xl p-1 z-30 min-w-[130px] flex flex-col gap-0.5 animate-in fade-in zoom-in-95">
                                   <span className="text-[9px] font-bold text-slate-400 px-2 py-0.5 uppercase tracking-wider">Change status</span>
-                                  {(['draft', 'sent', 'partial', 'paid'] as const).map((st) => (
+                                  {statusOptionsFor(doc.type).map((st) => (
                                     <button
                                       key={st}
                                       type="button"
@@ -2427,12 +2450,17 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
               {/* Document Status Selector */}
               <div className="min-w-0">
                 <label className="block text-[10px] font-bold text-slate-400 uppercase">Status</label>
-                <div className="grid grid-cols-5 gap-1 mt-1 bg-slate-100 p-1 rounded-xl">
+                <div className={`grid ${docType === 'quote' ? 'grid-cols-4' : 'grid-cols-5'} gap-1 mt-1 bg-slate-100 p-1 rounded-xl`}>
                   {[
                     { key: 'draft', label: 'Draft', color: 'text-slate-700 bg-white shadow-xs font-bold' },
                     { key: 'sent', label: 'Sent', color: 'text-sky-700 bg-white shadow-xs font-black' },
-                    { key: 'partial', label: 'Partial', color: 'text-amber-800 bg-white shadow-xs font-black' },
-                    { key: 'paid', label: 'Paid', color: 'text-emerald-700 bg-white shadow-xs font-black' },
+                    // A quote is accepted, never paid: money sits on the invoice made from it.
+                    ...(docType === 'quote'
+                      ? [{ key: 'accepted', label: 'Accepted', color: 'text-emerald-700 bg-white shadow-xs font-black' }]
+                      : [
+                          { key: 'partial', label: 'Partial', color: 'text-amber-800 bg-white shadow-xs font-black' },
+                          { key: 'paid', label: 'Paid', color: 'text-emerald-700 bg-white shadow-xs font-black' }
+                        ]),
                     { key: 'cancelled', label: 'Cancelled', color: 'text-rose-700 bg-white shadow-xs font-black' }
                   ].map((st) => (
                     <button
@@ -3315,7 +3343,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
                     {/* 4-State Interactive Stepper Toggle */}
                     <div className="grid grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200/60 shadow-2xs">
-                      {(['draft', 'sent', 'partial', 'paid'] as const).map((st) => {
+                      {statusOptionsFor(selectedDoc.type).map((st) => {
                         const isCurrent = selectedDoc.status === st;
                         let activeStyle = 'bg-slate-800 text-white shadow-xs';
                         if (st === 'draft') activeStyle = 'bg-slate-700 text-white shadow-xs';
@@ -3346,7 +3374,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
                     {/* Secondary Context Actions */}
                     <div className="flex items-center gap-1.5 pt-1 justify-end flex-wrap">
-                      {selectedDoc.status !== 'paid' && (
+                      {selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.status !== 'cancelled' && (
                         <button
                           type="button"
                           onClick={() => setPaymentModalDoc(selectedDoc)}
@@ -4132,11 +4160,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           userProfile={data.userProfile}
           onClose={() => setShowOnlineDocModal(false)}
           onMarkPaid={(docId, paymentMethod) => {
-            const updatedDocs = data.documents.map(d => 
-              d.id === docId ? { ...d, status: 'paid' as const, paymentMethod: paymentMethod || 'M-Paisa' } : d
-            );
-            onUpdateData({ ...data, documents: updatedDocs });
-            setSelectedDoc(prev => prev ? { ...prev, status: 'paid' as const, paymentMethod: paymentMethod || 'M-Paisa' } : null);
+            // Recorded as a payment of the balance, today, so it has a date, a ledger entry and a receipt.
+            const next = applyConfirmedPayment(data, docId, { paymentMethod: paymentMethod || 'M-Paisa', makeReceipt: true });
+            if (next === data) return;
+            onUpdateData(next);
+            const after = next.documents.find(d => d.id === docId);
+            setSelectedDoc(prev => prev && after ? after : prev);
           }}
           onAcceptQuote={(docId) => {
             const updatedDocs = data.documents.map(d => 
