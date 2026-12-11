@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - **A cleaner, more consistent look (first part).** Billing is now a table with Number, Client, Issue date, Due date, Status and Amount, with amounts lined up on the right, dates written as "11 Dec 2026" and "3 days overdue" under the due date. Above it are three clickable totals (Outstanding, Overdue, Paid in the last 30 days), plain filters and a "Clear filters" link. Every status (Draft, Sent, Partially paid, Paid, Overdue, Void) now looks the same wherever it appears. The Home page uses plain cards with the amount in FJD, a flat row of quick actions and no gradients. Nothing about how your figures are worked out has changed.
+- **Record payment and the invoice editor now match.** Record payment shows the invoice total, what's already paid and the balance due at the top, puts the amount first and largest, and says in plain words when a payment is more than what's owed. The invoice form uses the same labels, fields, buttons and money format, with a clear totals box.
 
 ## [4.63.0] - 2026-12-11
 

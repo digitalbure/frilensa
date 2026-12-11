@@ -289,7 +289,7 @@ export default function DateInput({
         <div className="flex items-center justify-between mb-1">
           <label 
             htmlFor={id} 
-            className="block text-[9.5px] font-bold text-slate-500 uppercase tracking-wider"
+            className="block text-sm font-medium text-slate-700"
           >
             {label} {required && <span className="text-rose-500 font-bold">*</span>}
           </label>

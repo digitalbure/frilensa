@@ -2192,33 +2192,34 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
       {/* Creator/Editor Document Modal Overlay */}
       {showEditor && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3 sm:p-4 overflow-hidden">
           <motion.div 
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-3xl w-full max-w-md max-h-[85vh] sm:max-h-[88vh] border border-slate-100 shadow-2xl flex flex-col overflow-hidden text-left min-w-0"
+            className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] border border-slate-200 shadow-xl flex flex-col overflow-hidden text-left min-w-0"
           >
             {/* Header */}
-            <div className="flex justify-between items-center p-4 sm:p-5 pb-3 border-b border-slate-100 shrink-0">
-              <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wide truncate">
-                <FileText className="w-4 h-4 text-sky-600 shrink-0" /> 
+            <div className="flex justify-between items-center p-5 pb-4 border-b border-slate-200 shrink-0">
+              <h2 className="text-lg font-semibold text-slate-900 truncate">
                 <span>{editingDoc ? `Edit ${docType}` : `New ${docType}`}</span>
-              </h3>
+              </h2>
               <button 
+                type="button"
+                aria-label="Close"
                 onClick={() => setShowEditor(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-full bg-slate-50 cursor-pointer shrink-0 ml-2"
+                className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0 ml-2"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Scrollable Form Body */}
-            <form id="doc-editor-form" onSubmit={handleSubmitDocument} className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 py-3 space-y-3.5 scrollbar-none text-xs text-slate-600 min-w-0 w-full">
+            <form id="doc-editor-form" onSubmit={handleSubmitDocument} className="flex-1 overflow-y-auto overflow-x-hidden p-5 space-y-4 scrollbar-none text-sm text-slate-700 min-w-0 w-full">
               {/* Document Type Selector (only if creating new) */}
               {!editingDoc && (
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase">Type</label>
-                  <div className="grid grid-cols-3 gap-1 mt-1 bg-slate-100 p-1 rounded-xl">
+                  <label className="block text-sm font-medium text-slate-700">Type</label>
+                  <div className="grid grid-cols-3 gap-1 mt-1 bg-slate-100 p-1 rounded-lg">
                     {(['quote', 'invoice', 'receipt'] as const).map((t) => (
                       <button
                         key={t}
@@ -2244,18 +2245,18 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
               {/* Number and Client row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase">Number *</label>
+                  <label className="block text-sm font-medium text-slate-700">Number *</label>
                   <input
                     type="text"
                     required
                     value={docNumber}
                     onChange={(e) => setDocNumber(e.target.value)}
-                    className="w-full max-w-full bg-slate-50 border border-slate-100 rounded-xl py-2 px-3 text-xs mt-1 font-mono font-bold text-slate-800 box-border"
+                    className="w-full max-w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1 num font-bold text-slate-800 box-border"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase">Client *</label>
+                  <label className="block text-sm font-medium text-slate-700">Client *</label>
                   <select
                     required
                     value={clientId}
@@ -2269,7 +2270,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         }
                       }
                     }}
-                    className="w-full max-w-full bg-slate-50 border border-slate-100 rounded-xl py-2 px-2.5 text-xs mt-1 box-border"
+                    className="w-full max-w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1 box-border"
                   >
                     <option value="">Choose a client</option>
                     {data.clients.map(c => (
@@ -2283,25 +2284,25 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
               {/* Document Status Selector */}
               <div className="min-w-0">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase">Status</label>
-                <div className={`grid ${docType === 'quote' ? 'grid-cols-4' : 'grid-cols-5'} gap-1 mt-1 bg-slate-100 p-1 rounded-xl`}>
+                <label className="block text-sm font-medium text-slate-700">Status</label>
+                <div className={`grid ${docType === 'quote' ? 'grid-cols-4' : 'grid-cols-5'} gap-1 mt-1 bg-slate-100 p-1 rounded-lg`}>
                   {[
                     { key: 'draft', label: 'Draft', color: 'text-slate-700 bg-white shadow-xs font-bold' },
-                    { key: 'sent', label: 'Sent', color: 'text-sky-700 bg-white shadow-xs font-black' },
+                    { key: 'sent', label: 'Sent', color: 'text-sky-700 bg-white shadow-xs font-semibold' },
                     // A quote is accepted, never paid: money sits on the invoice made from it.
                     ...(docType === 'quote'
-                      ? [{ key: 'accepted', label: 'Accepted', color: 'text-emerald-700 bg-white shadow-xs font-black' }]
+                      ? [{ key: 'accepted', label: 'Accepted', color: 'text-emerald-700 bg-white shadow-xs font-semibold' }]
                       : [
-                          { key: 'partial', label: 'Partial', color: 'text-amber-800 bg-white shadow-xs font-black' },
-                          { key: 'paid', label: 'Paid', color: 'text-emerald-700 bg-white shadow-xs font-black' }
+                          { key: 'partial', label: 'Partial', color: 'text-amber-800 bg-white shadow-xs font-semibold' },
+                          { key: 'paid', label: 'Paid', color: 'text-emerald-700 bg-white shadow-xs font-semibold' }
                         ]),
-                    { key: 'cancelled', label: 'Cancelled', color: 'text-rose-700 bg-white shadow-xs font-black' }
+                    { key: 'cancelled', label: 'Cancelled', color: 'text-rose-700 bg-white shadow-xs font-semibold' }
                   ].map((st) => (
                     <button
                       key={st.key}
                       type="button"
                       onClick={() => setDocStatus(st.key as any)}
-                      className={`py-1.5 rounded-lg text-[10px] font-bold capitalize transition-all cursor-pointer text-center ${
+                      className={`py-1.5 rounded-lg text-xs font-bold capitalize transition-all cursor-pointer text-center ${
                         docStatus === st.key 
                           ? st.color 
                           : 'text-slate-500 hover:text-slate-700'
@@ -2317,7 +2318,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
               <div className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="min-w-0">
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase">Project (optional)</label>
+                    <label className="block text-sm font-medium text-slate-700">Project (optional)</label>
                     <select
                       value={docProjectId}
                       onChange={(e) => {
@@ -2330,7 +2331,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           }
                         }
                       }}
-                      className="w-full max-w-full bg-slate-50 border border-slate-100 rounded-xl py-2 px-2.5 text-xs mt-1 box-border"
+                      className="w-full max-w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1 box-border"
                     >
                       <option value="">No project</option>
                       {(data.projects || []).filter(p => p.businessId === data.activeBusinessId).map(p => (
@@ -2341,11 +2342,11 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
                   <div className="min-w-0">
                     <div className="flex items-center justify-between">
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase">Currency *</label>
+                      <label className="block text-sm font-medium text-slate-700">Currency *</label>
                       <button
                         type="button"
                         onClick={() => setShowFxCalculator(true)}
-                        className="text-[9.5px] font-bold text-sky-600 hover:text-sky-800 flex items-center gap-0.5 cursor-pointer"
+                        className="text-xs font-bold text-sky-800 hover:underline flex items-center gap-0.5 cursor-pointer"
                       >
                         <Calculator className="w-2.5 h-2.5" /> Calculator
                       </button>
@@ -2353,7 +2354,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <select
                       value={docCurrency}
                       onChange={(e) => setDocCurrency(e.target.value)}
-                      className="w-full max-w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2.5 text-xs mt-1 font-bold text-sky-900 focus:ring-1 focus:ring-sky-500 box-border cursor-pointer"
+                      className="w-full max-w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1 font-bold text-sky-900 focus:ring-1 focus:ring-sky-500 box-border cursor-pointer"
                     >
                       {activeBusiness?.workingCurrencies && activeBusiness.workingCurrencies.length > 0 && (
                         <optgroup label="Your currencies">
@@ -2380,9 +2381,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
 
                 {/* Quick Currency Selector Switcher Pills & Project Sync Status */}
-                <div className="bg-sky-50/60 border border-sky-100/80 rounded-xl p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[10.5px]">
+                <div className="bg-sky-50/60 border border-sky-100/80 rounded-lg p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
                   <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                    <span className="text-sm text-slate-700 mr-1">
                       {activeBusiness?.workingCurrencies ? 'Your currencies:' : 'Quick pick:'}
                     </span>
                     {(activeBusiness?.workingCurrencies && activeBusiness.workingCurrencies.length > 0
@@ -2397,7 +2398,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           type="button"
                           onClick={() => setDocCurrency(code)}
                           title={hasCustom ? `Agreed rate: 1 ${code} = ${activeBusiness?.customExchangeRates?.[code]} ${activeBusiness?.currency || 'FJD'}` : undefined}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                          className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
                             isSelected
                               ? 'bg-sky-600 text-white shadow-xs'
                               : 'bg-white text-slate-700 hover:bg-sky-100/70 border border-slate-200/80'
@@ -2405,7 +2406,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         >
                           <span>{code}</span>
                           {hasCustom && (
-                            <span className={`text-[7.5px] px-1 py-0 rounded font-mono ${isSelected ? 'bg-sky-800 text-white' : 'bg-sky-100 text-sky-700'}`}>
+                            <span className={`text-xs px-1 py-0 rounded num ${isSelected ? 'bg-sky-800 text-white' : 'bg-sky-100 text-sky-700'}`}>
                               fx
                             </span>
                           )}
@@ -2422,14 +2423,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     return (
                       <div className="flex items-center gap-1.5 shrink-0">
                         {isSynced ? (
-                          <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                             ✓ Matches project ({projCur})
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setDocCurrency(projCur)}
-                            className="text-[9.5px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300 flex items-center gap-1 cursor-pointer transition-all"
+                            className="text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300 flex items-center gap-1 cursor-pointer transition-all"
                             title={`Project is set to ${projCur}. Click to match.`}
                           >
                             <span>Use project currency ({projCur})</span>
@@ -2474,11 +2475,11 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   />
                 ) : (
                   <div className="min-w-0">
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase">Payment method</label>
+                    <label className="block text-sm font-medium text-slate-700">Payment method</label>
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="w-full max-w-full bg-slate-50 border border-slate-100 rounded-xl py-2 px-2.5 text-xs mt-1 box-border min-w-0"
+                      className="w-full max-w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1 box-border min-w-0"
                     >
                       <option value="M-Paisa">Vodafone M-PAiSA</option>
                       <option value="MyCash">Digicel MyCash</option>
@@ -2492,19 +2493,19 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
               {/* Line Items Builder Section */}
               <div className="border-t border-slate-100 pt-3 space-y-3">
                 <div className="flex justify-between items-center">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase">Line items ({items.length})</label>
-                  <span className="text-[10px] font-bold text-sky-700">Currency: {docCurrency}</span>
+                  <label className="block text-sm font-medium text-slate-700">Line items ({items.length})</label>
+                  <span className="text-xs font-bold text-sky-700">Currency: {docCurrency}</span>
                 </div>
 
                 {/* Add new item controller */}
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase">From catalog</label>
+                      <label className="block text-sm font-medium text-slate-700">From catalog</label>
                       <select
                         value={selectedCatalogItemId}
                         onChange={(e) => handleCatalogSelect(e.target.value)}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-[11px] mt-0.5"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
                       >
                         <option value="">Choose an item</option>
                         <option value="custom">Custom item</option>
@@ -2515,13 +2516,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     </div>
 
                     <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase">Description</label>
+                      <label className="block text-sm font-medium text-slate-700">Description</label>
                       <input
                         type="text"
                         value={customItemName}
                         onChange={(e) => setCustomItemName(e.target.value)}
                         placeholder="Service description"
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-[11px] mt-0.5"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
                       />
                     </div>
                   </div>
@@ -2533,44 +2534,44 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     const priced = condition ? priceFor(srv, condition, data.userProfile.defaultCurrency || 'FJD') : null;
                     return (
                       <div className="space-y-1.5">
-                        <label className="block text-[9px] font-bold text-slate-400 uppercase">Rate for</label>
+                        <label className="block text-sm font-medium text-slate-700">Rate for</label>
                         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Rate condition">
                           {[{ id: '', name: 'Standard rate', currency: data.userProfile.defaultCurrency || 'FJD' }, ...docBusinessConditions].map(c => {
                             const p = priceFor(srv, c.id ? (c as any) : null, data.userProfile.defaultCurrency || 'FJD');
                             return (
                               <button key={c.id || 'std'} type="button" role="radio" aria-checked={itemConditionId === c.id} onClick={() => applyCatalogCondition(srv.id, c.id)}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${itemConditionId === c.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}>
+                                className={`px-2 py-1 rounded-lg text-xs font-bold border cursor-pointer ${itemConditionId === c.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}>
                                 {c.name}{p ? ` · ${p.currency} ${p.rate.toLocaleString()}` : ''}
                               </button>
                             );
                           })}
                         </div>
                         {priced && priced.parts.length > 0 && (
-                          <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
                             <input type="checkbox" checked={itemSplit} onChange={e => setItemSplit(e.target.checked)} />
                             Add {priced.parts.map(p => p.label.toLowerCase()).join(' and ')} as separate lines
                           </label>
                         )}
-                        {itemConditionNote && <p className="text-[10px] text-sky-800 bg-sky-50 border border-sky-100 rounded-lg px-2 py-1">{itemConditionNote}</p>}
+                        {itemConditionNote && <p className="text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-lg px-2 py-1">{itemConditionNote}</p>}
                       </div>
                     );
                   })()}
 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase">Qty / hours</label>
+                      <label className="block text-sm font-medium text-slate-700">Qty / hours</label>
                       <input
                         type="number"
                         min={0.5}
                         step="any"
                         value={itemQty}
                         onChange={(e) => setItemQty(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-[11px] mt-0.5"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase">Rate ({docCurrency})</label>
+                      <label className="block text-sm font-medium text-slate-700">Rate ({docCurrency})</label>
                       <input
                         type="number"
                         step="0.01"
@@ -2578,7 +2579,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         min={0}
                         value={itemRate}
                         onChange={(e) => setItemRate(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-[11px] mt-0.5"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
                       />
                     </div>
 
@@ -2603,29 +2604,29 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   );
                   if (!clientId || (available.length === 0 && !showExpensePicker)) return null;
                   return (
-                    <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-2.5 space-y-2">
+                    <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-2.5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-amber-900">
+                        <span className="text-sm font-bold text-amber-900">
                           {available.length} expense{available.length === 1 ? '' : 's'} to bill to this client
                         </span>
-                        <button type="button" onClick={() => setShowExpensePicker(v => !v)} className="text-[11px] font-bold text-amber-900 underline cursor-pointer">
+                        <button type="button" onClick={() => setShowExpensePicker(v => !v)} className="text-sm font-bold text-amber-900 underline cursor-pointer">
                           {showExpensePicker ? 'Close' : 'Add expenses'}
                         </button>
                       </div>
                       {showExpensePicker && (
                         <div className="space-y-2">
                           {available.map(e => (
-                            <label key={e.id} className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
+                            <label key={e.id} className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
                               <input type="checkbox" className="mt-0.5" checked={pickedExpenseIds.includes(e.id)}
                                 onChange={ev => setPickedExpenseIds(ids => ev.target.checked ? [...ids, e.id] : ids.filter(x => x !== e.id))} />
                               <span className="flex-1 min-w-0">
                                 <span className="font-semibold">{e.vendor}</span> · {e.date}{e.description && e.description !== e.vendor ? ` · ${e.description}` : ''}
                                 {!e.receiptFile && <span className="text-amber-700"> · no receipt</span>}
                               </span>
-                              <span className="font-mono shrink-0">{e.currency || docCurrency} ${e.amount.toFixed(2)}</span>
+                              <span className="num shrink-0">{e.currency || docCurrency} ${e.amount.toFixed(2)}</span>
                             </label>
                           ))}
-                          <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-700">
+                          <div className="flex flex-wrap items-center gap-3 pt-1 text-sm text-slate-700">
                             <label className="flex items-center gap-1">
                               Markup
                               <input type="number" min={0} max={100} step="any" inputMode="decimal" value={expenseMarkup} onChange={ev => setExpenseMarkup(Math.max(0, Number(ev.target.value) || 0))} className="w-14 bg-white border border-slate-200 rounded px-1.5 py-0.5" />%
@@ -2648,7 +2649,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                               Add {pickedExpenseIds.length || ''} to invoice
                             </button>
                           </div>
-                          <p className="text-[10px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             Passed on at cost without VAT unless you tick "Charge VAT". Whether VAT applies depends on how you paid for it; check with your accountant if unsure.
                             Expenses in another currency are added at their recorded {data.userProfile.defaultCurrency || 'FJD'} amount.
                           </p>
@@ -2661,7 +2662,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 {/* Items Added Table */}
                 <div className="space-y-1.5">
                   {items.length === 0 ? (
-                    <p className="text-[10px] text-slate-400 italic text-center py-2">No line items yet. Add one above.</p>
+                    <p className="text-xs text-slate-400 italic text-center py-2">No line items yet. Add one above.</p>
                   ) : (
                     items.map((it, idx) => editingLineId !== null && editingLineId === it.id ? (
                       <LineItemEditForm
@@ -2676,32 +2677,32 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         onSave={updated => { setItems(items.map(x => x.id === it.id ? updated : x)); stopEditingLine(); }}
                       />
                     ) : (
-                      <div key={it.id || idx} className="bg-white p-2.5 rounded-xl border border-slate-100 flex justify-between items-center text-[11px]">
+                      <div key={it.id || idx} className="bg-white p-2.5 rounded-lg border border-slate-100 flex justify-between items-center text-sm">
                         <div className="min-w-0 pr-2">
                           <span className="font-bold text-slate-800 block truncate">{it.name}</span>
-                          <span className="text-[10px] text-slate-400 block mt-0.5">
+                          <span className="text-xs text-slate-400 block mt-0.5">
                             {isReimbursement(it) ? (it.description || 'Reimbursable expense') : `${it.quantity} x ${docCurrency} $${Number(it.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                           </span>
                           {!isReimbursement(it) && it.description && (
-                            <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-2">{it.description}</span>
+                            <span className="text-xs text-slate-500 block mt-0.5 line-clamp-2">{it.description}</span>
                           )}
                           {isReimbursement(it) && (
                             <span className="flex flex-wrap items-center gap-2 mt-1">
-                              <span className="text-[9px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Reimbursable</span>
-                              <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer">
+                              <span className="text-xs font-medium text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Reimbursable</span>
+                              <label className="flex items-center gap-1 text-xs text-slate-600 cursor-pointer">
                                 <input type="checkbox" checked={it.taxable === true}
                                   onChange={ev => setItems(items.map(x => x.id === it.id ? { ...x, taxable: ev.target.checked } : x))} />
                                 VAT
                               </label>
                               {it.receiptFileId
-                                ? <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => alert(err.message))} className="text-[10px] font-bold text-sky-700 underline cursor-pointer">Receipt</button>
-                                : <span className="text-[10px] text-amber-700">No receipt</span>}
+                                ? <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => alert(err.message))} className="text-xs font-bold text-sky-700 underline cursor-pointer">Receipt</button>
+                                : <span className="text-xs text-amber-700">No receipt</span>}
                             </span>
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-700 font-mono shrink-0">
-                            {docCurrency} ${it.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <span className="font-bold text-slate-700 num shrink-0">
+                            {formatMoney(it.total, docCurrency)}
                           </span>
                           {it.id && (
                             <button
@@ -2735,14 +2736,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
-                    <span className="text-[10.5px] font-bold text-slate-800 uppercase tracking-wider">Taxes and fees</span>
+                    <span className="text-sm font-semibold text-slate-900">Taxes and fees</span>
                   </div>
                   <div className="flex items-center gap-2">
                     {/* Tax ON / OFF Switch */}
                     <button
                       type="button"
                       onClick={() => setIsTaxExempt(!isTaxExempt)}
-                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold transition-all border cursor-pointer ${
+                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/60'
                           : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200/60'
@@ -2756,7 +2757,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <button
                       type="button"
                       onClick={() => setShowTaxFeeDetails(!showTaxFeeDetails)}
-                      className="text-[10px] text-sky-600 font-semibold hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-xs text-sky-600 font-semibold hover:underline flex items-center gap-0.5 cursor-pointer"
                     >
                       {showTaxFeeDetails ? 'Hide options' : 'Show options'}
                       {showTaxFeeDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -2766,7 +2767,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
                 {/* Notice if tax is toggled OFF */}
                 {isTaxExempt && (
-                  <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-xl text-[10.5px] text-amber-900">
+                  <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs text-amber-900">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold">Tax exempt:</span>
                       <span>No VAT or other taxes will be added to this document.</span>
@@ -2774,7 +2775,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <button
                       type="button"
                       onClick={() => setIsTaxExempt(false)}
-                      className="text-[10px] font-bold text-amber-800 underline hover:text-amber-950 cursor-pointer"
+                      className="text-xs font-bold text-amber-800 underline hover:text-amber-950 cursor-pointer"
                     >
                       Turn on tax
                     </button>
@@ -2786,11 +2787,11 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     {/* Platform & Business Statutory Taxes */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[9.5px] font-bold uppercase text-slate-400 tracking-wider block">
+                        <span className="text-sm font-medium text-slate-700 block">
                           Taxes and levies
                         </span>
                         {isTaxExempt && (
-                          <span className="text-[9px] font-bold text-amber-600 uppercase tracking-wider">
+                          <span className="text-sm font-medium text-amber-800">
                             (Tax is off)
                           </span>
                         )}
@@ -2804,7 +2805,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           return (
                             <label
                               key={tax.id}
-                              className={`flex items-center justify-between p-2 rounded-xl border text-[11px] cursor-pointer transition-all ${
+                              className={`flex items-center justify-between p-2 rounded-lg border text-sm cursor-pointer transition-all ${
                                 isChecked && !isTaxExempt
                                   ? 'bg-sky-50/80 border-sky-300 text-sky-950 font-medium'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100/50'
@@ -2826,7 +2827,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 />
                                 <span className="truncate">{tax.name}</span>
                               </div>
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                              <span className="text-xs num font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
                                 {tax.rateType === 'flat' ? `$${tax.rate}` : `${tax.rate}%`}
                               </span>
                             </label>
@@ -2837,7 +2838,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
                     {/* Platform & Business Surcharges & Fees */}
                     <div>
-                      <span className="text-[9.5px] font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                      <span className="text-sm font-medium text-slate-700 block mb-1">
                         Fees and surcharges
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -2849,7 +2850,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           return (
                             <label
                               key={fee.id}
-                              className={`flex items-center justify-between p-2 rounded-xl border text-[11px] cursor-pointer transition-all ${
+                              className={`flex items-center justify-between p-2 rounded-lg border text-sm cursor-pointer transition-all ${
                                 isChecked
                                   ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 font-medium'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100/50'
@@ -2870,7 +2871,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 />
                                 <span className="truncate">{fee.name}</span>
                               </div>
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                              <span className="text-xs num font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
                                 {fee.rateType === 'flat' ? `$${fee.rate}` : `${fee.rate}%`}
                               </span>
                             </label>
@@ -2882,64 +2883,64 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 )}
 
                 {/* Calculation Breakdown */}
-                <div className="space-y-1.5 pt-2 border-t border-slate-200 text-xs">
-                  <div className="flex justify-between text-slate-500">
+                <div className="space-y-2 mt-3 p-4 rounded-lg bg-slate-50 border border-slate-200 text-sm">
+                  <div className="flex justify-between text-slate-700">
                     <span>Subtotal</span>
-                    <span className="font-mono">{docCurrency} ${totals.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="num">{formatMoney(totals.subtotal, docCurrency)}</span>
                   </div>
 
                   {totals.discount && totals.discount.timing === 'before_tax' && totals.discountAmount > 0 && (
-                    <div className="flex justify-between text-violet-700 text-[11px]">
+                    <div className="flex justify-between text-slate-700">
                       <span>{totals.discount.label || 'Discount'}{totals.discount.type === 'percent' ? ` (${totals.discount.value}%)` : ''} before tax</span>
-                      <span className="font-mono">−{docCurrency} ${totals.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="num">−{formatMoney(totals.discountAmount, docCurrency)}</span>
                     </div>
                   )}
 
                   {totals.reimbursementsNoVat > 0 && (
-                    <div className="flex justify-between text-amber-800 text-[11px]">
+                    <div className="flex justify-between text-slate-700">
                       <span>Includes reimbursable expenses (no VAT)</span>
-                      <span className="font-mono">{docCurrency} ${totals.reimbursementsNoVat.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="num">{formatMoney(totals.reimbursementsNoVat, docCurrency)}</span>
                     </div>
                   )}
 
                   {isTaxExempt ? (
-                    <div className="flex justify-between text-amber-700 text-[11px] font-medium">
+                    <div className="flex justify-between text-slate-700">
                       <span>Tax (exempt)</span>
-                      <span className="font-mono">{docCurrency} $0.00</span>
+                      <span className="num">{formatMoney(0, docCurrency)}</span>
                     </div>
                   ) : (
                     totals.appliedTaxes.map((tax) => (
-                      <div key={tax.id} className="flex justify-between text-sky-800 text-[11px]">
+                      <div key={tax.id} className="flex justify-between text-slate-700">
                         <span>{chargeLabel(tax)}</span>
-                        <span className="font-mono">{docCurrency} ${tax.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                        <span className="num">{formatMoney(tax.amount, docCurrency)}</span>
                       </div>
                     ))
                   )}
 
                   {totals.appliedFees.map((fee) => (
-                    <div key={fee.id} className="flex justify-between text-emerald-800 text-[11px]">
+                    <div key={fee.id} className="flex justify-between text-slate-700">
                       <span>{fee.name} ({fee.rateType === 'flat' ? `$${fee.rate}` : `${fee.rate}%`})</span>
-                      <span className="font-mono">{docCurrency} ${fee.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="num">{formatMoney(fee.amount, docCurrency)}</span>
                     </div>
                   ))}
 
                   {totals.discount && totals.discount.timing === 'after_tax' && totals.discountAmount > 0 && (
-                    <div className="flex justify-between text-violet-700 text-[11px]">
+                    <div className="flex justify-between text-slate-700">
                       <span>{totals.discount.label || 'Discount'}{totals.discount.type === 'percent' ? ` (${totals.discount.value}%)` : ''} after tax</span>
-                      <span className="font-mono">−{docCurrency} ${totals.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="num">−{formatMoney(totals.discountAmount, docCurrency)}</span>
                     </div>
                   )}
 
                   {totals.roundingAdjustment !== 0 && (
-                    <div className="flex justify-between text-teal-700 text-[11px]">
+                    <div className="flex justify-between text-slate-700">
                       <span>Rounding</span>
-                      <span className="font-mono">{totals.roundingAdjustment > 0 ? '+' : '−'}{docCurrency} ${Math.abs(totals.roundingAdjustment).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="num">{totals.roundingAdjustment > 0 ? '+' : '−'}{formatMoney(Math.abs(totals.roundingAdjustment), docCurrency)}</span>
                     </div>
                   )}
 
-                  <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-1.5 border-t border-slate-200">
+                  <div className="flex justify-between text-base font-semibold text-slate-900 pt-2 border-t border-slate-300">
                     <span>Total</span>
-                    <span className="font-mono text-sky-700">{docCurrency} ${totals.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="num text-slate-900">{formatMoney(totals.total, docCurrency)}</span>
                   </div>
                 </div>
               </div>
@@ -2960,32 +2961,20 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
               {/* Notes */}
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase">Terms and notes</label>
+                <label className="block text-sm font-medium text-slate-700">Terms and notes</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl py-2 px-3 text-xs mt-1"
+                  className="w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm mt-1"
                 />
               </div>
             </form>
 
             {/* Fixed Bottom Action Bar */}
-            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200/80 shrink-0 flex gap-2.5 z-10">
-              <button
-                type="button"
-                onClick={() => setShowEditor(false)}
-                className="flex-1 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs active:scale-95"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="doc-editor-form"
-                className="flex-1 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold py-2.5 rounded-xl text-xs text-center transition-all shadow-md shadow-sky-600/20 cursor-pointer active:scale-95"
-              >
-                {editingDoc ? 'Save' : 'Create'}
-              </button>
+            <div className="p-4 bg-white border-t border-slate-200 shrink-0 flex justify-end gap-2 z-10">
+              <Button onClick={() => setShowEditor(false)}>Cancel</Button>
+              <Button type="submit" form="doc-editor-form" variant="primary">{editingDoc ? 'Save changes' : docType === 'invoice' ? 'Save invoice' : `Save ${docType}`}</Button>
             </div>
           </motion.div>
         </div>
