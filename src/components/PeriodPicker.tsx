@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import type { Business } from '../types';
 import { periodFor, periodLabel, type Period, type PeriodKind } from '../lib/figures';
 
@@ -33,9 +34,9 @@ export default function PeriodPicker({ state, className = '' }: { state: ReturnT
       </select>
       {kind === 'custom' ? (
         <>
-          <input type="date" aria-label="From" value={custom.from} onChange={e => setCustom({ ...custom, from: e.target.value })} className="bg-white border border-slate-200 rounded-lg px-2 py-2 text-sm" />
+          <TypedDateInput aria-label="From" value={custom.from} onChange={e => setCustom({ ...custom, from: e.target.value })} className="bg-white border border-slate-200 rounded-lg px-2 py-2 text-sm" />
           <span className="text-sm text-slate-600">to</span>
-          <input type="date" aria-label="To" value={custom.to} onChange={e => setCustom({ ...custom, to: e.target.value })} className="bg-white border border-slate-200 rounded-lg px-2 py-2 text-sm" />
+          <TypedDateInput aria-label="To" value={custom.to} onChange={e => setCustom({ ...custom, to: e.target.value })} className="bg-white border border-slate-200 rounded-lg px-2 py-2 text-sm" />
         </>
       ) : (
         <span className="text-sm text-slate-600">{periodLabel(period)}</span>

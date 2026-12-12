@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { X, Pencil, Trash2 } from 'lucide-react';
 import type { CRMData, DocumentPayment } from '../types';
 import { paymentsOf } from '../lib/documentPayments';
@@ -66,7 +67,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
               <div key={p.id} className="border border-slate-200 rounded-lg p-4">
                 {editing === p.id ? (
                   <form onSubmit={e => { e.preventDefault(); save(p); }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label><span className={label}>Date</span><input type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className={input} /></label>
+                    <label><span className={label}>Date</span><TypedDateInput required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className={input} /></label>
                     <label><span className={label}>Amount ({cur})</span><input type="number" step="0.01" required value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className={`${input} text-right`} /></label>
                     <label><span className={label}>Method</span><input list="pay-methods" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} className={input} /><datalist id="pay-methods">{METHODS.map(m => <option key={m} value={m} />)}</datalist></label>
                     <label><span className={label}>Money went into</span>

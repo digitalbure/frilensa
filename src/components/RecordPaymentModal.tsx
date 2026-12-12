@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   DollarSign, ArrowRightLeft, CheckCircle2, X, Percent, 
@@ -496,8 +497,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Payment date *
                 </label>
-                <input
-                  type="date"
+                <TypedDateInput
                   required
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertCircle, CheckCircle2, Minus, Plus } from 'lucide-react';
 import type { BookingQuestion } from '../lib/bookings';
 import { partsLabel, priceFor, type ConditionRate, type RateCondition } from '../lib/rateConditions';
@@ -168,7 +169,7 @@ export default function BookingPageView({ slug, embed, service, host }: BookingP
         const why = dateWhy(v);
         return (
           <label key={q.id} className="block text-xs font-semibold text-slate-700">{lbl}{help}
-            <input type="date" required={q.required} value={v || ''} min={avail?.enabled ? avail.earliestDate : undefined} max={avail?.enabled ? avail.latestDate : undefined}
+            <TypedDateInput required={q.required} value={v || ''} min={avail?.enabled ? avail.earliestDate : undefined} max={avail?.enabled ? avail.latestDate : undefined}
               onChange={e => set(e.target.value)} aria-invalid={Boolean(why)} className={`${field} ${why ? 'border-rose-400' : ''}`} />
             {why && <span className="block text-[11px] font-normal text-rose-600 mt-1" role="alert">{why}</span>}
             {avail?.enabled && !why && avail.fullDates.length > 0 && <span className="block text-[11px] font-normal text-slate-500 mt-1">Some dates are already fully booked.</span>}

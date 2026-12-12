@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import TypedDateInput from '../TypedDateInput';
 import { youtubeEmbedUrl } from '../../lib/mediaInput';
 import { BadgeCheck, Camera, Check, ChevronLeft, ChevronRight, MapPin, Plus, Search, Send, ShieldCheck, Store, Truck, Wrench, X } from 'lucide-react';
 import { INDUSTRIES, categoriesFor, categoryName, industryName, CONDITIONS } from '../../lib/marketplaceTaxonomy';
@@ -269,8 +270,8 @@ function ListingDetail({ listing: l, mode, signedIn, onSignIn, onClose, brand }:
                 <p className="text-sm font-bold text-slate-800">{mode === 'buy' ? 'Make an offer' : 'Request a quote'}</p>
                 {mode !== 'buy' && (
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="block"><span className={label}>Date</span><input type="date" min={today} className={input} value={from} onChange={e => setFrom(e.target.value)} /></label>
-                    <label className="block"><span className={label}>Until</span><input type="date" min={from || today} className={input} value={to} onChange={e => setTo(e.target.value)} /></label>
+                    <label className="block"><span className={label}>Date</span><TypedDateInput min={today} className={input} value={from} onChange={e => setFrom(e.target.value)} /></label>
+                    <label className="block"><span className={label}>Until</span><TypedDateInput min={from || today} className={input} value={to} onChange={e => setTo(e.target.value)} /></label>
                   </div>
                 )}
                 {mode === 'service' && (l.priceOptions?.length || 0) > 0 && (

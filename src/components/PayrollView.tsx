@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Download, FileText, Pencil, Plus, Printer, Trash2, Users, Wallet, X } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import {
@@ -353,8 +354,8 @@ function EmployeeForm({ initial, onCancel, onSave }: { initial: Employee; onCanc
             </select></div>
           <div><label className={label} htmlFor="emp-rate">{e.payType === 'hourly' ? 'Rate an hour (FJD)' : 'Pay per period (FJD)'}</label><input id="emp-rate" type="number" min="0" step="0.01" required className={input} value={e.rate || ''} onChange={ev => set('rate', Number(ev.target.value) || 0)} /></div>
           {e.payType === 'hourly' && <div><label className={label} htmlFor="emp-hours">Usual hours a period</label><input id="emp-hours" type="number" min="0" step="0.25" className={input} value={e.hours ?? ''} onChange={ev => set('hours', Number(ev.target.value) || 0)} /></div>}
-          <div><label className={label} htmlFor="emp-start">Started</label><input id="emp-start" type="date" required className={input} value={e.startDate} onChange={ev => set('startDate', ev.target.value || today())} /></div>
-          <div><label className={label} htmlFor="emp-end">Finished</label><input id="emp-end" type="date" className={input} value={e.endDate || ''} onChange={ev => set('endDate', ev.target.value)} /></div>
+          <div><label className={label} htmlFor="emp-start">Started</label><TypedDateInput id="emp-start" required className={input} value={e.startDate} onChange={ev => set('startDate', ev.target.value || today())} /></div>
+          <div><label className={label} htmlFor="emp-end">Finished</label><TypedDateInput id="emp-end" className={input} value={e.endDate || ''} onChange={ev => set('endDate', ev.target.value)} /></div>
           <div><label className={label} htmlFor="emp-email">Email</label><input id="emp-email" type="email" className={input} value={e.email || ''} onChange={ev => set('email', ev.target.value)} /></div>
           <div><label className={label} htmlFor="emp-bank">Bank account</label><input id="emp-bank" className={input} value={e.bankAccount || ''} onChange={ev => set('bankAccount', ev.target.value)} /></div>
         </div>
@@ -400,9 +401,9 @@ function NewRunForm({ employees, onCancel, onCreate }: { employees: Employee[]; 
             <select id="run-freq" className={input} value={frequency} onChange={ev => changeFreq(ev.target.value as PayFrequency)}>
               {counts.map(([f, n]) => <option key={f} value={f}>{FREQUENCY_NAMES[f]} pay ({n} {n === 1 ? 'person' : 'people'})</option>)}
             </select></div>
-          <div><label className={label} htmlFor="run-start">Period from</label><input id="run-start" type="date" required className={input} value={start} onChange={ev => { setStart(ev.target.value); setEnd(endFor(frequency, ev.target.value)); setPayDate(endFor(frequency, ev.target.value)); }} /></div>
-          <div><label className={label} htmlFor="run-end">to</label><input id="run-end" type="date" required className={input} value={end} onChange={ev => setEnd(ev.target.value)} /></div>
-          <div><label className={label} htmlFor="run-pay">Pay date</label><input id="run-pay" type="date" required className={input} value={payDate} onChange={ev => setPayDate(ev.target.value)} /></div>
+          <div><label className={label} htmlFor="run-start">Period from</label><TypedDateInput id="run-start" required className={input} value={start} onChange={ev => { setStart(ev.target.value); setEnd(endFor(frequency, ev.target.value)); setPayDate(endFor(frequency, ev.target.value)); }} /></div>
+          <div><label className={label} htmlFor="run-end">to</label><TypedDateInput id="run-end" required className={input} value={end} onChange={ev => setEnd(ev.target.value)} /></div>
+          <div><label className={label} htmlFor="run-pay">Pay date</label><TypedDateInput id="run-pay" required className={input} value={payDate} onChange={ev => setPayDate(ev.target.value)} /></div>
         </div>
         <p className="text-[11px] text-zinc-500">{people} {people === 1 ? 'employee' : 'employees'} in this run. PAYE is worked out by the pay date.</p>
         <div className="flex justify-end gap-2">
@@ -505,7 +506,7 @@ function PaymentForm({ title, owed, onCancel, onSave }: { title: string; owed: n
       <form onSubmit={ev => { ev.preventDefault(); if (amount > 0) onSave({ amount: round2(amount), date, ...(reference.trim() ? { reference: reference.trim() } : {}) }); }} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="pp-amount">Amount (FJD)</label><input id="pp-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={ev => setAmount(Number(ev.target.value) || 0)} /></div>
-          <div><label className={label} htmlFor="pp-date">Paid on</label><input id="pp-date" type="date" required className={input} value={date} onChange={ev => setDate(ev.target.value || today())} /></div>
+          <div><label className={label} htmlFor="pp-date">Paid on</label><TypedDateInput id="pp-date" required className={input} value={date} onChange={ev => setDate(ev.target.value || today())} /></div>
           <div className="col-span-2"><label className={label} htmlFor="pp-ref">Receipt or reference</label><input id="pp-ref" className={input} value={reference} onChange={ev => setReference(ev.target.value)} /></div>
         </div>
         <div className="flex justify-end gap-2">

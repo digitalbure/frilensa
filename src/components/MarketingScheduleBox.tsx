@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { CalendarClock, ExternalLink, Pause, Play, Send, X } from 'lucide-react';
 import type { DraftPost, PlannedPost } from '../lib/marketingBrain';
 import { POSTABLE, fijiParts, type ScheduledPost } from '../lib/marketingSchedule';
@@ -50,7 +51,7 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
       {item && (item.lastError || item.heldReason) && item.status !== 'posted' && <p className="text-[11px] text-amber-200">{item.heldReason || item.lastError}</p>}
       {!locked && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-[10px] text-slate-400">Date (Fiji)<input aria-label={`Post ${planned.n} date`} type="date" className={`${input} block`} value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label className="text-[10px] text-slate-400">Date (Fiji)<TypedDateInput aria-label={`Post ${planned.n} date`} className={`${input} block`} value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="text-[10px] text-slate-400">Time<input aria-label={`Post ${planned.n} time`} type="time" className={`${input} block`} value={time} onChange={e => setTime(e.target.value)} /></label>
           <label className="text-[10px] text-slate-400 flex-1 min-w-[10rem]">Picture address (optional, https)<input aria-label={`Post ${planned.n} picture`} className={`${input} block w-full`} value={image} onChange={e => setImage(e.target.value)} placeholder="https://…" /></label>
         </div>

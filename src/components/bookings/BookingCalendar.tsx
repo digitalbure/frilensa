@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from '../TypedDateInput';
 import { ChevronLeft, ChevronRight, Lock, Plus, X } from 'lucide-react';
 import { bookingSummary, dayCells, kindInfo, quoteBooking, slotsOn, type EngineBooking, type Resource } from '../../lib/bookingEngine';
 import { addDays } from '../../lib/marketplaceRental';
@@ -165,8 +166,8 @@ function BookingForm({ state, date, block, resourceId, onClose, onSaved }: { sta
         <div className="flex items-center justify-between"><h3 className="text-sm font-black text-slate-800">{block ? 'Block dates' : 'New booking'}</h3><button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><X className="w-4 h-4" /></button></div>
         <label className="block"><span className={label}>What</span><select className={input} value={rid} onChange={e => pick(e.target.value)}>{state.resources.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <div className="grid grid-cols-2 gap-2.5">
-          <label className="block"><span className={label}>{block ? 'From' : info.start} date</span><input type="date" required className={input} value={from} onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
-          {r.mode !== 'slot' && <label className="block"><span className={label}>{block ? 'To (last day blocked)' : `${info.end} date`}</span><input type="date" required className={input} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>}
+          <label className="block"><span className={label}>{block ? 'From' : info.start} date</span><TypedDateInput required className={input} value={from} onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
+          {r.mode !== 'slot' && <label className="block"><span className={label}>{block ? 'To (last day blocked)' : `${info.end} date`}</span><TypedDateInput required className={input} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>}
         </div>
         {!block && r.mode === 'slot' && (
           <label className="block"><span className={label}>{info.start} at</span>

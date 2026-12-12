@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Download, FileText, Globe, HandCoins, Pencil, Plus, Printer, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import type { Business, CRMData, ExpenseRecord } from '../types';
 import {
@@ -431,7 +432,7 @@ function ContractorForm({ initial, onCancel, onSave }: { initial: Contractor; on
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={c.vatRegistered} onChange={e => set('vatRegistered', e.target.checked)} /> <strong>VAT registered</strong></label>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="ctr-coe">Certificate of exemption no.</label><input id="ctr-coe" className={input} value={c.coeNumber || ''} onChange={e => set('coeNumber', e.target.value)} placeholder="If they have one" /></div>
-          <div><label className={label} htmlFor="ctr-coe-exp">Valid to</label><input id="ctr-coe-exp" type="date" className={input} value={c.coeExpiry || ''} onChange={e => set('coeExpiry', e.target.value)} /></div>
+          <div><label className={label} htmlFor="ctr-coe-exp">Valid to</label><TypedDateInput id="ctr-coe-exp" className={input} value={c.coeExpiry || ''} onChange={e => set('coeExpiry', e.target.value)} /></div>
         </div>
           </>
         )}
@@ -503,7 +504,7 @@ function PayForm({ data, contractor, business, settings, vatRate, onCancel, onSa
     <Modal title={`Pay ${contractor.name}`} onClose={onCancel}>
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <div><label className={label} htmlFor="pay-date">Date *</label><input id="pay-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="pay-date">Date *</label><TypedDateInput id="pay-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div><label className={label} htmlFor="pay-ref">Their invoice no.</label><input id="pay-ref" className={input} value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} /></div>
           <div className="col-span-2"><label className={label} htmlFor="pay-desc">What for</label><input id="pay-desc" className={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Sound recordist, 5 days" /></div>
           <div><label className={label} htmlFor="pay-gross">Amount charged (FJD{contractor.vatRegistered ? ', incl. VAT' : ''}) *</label><input id="pay-gross" type="number" min="0" step="0.01" required className={input} value={gross || ''} onChange={e => setGross(Number(e.target.value) || 0)} /></div>
@@ -557,7 +558,7 @@ function RemitForm({ owed, month, onCancel, onSave }: { owed: number; month: str
       <form onSubmit={e => { e.preventDefault(); if (amount > 0) onSave({ amount: round2(amount), date, ...(reference.trim() ? { reference: reference.trim() } : {}) }); }} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="rem-amount">Amount (FJD)</label><input id="rem-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>
-          <div><label className={label} htmlFor="rem-date">Paid on</label><input id="rem-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="rem-date">Paid on</label><TypedDateInput id="rem-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div className="col-span-2"><label className={label} htmlFor="rem-ref">Receipt or reference</label><input id="rem-ref" className={input} value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g. Taxpayer Online Services receipt" /></div>
         </div>
         <div className="flex justify-end gap-2">
@@ -627,7 +628,7 @@ function NrPayForm({ data, contractor, business, settings, vatRate, onCancel, on
       <form onSubmit={submit} className="space-y-3">
         <p className="text-[11px] text-zinc-500 flex items-center gap-1"><Globe className="w-3.5 h-3.5" /> Not resident in Fiji · {countryName(contractor)}</p>
         <div className="grid grid-cols-2 gap-3">
-          <div><label className={label} htmlFor="nr-date">Date *</label><input id="nr-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="nr-date">Date *</label><TypedDateInput id="nr-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div><label className={label} htmlFor="nr-ref">Their invoice no.</label><input id="nr-ref" className={input} value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} /></div>
           <div className="col-span-2"><label className={label} htmlFor="nr-desc">What for</label><input id="nr-desc" className={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Colour grading, 3 days" /></div>
           <div><label className={label} htmlFor="nr-currency">Invoice currency</label>
@@ -689,7 +690,7 @@ function NrPaidForm({ onCancel, onSave }: { onCancel: () => void; onSave: (p: { 
     <Modal title="Non-resident withholding tax paid to FRCS" onClose={onCancel}>
       <form onSubmit={e => { e.preventDefault(); onSave({ date, ...(reference.trim() ? { reference: reference.trim() } : {}) }); }} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <div><label className={label} htmlFor="nrp-date">Paid on</label><input id="nrp-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="nrp-date">Paid on</label><TypedDateInput id="nrp-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div><label className={label} htmlFor="nrp-ref">Receipt or clearance no.</label><input id="nrp-ref" className={input} value={reference} onChange={e => setReference(e.target.value)} /></div>
         </div>
         <div className="flex justify-end gap-2">

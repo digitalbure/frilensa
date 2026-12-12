@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { Check, CreditCard, X } from 'lucide-react';
 import { cleanBilling, PAYPAL_BILLING_CURRENCIES, type BillingSettings, type PlanReceipt, type Subscription } from '../lib/billing';
 import { openPlanReceipt } from '../lib/billingClient';
@@ -64,7 +65,7 @@ export default function AdminBillingView({ billing, onSave, showToast }: { billi
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="block"><span className={label}>Early access ends</span>
-            <input type="date" className={input} value={draft.earlyAccessUntil} onChange={e => set({ earlyAccessUntil: e.target.value })} />
+            <TypedDateInput className={input} value={draft.earlyAccessUntil} onChange={e => set({ earlyAccessUntil: e.target.value })} />
             <span className="text-[10px] text-slate-500">Early-access Pro and Premium keep working until this date. Empty: they end when paid plans start.</span>
           </label>
           <label className="block"><span className={label}>Grace days after a plan runs out</span>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import type { CRMData } from '../types';
 import { OWNER_ENTRY_LABEL, makeOwnerEntry, ownerAccountOf, type OwnerEntryKind } from '../lib/expenseUse';
 import { trackAction } from '../lib/analytics';
@@ -54,7 +55,7 @@ export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData
       {kind && (
         <form onSubmit={add} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
           <input type="number" step="0.01" min="0" required placeholder="Amount" value={amount} onChange={e => setAmount(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
-          <input type="date" required value={date} onChange={e => setDate(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
+          <TypedDateInput required value={date} onChange={e => setDate(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs" />
           <select value={accountId} onChange={e => setAccountId(e.target.value)} className="border border-zinc-200 rounded-lg px-2 py-1.5 text-xs">
             <option value="">Account (optional)</option>
             {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}

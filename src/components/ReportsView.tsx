@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { appAlert } from '../lib/appConfirm';
 import { Download, FileBarChart, Printer } from 'lucide-react';
 import type { CRMData } from '../types';
@@ -172,13 +173,13 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
         <div className="flex items-end gap-2 flex-wrap">
           {meta.dates === 'asOf' ? (
             <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-asof">On</label>
-              <input id="rep-asof" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></div>
+              <TypedDateInput id="rep-asof" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></div>
           ) : (
             <>
               <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-from">From</label>
-                <input id="rep-from" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
+                <TypedDateInput id="rep-from" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
               <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-to">To</label>
-                <input id="rep-to" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
+                <TypedDateInput id="rep-to" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
               <div className="flex gap-1 flex-wrap">{presets().map(p => <button key={p.label} onClick={() => { setFrom(p.from); setTo(p.to); }} className="text-[11px] font-bold border border-zinc-200 rounded-lg px-2 py-1">{p.label}</button>)}</div>
             </>
           )}

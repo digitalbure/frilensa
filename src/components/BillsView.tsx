@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Ban, Pencil, Plus, Receipt, Trash2, Truck, Wallet, X } from 'lucide-react';
 import type { CRMData, ExpenseRecord } from '../types';
 import {
@@ -305,8 +306,8 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
           </div>
           <div><label className={label} htmlFor="bill-number">Their invoice no.</label><input id="bill-number" className={input} value={number} onChange={e => setNumber(e.target.value)} /></div>
           <div><label className={label} htmlFor="bill-cat">Category</label><select id="bill-cat" className={input} value={category} onChange={e => setCategory(e.target.value)}>{EXPENSE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
-          <div><label className={label} htmlFor="bill-date">Bill date *</label><input id="bill-date" type="date" required className={input} value={date} onChange={e => { setDate(e.target.value); if (!dueTouched) setDueDate(dueDateFor(e.target.value, supplier?.paymentTermsDays ?? 30)); }} /></div>
-          <div><label className={label} htmlFor="bill-due">Due *</label><input id="bill-due" type="date" required className={input} value={dueDate} onChange={e => { setDueDate(e.target.value); setDueTouched(true); }} /></div>
+          <div><label className={label} htmlFor="bill-date">Bill date *</label><TypedDateInput id="bill-date" required className={input} value={date} onChange={e => { setDate(e.target.value); if (!dueTouched) setDueDate(dueDateFor(e.target.value, supplier?.paymentTermsDays ?? 30)); }} /></div>
+          <div><label className={label} htmlFor="bill-due">Due *</label><TypedDateInput id="bill-due" required className={input} value={dueDate} onChange={e => { setDueDate(e.target.value); setDueTouched(true); }} /></div>
           <div className="col-span-2"><label className={label} htmlFor="bill-desc">What for</label><input id="bill-desc" className={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Lighting hire, October" /></div>
           <div><label className={label} htmlFor="bill-amount">Total incl. VAT (FJD) *</label><input id="bill-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>
           <div><label className={label} htmlFor="bill-vat">VAT in it</label><input id="bill-vat" type="number" min="0" step="0.01" className={input} disabled={!claimable} value={claimable ? vatShown : 0} onChange={e => setVat(e.target.value === '' ? null : Number(e.target.value))} /></div>
@@ -337,7 +338,7 @@ function PayForm({ bill, accounts, onCancel, onSave }: { bill: Bill; accounts: i
         <p className="text-xs text-zinc-600">Owing <strong className="font-mono">{fjd(owing)}</strong> of {fjd(bill.amount)}. Pay less to record a part payment.</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="pay-amount">Amount (FJD)</label><input id="pay-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>
-          <div><label className={label} htmlFor="pay-date">Paid on</label><input id="pay-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="pay-date">Paid on</label><TypedDateInput id="pay-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div><label className={label} htmlFor="pay-method">Paid by</label><select id="pay-method" className={input} value={method} onChange={e => setMethod(e.target.value)}>{METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
           <div><label className={label} htmlFor="pay-ref">Reference</label><input id="pay-ref" className={input} value={reference} onChange={e => setReference(e.target.value)} /></div>
           {accounts.length > 0 && <div className="col-span-2"><label className={label} htmlFor="pay-account">From account</label>

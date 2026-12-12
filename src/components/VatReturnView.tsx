@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import FigureValue from './FigureValue';
 import { vatReturnNet } from '../lib/figures';
 import { AlertTriangle, Download, Printer, FileSpreadsheet } from 'lucide-react';
@@ -114,9 +115,9 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
         </div>
         {periodKind === 'custom' && (
           <div className="flex gap-2 items-center text-sm text-slate-600 mt-3">
-            <input type="date" aria-label="From" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value }))} className={`${field} !w-auto`} />
+            <TypedDateInput aria-label="From" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value }))} className={`${field} !w-auto`} />
             <span>to</span>
-            <input type="date" aria-label="To" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value }))} className={`${field} !w-auto`} />
+            <TypedDateInput aria-label="To" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value }))} className={`${field} !w-auto`} />
           </div>
         )}
         <p className="text-sm text-slate-500 mt-3">

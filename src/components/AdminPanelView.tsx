@@ -1,4 +1,5 @@
 import AdminDirectoryManager from './AdminDirectoryManager';
+import TypedDateInput from './TypedDateInput';
 import AdminErrorsView from './AdminErrorsView';
 import AdminBrandingView from './AdminBrandingView';
 import AdminAccessView from './AdminAccessView';
@@ -790,10 +791,10 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         <input type="number" step="0.5" min="0" max="50" aria-label="Temporary FNPF employer rate" value={config.payroll.fnpfEmployerTemporary.rate}
                           onChange={(e) => commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, rate: Math.min(50, Math.max(0, Number(e.target.value) || 0)) } } }, { wait: true })}
                           className="w-14 bg-slate-900 border border-slate-800 rounded-lg py-1 px-2 text-xs font-mono font-bold text-sky-400" />
-                        <input type="date" aria-label="Temporary rate from" value={config.payroll.fnpfEmployerTemporary.from}
+                        <TypedDateInput aria-label="Temporary rate from" value={config.payroll.fnpfEmployerTemporary.from}
                           onChange={(e) => e.target.value && commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, from: e.target.value } } }, { wait: true })}
                           className="bg-slate-900 border border-slate-800 rounded-lg py-1 px-1 text-[10px] font-mono text-sky-400" />
-                        <input type="date" aria-label="Temporary rate to" value={config.payroll.fnpfEmployerTemporary.to}
+                        <TypedDateInput aria-label="Temporary rate to" value={config.payroll.fnpfEmployerTemporary.to}
                           onChange={(e) => e.target.value && commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, to: e.target.value } } }, { wait: true })}
                           className="bg-slate-900 border border-slate-800 rounded-lg py-1 px-1 text-[10px] font-mono text-sky-400" />
                       </div>

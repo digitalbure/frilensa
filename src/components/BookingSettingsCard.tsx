@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { ArrowDown, ArrowUp, CalendarCheck, Copy, Plus, Trash2 } from 'lucide-react';
 import type { Business, CRMData } from '../types';
@@ -324,7 +325,7 @@ function AvailabilityPanel({ booking, save }: { booking: BookingSettings; save: 
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-zinc-500">Blocked dates:</span>
-              <input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} className="border border-zinc-200 rounded px-1.5 py-1 text-xs text-zinc-800" aria-label="Date to block" />
+              <TypedDateInput value={newDate} onChange={e => setNewDate(e.target.value)} className="border border-zinc-200 rounded px-1.5 py-1 text-xs text-zinc-800" aria-label="Date to block" />
               <button type="button" disabled={!newDate || blocked.includes(newDate)} onClick={() => { set({ blockedDates: [...blocked, newDate].sort() }); setNewDate(''); }} className="px-2 py-1 rounded border border-zinc-200 text-[11px] font-bold cursor-pointer disabled:opacity-40">Block</button>
             </div>
             {blocked.length > 0 && (
