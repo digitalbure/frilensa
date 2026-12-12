@@ -151,6 +151,24 @@ if (scene === 'preview-aud') {
   root.render(<PreviewApp />);
 }
 
+if (scene === 'package-doc') {
+  function PackageApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base();
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', isActive: true, ...extra });
+      b.services = [mk('s1', 'Sound day', { itemType: 'labor', category: 'Crew', rate: 500 }), mk('s2', 'Boom pole', { itemType: 'equipment_rental', category: 'Audio kit', rate: 50 }),
+        mk('pk', 'Documentary Sound Day', { kind: 'package', packageItems: [{ serviceId: 's1', quantity: 1 }, { serviceId: 's2', quantity: 2 }] })];
+      b.documents = [{ id: 'i9', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-PK', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'FJD',
+        items: [{ id: 'l1', name: 'Sound day', quantity: 1, rate: 500, total: 500, groupName: 'Documentary Sound Day' }, { id: 'l2', name: 'Boom pole', quantity: 2, rate: 50, total: 100, groupName: 'Documentary Sound Day' }, { id: 'l3', name: 'Taxi', quantity: 1, rate: 30, total: 30 }],
+        subtotal: 630, vatRate: 12.5, vatAmount: 78.75, total: 708.75, payments: [] }];
+      return b;
+    });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<PackageApp />);
+}
+
 if (scene === 'record-payment') {
   function RecordApp() {
     const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ id: 'i3', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T3', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'AUD', items: [{ id: 'l1', name: 'Sound day', quantity: 1, rate: 1000, total: 1000 }], subtotal: 1000, vatRate: 12.5, vatAmount: 125, total: 1125, payments: [] }]; return b; });

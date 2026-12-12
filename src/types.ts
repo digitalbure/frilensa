@@ -22,6 +22,7 @@ export interface UserProfile {
   accountType?: 'free' | 'business';
   inactivityTimeoutMinutes?: number; // Minutes of inactivity before auto-logout (e.g. 5, 15, 30, 60, or 0 for disabled)
   emailNotifications?: boolean; // Email me when clients act (payments, quotes, messages, bookings). Default on.
+  catalogueRules?: { word: string; kind: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; category?: string }[]; // sorting rules remembered from the catalogue review
   viewMode?: 'simple' | 'accountant'; // Simple mode (new businesses) shows only what a small business needs; missing means Accountant mode
   otherCurrencies?: string[]; // Other currencies this business invoices in (asked at sign-up), shown first in currency lists
   focus?: import("./lib/focusProfile").FocusProfile; // First-login walkthrough choices: which parts of the app to show

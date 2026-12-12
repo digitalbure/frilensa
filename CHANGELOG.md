@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.73.0] - 2026-12-12
+
+### Added
+- Packages: a catalogue item of Kind Package is made of other items. Choosing it on a quote or invoice adds each item as its own line under the package's name, at the items' prices that day (before VAT). Changing an item's price later changes the next package you add, never a document already made. On screen and in the PDF, lines under a package heading are shown together with a subtotal.
+- The item picker on a quote or invoice has the same Kind tabs as the catalogue, shows items you used lately first, and leaves out archived items.
+- Reports → Income by kind: what you earned from services, rentals, products, packages and passed-on costs, and by category, before VAT, for any dates (credit notes taken off, foreign invoices at the rate they were made with).
+- Sort your catalogue: items with no Kind get a suggestion from their name (a boom pole is a rental, a taxi is a pass-through cost). You see every suggestion, change any, and nothing is saved until you press Confirm; prices never change. "Do this for similar names" remembers your choice for next time.
+- Import items from a file (Catalogue → Import from a file): a CSV (for example an export from Packer Tools) is read into the same review screen. Importing the same file again updates the items already imported instead of adding them twice, and keeps the Kind and category you chose.
+
 ## [4.72.0] - 2026-12-12
 
 ### Added

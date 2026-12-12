@@ -15,6 +15,8 @@ import { CRMData, ProductService, ActivityLog } from '../types';
 import { INDUSTRY_PRESETS, IndustryPreset } from '../lib/industryPresets';
 import { getCurrencyConfig } from '../lib/currencies';
 import RateSheetModal from './RateSheetModal';
+import CatalogueReviewModal from './CatalogueReviewModal';
+import { migrationProposals } from '../lib/catalogueMigration';
 import BulkRateAdjustModal from './BulkRateAdjustModal';
 import { RateConditionsManager, ConditionRatesEditor } from './RateConditionsEditor';
 import { cleanConditionRates, partsLabel, type ConditionRate, type RateCondition } from '../lib/rateConditions';
@@ -67,6 +69,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPresetModal, setShowPresetModal] = useState(false);
   const [showRateSheetModal, setShowRateSheetModal] = useState(false);
+  const [review, setReview] = useState<'migrate' | 'import' | null>(null);
+  const unsorted = useMemo(() => migrationProposals(data.services, data.userProfile?.catalogueRules || []).length, [data.services, data.userProfile?.catalogueRules]);
   const [showBulkAdjustModal, setShowBulkAdjustModal] = useState(false);
   const [presetToImport, setPresetToImport] = useState<IndustryPreset | null>(null);
   const [selectedPresetServices, setSelectedPresetServices] = useState<number[]>([]);
@@ -576,6 +580,17 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
           </div>
         )}
       </div>
+
+      {activeTab === 'catalogue' && (
+        <div className="flex items-center gap-2 flex-wrap" data-testid="catalogue-sort-bar">
+          {unsorted > 0 && (
+            <button type="button" onClick={() => setReview('migrate')} data-testid="sort-catalogue" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
+              {unsorted} item{unsorted === 1 ? ' has' : 's have'} no Kind yet: review suggestions
+            </button>
+          )}
+          <button type="button" onClick={() => setReview('import')} data-testid="import-catalogue" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Import from a file</button>
+        </div>
+      )}
 
       {activeTab === 'catalogue' && (
         <div className="space-y-2" data-testid="catalogue-kinds">
@@ -1627,6 +1642,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         />
       )}
 
+      {review && <CatalogueReviewModal data={data} mode={review} onClose={() => setReview(null)} onUpdateData={onUpdateData} />}
       {showRateSheetModal && (
         <RateSheetModal
           data={data}

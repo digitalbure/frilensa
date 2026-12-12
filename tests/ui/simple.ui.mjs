@@ -156,6 +156,58 @@ await check('Invoice preview: amounts read "AUD 1,000.00" (no stray $), with the
   assert.match(eq, /of which VAT/);
 });
 
+await check('Packages: lines sit under the package name with a subtotal', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=package-doc');
+  await page.getByText('INV-PK').first().click();
+  await page.getByTestId('doc-group-heading').waitFor();
+  assert.equal(await page.getByTestId('doc-group-heading').count(), 1, 'one heading; the loose line has none');
+  assert.match(await page.getByTestId('doc-group-heading').innerText(), /Documentary Sound Day/i);
+  assert.match(await page.getByTestId('doc-group-subtotal').innerText(), /FJD 600\.00/);
+});
+
+await check('Packages: the picker has kind tabs, and choosing a package adds each item as its own line', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=package-doc');
+  await page.getByRole('button', { name: /New invoice/ }).first().click();
+  await page.getByTestId('picker-kinds').waitFor();
+  assert.equal(await page.getByTestId('picker-select').locator('option').count(), 2 + 3, 'all three items by default');
+  await page.getByTestId('picker-kind-package').click();
+  assert.equal(await page.getByTestId('picker-select').locator('option').count(), 2 + 1, 'only the package on its tab');
+  await page.getByTestId('picker-select').selectOption({ index: 2 });
+  const body = await page.locator('body').innerText();
+  assert.ok(body.includes('Sound day') && body.includes('Boom pole'), 'each item is its own line');
+});
+
+await check('Catalogue review: suggestions are only proposals until Confirm, then Kinds are set and prices stay', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
+  await page.getByTestId('sort-catalogue').waitFor();
+  const before = JSON.stringify((await data(page)).services.map(s => [s.id, s.rate, s.kind]));
+  await page.getByTestId('sort-catalogue').click();
+  await page.getByTestId('review-rows').waitFor();
+  assert.equal(JSON.stringify((await data(page)).services.map(s => [s.id, s.rate, s.kind])), before, 'opening the review changes nothing');
+  await page.getByRole('combobox', { name: /Kind for Boom pole/ }).selectOption('product');
+  await page.getByText('Do this for similar names').first().check();
+  await page.getByTestId('review-confirm').click();
+  const d = await data(page);
+  assert.equal(d.services.find(s => s.name === 'Boom pole').kind, 'product', 'the chosen Kind is saved');
+  assert.ok(d.services.every(s => s.rate === 100), 'prices untouched');
+  assert.ok((d.userProfile.catalogueRules || []).some(r => r.word === 'boom' && r.kind === 'product'), 'the rule is remembered');
+});
+
+await check('Catalogue import: a CSV is read into a review, then added on Confirm', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
+  await page.getByTestId('import-catalogue').click();
+  await page.getByTestId('import-text').fill('name,rate,unit,sku\nWireless lav,35,Day,L1\nTaxi,40,Trip,T1');
+  await page.getByTestId('import-read').click();
+  await page.getByTestId('review-rows').waitFor();
+  assert.equal(await page.getByTestId('review-rows').locator('li').count(), 2);
+  const n = (await data(page)).services.length;
+  await page.getByTestId('review-confirm').click();
+  const d = await data(page);
+  assert.equal(d.services.length, n + 2);
+  assert.equal(d.services.find(s => s.name === 'Wireless lav').kind, 'rental');
+  assert.equal(d.services.find(s => s.name === 'Taxi').kind, 'passthrough');
+});
+
 // Phone-size checks (item 15): the payment form, the payment editor, the Ledger line editor and the statement panel fit a 390px screen.
 const PHONE = { width: 390, height: 844 };
 const fits = async (page, what) => {
