@@ -552,7 +552,9 @@ export interface CRMDocument {
   roundingAdjustment?: number; // + or − so the total lands on a round figure
   roundingRule?: import('./lib/documentAdjustments').RoundingRule; // how the rounding was chosen, for editing
   total: number;
-  status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted';
+  status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined' | 'expired';
+  declinedAt?: string; // On a quote: when it was marked declined
+  declineReason?: string; // On a quote: why the client declined, if known
   payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
   amountPaid?: number; // sum of payments (document currency); kept in step with payments
   balanceDue?: number; // total less amountPaid, never below zero

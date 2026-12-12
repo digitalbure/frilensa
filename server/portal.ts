@@ -1,3 +1,4 @@
+import { effectiveStatus } from "../src/lib/quoteStatus";
 import { serverFeatureProblem } from "./billing";
 import { notifyConsultant, later } from "./notify";
 import { sendDocumentFile } from "./files";
@@ -109,7 +110,7 @@ type DocumentOwner = Pick<PortalClaims, "consultantId" | "clientId">;
 export function acceptQuote(owner: DocumentOwner, documentId: string) {
   return updateClientDocument(
     owner, documentId,
-    d => d.type !== "quote" ? "Only quotes can be accepted." : d.status === "accepted" ? "This quote is already accepted." : d.status !== "sent" ? "This quote can no longer be accepted." : null,
+    d => d.type !== "quote" ? "Only quotes can be accepted." : d.status === "accepted" ? "This quote is already accepted." : d.status !== "sent" ? "This quote can no longer be accepted." : effectiveStatus(d as any, new Date().toISOString().slice(0, 10)) === "expired" ? "This quote has expired. Ask for a new one." : null,
     () => ({ status: "accepted", acceptedAt: new Date().toISOString() })
   ).then(result => {
     if (result.doc) later(syncBookingStages(owner.consultantId));

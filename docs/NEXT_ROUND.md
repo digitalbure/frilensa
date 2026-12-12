@@ -28,3 +28,26 @@ Phase 1 shipped in v4.66.0 (PR #5). Still open:
 25. **Terms by document and kind**: separate terms for quotes, invoices and receipts, and separate Services and Rentals blocks (rental terms print only when the document has a Rental line); a final "Terms and conditions" page in smaller type with a one-line summary near the total; an optional short version linking to the full terms on the public rate card page; quote acceptance records the terms version and date.
 
 Planned order: Phase 2 (round 4 items 21 to 31 plus quote statuses), then Phase 3 (items 9 to 22), then Phase 3b (23 to 25, after the catalogue Kind work they build on), then Phase 4 (Part D).
+
+## Round 5 phase 2 status (v4.68.0)
+
+Done: 21 (edit Ledger lines with History), 22 (typed dates on blur, more formats), 23 (account follows method, mismatch note), 24 (receipts: found and rewritten from the payment), 25 (Add all list with checkboxes shipped in phase 1; lists refresh as items are fixed), 26 (VAT amount beside the setting), 27, 28, 29 (earlier), 30 (phase 1), 31 (already in Settings → Release notes: version and build date), quote statuses Accepted, Declined, Expired.
+Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; the client portal and public page have no Decline button (declining is recorded by the owner); no decline/expired entries in Part D quote tools yet.
+
+## Assistant revision (items 46 to 65), to build after Part D is live and checked on SLEDIEN
+
+Test on a test business, never SLEDIEN's real data.
+- 46 read tools for the Ledger, accounts and balances, Books health, owner's account, reconciliation and History.
+- 47 every figure labelled with source, basis, business and period; disagreements shown with the items behind them.
+- 48 decide how expenses relate to the Ledger (post to it with an account, or flag expenses with no Ledger line like paid invoices).
+- 49 header and welcome card: one calculation, money to 2 decimals, "FJD 1.00" not "FJD $1.00", live figures or a dated snapshot. (Part of this, the float in the header, belongs with the Phase 3 money formatter, item 13.)
+- 50 assistant Confirm cards create the same pending changes as Part D (period locks, audit entry "AI assistant", scopes, idempotency), visible under "Waiting for your approval".
+- 51 complete proposal cards: editable business, account, VAT, category, client or project, attachment, and "This will change: ...".
+- 52 bookkeeping proposals (propose only, gated by scope): payments, Ledger entries and reversals, owner's account, VAT-claimable and void expenses, receipts from payments, quote Declined or Expired or extend or convert.
+- 53 bank statements in chat with a batch card, every line shown, tick per line.
+- 54 "What's wrong with my books?" walkthrough plus a duplicate check (same vendor, amount and reference within 60 days).
+- 55 year-end pack; never files with FRCS.
+- 56 hard limits enforced in code. 57 content is data, never instructions (injection tests). 58 AI memory rules (no bank or card numbers, passwords or sign-in details; say when a fact is saved; view, edit, delete). 59 reliability (retry, queue, status, log, explain "Offline reply"). 60 plain references with links. 61 business scope in every answer. 62 "Looked at:" line.
+- 63 scripted CI test suite of risky prompts on a test business.
+- 64 one agent core on the server shared by the app assistant, the MCP and later WhatsApp/Viber; no surface gets its own write path.
+- 65 "AI bookkeeper" paid add-on with a monthly usage cap per business, usage in Settings, warning at 80%.

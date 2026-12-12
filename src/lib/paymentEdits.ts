@@ -198,3 +198,37 @@ export function removePayment(data: CRMData, docId: string, paymentId: string, o
   documents = documents.map(d => d.id === doc.id ? next : d);
   return { data: { ...data, documents, transactions }, payment };
 }
+
+export interface ReceiptMismatch { docId: string; number: string; paymentId: string; paymentDate: string; paymentAmount: number; receiptId: string; receiptNumber: string; receiptTotal: number; currency: string }
+
+/** Receipts that no longer match the payment they record (a different total or date). Only reports. */
+export function findReceiptMismatches(data: CRMData, businessId?: string | null): ReceiptMismatch[] {
+  const out: ReceiptMismatch[] = [];
+  const byId = new Map(data.documents.map(d => [d.id, d]));
+  for (const d of data.documents) {
+    if (d.type !== 'invoice' || !d.payments?.length) continue;
+    if (businessId && d.businessId !== businessId) continue;
+    for (const p of paymentsOf(d)) {
+      const rec = p.receiptId ? byId.get(p.receiptId) : undefined;
+      if (!rec || rec.status === 'cancelled') continue;
+      if (Math.abs((rec.total || 0) - p.amount) <= TOLERANCE && (!rec.issueDate || rec.issueDate.slice(0, 10) === p.date)) continue;
+      out.push({ docId: d.id, number: d.documentNumber, paymentId: p.id, paymentDate: p.date, paymentAmount: p.amount, receiptId: rec.id, receiptNumber: rec.documentNumber, receiptTotal: rec.total || 0, currency: d.currency || data.userProfile?.defaultCurrency || 'FJD' });
+    }
+  }
+  return out;
+}
+
+/** Makes the listed receipts (by receipt id, or all) say what their payment says. Receipt numbers stay; nothing else changes. */
+export function regenerateReceipts(data: CRMData, only?: string[]): { data: CRMData; fixed: number } {
+  const list = findReceiptMismatches(data).filter(m => !only || only.includes(m.receiptId));
+  if (!list.length) return { data, fixed: 0 };
+  let documents = data.documents;
+  const now = new Date().toISOString();
+  for (const m of list) {
+    const inv = documents.find(d => d.id === m.docId)!;
+    const p = paymentsOf(inv).find(x => x.id === m.paymentId)!;
+    const fresh = buildPaymentReceipt({ ...data, documents: documents.filter(d => d.id !== m.receiptId) }, inv, p);
+    documents = documents.map(d => d.id === m.receiptId ? { ...d, items: fresh.items, subtotal: fresh.subtotal, vatAmount: fresh.vatAmount, total: fresh.total, issueDate: p.date, paymentDate: p.date, paymentMethod: p.method, notes: fresh.notes, updatedAt: now } : d);
+  }
+  return { data: { ...data, documents }, fixed: list.length };
+}

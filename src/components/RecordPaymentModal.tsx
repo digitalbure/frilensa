@@ -1,4 +1,5 @@
 import { EXTRA_KINDS, type ExtraKind } from '../lib/extraMoney';
+import { resolveAccount } from '../lib/accounts';
 import { setOpenDialog } from '../lib/returnTo';
 import { noEnterSubmit } from '../lib/enterGuard';
 import React, { useState, useEffect } from 'react';
@@ -95,6 +96,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   });
   const [autoLogTx, setAutoLogTx] = useState<boolean>(true);
   const [accountId, setAccountId] = useState<string>('');
+  const [accountPicked, setAccountPicked] = useState(false);
   const [attachments, setAttachments] = useState<PaymentAttachment[]>([]);
   // Provisional tax the client withheld (local currency only: PT is for payments to Fiji residents).
   const ptRate = (publishedPlatformConfig() || DEFAULT_PLATFORM_CONFIG).withholding.rate;
@@ -496,7 +498,11 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 </label>
                 <select
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    // The account follows the method until you pick one yourself.
+                    if (!accountPicked) { const a = resolveAccount((data.bankAccounts || []).filter(x => !x.archived), { method: e.target.value, businessId: document.businessId }); setAccountId(a?.id || ''); }
+                  }}
                   className="w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-slate-900 cursor-pointer"
                 >
                   {isForeignCurrency ? (
@@ -539,7 +545,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               </div>
             </div>
 
-            <AccountSelect data={data} businessId={document.businessId} method={paymentMethod} value={accountId} onChange={setAccountId} label="Paid into account" id="payment-account" />
+            <AccountSelect data={data} businessId={document.businessId} method={paymentMethod} value={accountId} onChange={(v) => { setAccountPicked(true); setAccountId(v); }} label="Money went into" id="payment-account" />
 
             {/* Reference Number & Bank Notes */}
             <div>

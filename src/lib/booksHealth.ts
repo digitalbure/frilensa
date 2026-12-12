@@ -1,3 +1,4 @@
+import { findReceiptMismatches } from './paymentEdits';
 import { findPaymentLinkProposals, findHomeAmountDifferences } from './ledgerGaps';
 import type { CRMData } from '../types';
 import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
@@ -58,6 +59,13 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     detail: 'The Ledger line is what reached the account. Client totals and Collected use it, so fix the payment to match. You see each one first.',
     items: homeDiff.slice(0, 8).map(h => ({ label: `${h.number}: payment ${h.onPayment.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs Ledger ${h.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: h.docId })),
     action: { kind: 'review', label: 'Review the amounts' } });
+
+  const recMis = findReceiptMismatches(data, businessId);
+  if (recMis.length) gaps.push({ id: 'receipts_mismatch', count: recMis.length,
+    title: `${recMis.length} receipt${recMis.length === 1 ? " doesn't" : "s don't"} match ${recMis.length === 1 ? 'its' : 'their'} payment`,
+    detail: 'A receipt should say what the payment says. Making it match changes only the receipt (its number stays). You see each one first.',
+    items: recMis.slice(0, 8).map(r => ({ label: `${r.receiptNumber}: receipt ${r.currency} ${r.receiptTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs payment ${r.paymentAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${r.number})`, docId: r.docId })),
+    action: { kind: 'review', label: 'Review the receipts' } });
 
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,

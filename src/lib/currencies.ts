@@ -1,3 +1,4 @@
+import { isOpenQuote } from './quoteStatus';
 /**
  * Fiji Freelancer CRM - Currency Management & Multi-Currency Conversion Utilities
  */
@@ -645,7 +646,8 @@ export function calculateBusinessFinancialStats(
         totalPending += total > 0 ? conv.homeTotal * ((total - paid) / total) : 0;
       }
     } else if (doc.type === 'quote') {
-      totalQuotes += conv.homeTotal;
+      // Open quotes only: accepted, declined, expired and converted ones are not pipeline.
+      if (isOpenQuote(doc as any, new Date().toISOString().slice(0, 10))) totalQuotes += conv.homeTotal;
     }
 
     if (Array.isArray(doc.items)) {

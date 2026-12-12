@@ -143,7 +143,7 @@ export const listDocumentsInput = {
   type: z.enum(["invoice", "quote", "receipt", "credit_note"]).optional().describe("Document type"),
   sourceApp: z.string().trim().max(60).optional().describe("Only documents created by this app (source.app)"),
   sourceReference: z.string().trim().max(120).optional().describe("Only documents with this source.reference"),
-  status: z.enum(["draft", "sent", "partial", "paid", "cancelled", "accepted"]).optional(),
+  status: z.enum(["draft", "sent", "partial", "paid", "cancelled", "accepted", "declined"]).optional(),
   clientId: id.optional(),
   businessId: id.optional(),
   overdue: z.boolean().optional().describe("Only unpaid invoices past their due date"),

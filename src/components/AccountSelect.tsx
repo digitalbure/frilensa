@@ -20,6 +20,11 @@ export default function AccountSelect({ data, businessId, method, value, onChang
         <option value="">{auto ? `Match by payment method (${auto.name})` : 'Match by payment method'}</option>
         {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
+      {value && auto && auto.id !== value && method && (
+        <p role="note" data-testid="account-method-mismatch" className="text-xs text-amber-800">
+          The payment method points to {auto.name}, but the money is going into {accounts.find(a => a.id === value)?.name}. The account you choose is the one that counts. Change the method if it is wrong.
+        </p>
+      )}
     </div>
   );
 }

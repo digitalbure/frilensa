@@ -19,6 +19,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.68.0] - 2026-12-12
+
+### Added
+- Edit a Ledger line (pencil on the line): change the date, amount, category, account, VAT and description. You see what will change first, VAT is worked out again from the new amount, the change goes into History (with Undo), and a line that records a payment brings that payment's home amount with it.
+- Quote statuses: a quote can now be Declined (with a reason you type) or Expired. A sent quote expires on its own the day after its valid-until date, and a client can no longer accept it. Open quotes on Home count only quotes that are still open, not accepted, declined, expired or converted ones.
+- Books health: "receipts don't match their payment" lists each receipt that differs from its payment and rewrites the ones you tick (receipt numbers stay).
+- Record payment: when the payment method points to one account but you chose another, it says so, and "Money went into" follows the method until you pick an account yourself.
+
+### Changed
+- Dates you type are kept when you click away, and common forms work: 12/11/2026, 12 Nov 2026, 12 November 2026, 12-Nov-26, Nov 12, 2026.
+- Every Ledger line that has a VAT setting now shows its VAT amount beside it, even when it is nil.
+
 ## [4.67.0] - 2026-12-12
 
 ### Added
