@@ -70,7 +70,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
                 <button onClick={() => setEditing(a)} aria-label={`Edit ${a.name}`} className="absolute top-2 right-2 p-1 rounded-lg text-zinc-500 hover:bg-zinc-100"><Pencil className="w-3.5 h-3.5" /></button>
                 <button onClick={() => setSelected(selected === a.id ? null : a.id)} className="text-left w-full" aria-expanded={selected === a.id}>
                 <div className="flex items-center gap-2 pr-6">
-                  <span className="text-xs font-bold flex items-center gap-1.5">{ICONS[a.kind]} {a.name}{a.isDefault && <Star className="w-3 h-3 text-amber-500" aria-label="Main account" />}</span>
+                  <span className="text-xs font-bold flex items-center gap-1.5">{ICONS[a.kind]} {a.name}{a.personal && <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded px-1">Owner's own</span>}{a.isDefault && <Star className="w-3 h-3 text-amber-500" aria-label="Main account" />}</span>
                 </div>
                 <p className="text-[10px] text-zinc-500">{ACCOUNT_KINDS[a.kind]}{a.institution ? ` · ${a.institution}` : ''}{a.number ? ` ···· ${a.number}` : ''}</p>
                 <p className={`font-mono font-black text-sm mt-1 ${balance < 0 ? 'text-rose-700' : ''}`} data-testid="acct-balance">
@@ -167,6 +167,7 @@ function AccountForm({ initial, onCancel, onSave }: { initial: Partial<MoneyAcco
             <input id="acct-words" className={input} value={words} onChange={e => { setWords(e.target.value); setWordsTouched(true); }} placeholder="e.g. BSP, Bank Transfer" />
             <p className="text-[10px] text-zinc-500 mt-1">Separate with commas. A payment whose method contains one of these goes to this account.</p></div>
         </div>
+        <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={!!a.personal} onChange={e => { set('personal', e.target.checked); if (e.target.checked) set('isDefault', false); }} /> <span>This is my own money, not the business's. Costs paid from it count as money I put into the business, and money received into it counts as money I hold for the business. It shows in the Owner's account instead of as a business balance.</span></label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!a.isDefault} onChange={e => set('isDefault', e.target.checked)} /> Main account (anything that doesn't match another account goes here)</label>
         {initial.id && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!a.archived} onChange={e => set('archived', e.target.checked)} /> Closed (hide it; its history stays)</label>}
         {problem && <p className="text-xs text-rose-600 font-semibold">{problem}</p>}

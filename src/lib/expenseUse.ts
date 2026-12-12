@@ -1,4 +1,6 @@
+import { isBill } from './bills';
 import type { CRMData, ExpenseRecord, Transaction, UserProfile } from '../types';
+import { resolveAccount, type MoneyAccount } from './accounts';
 
 // Who paid for an expense, how much of it is for the business, and the owner's account (what the business
 // owes the owner, or the owner owes it). The expense always keeps the full charge; reports use the
@@ -112,32 +114,59 @@ export function makeOwnerEntry(kind: OwnerEntryKind, input: { amount: number; da
 export interface OwnerAccount {
   /** Positive: the business owes the owner. Negative: the owner has taken out more than they put in. */
   balance: number;
-  paidPersonally: number; // business share of expenses the owner paid personally
+  paidPersonally: number; // business share of expenses the owner paid personally (including from the owner's own account)
+  receivedPersonally: number; // business money received into the owner's own account: the owner holds it for the business
   funded: number;
   repaid: number;
   drawings: number;
-  lines: { date: string; kind: OwnerEntryKind | 'expense'; description: string; amount: number }[];
+  lines: { date: string; kind: OwnerEntryKind | 'expense' | 'received'; description: string; amount: number }[];
 }
 
-/** The owner's account for one business (or all): expenses the owner paid and money they put in, less repayments. Drawings are shown but don't change what is owed. */
-export function ownerAccountOf(data: Pick<CRMData, 'expenses' | 'transactions'>, businessId?: string | null): OwnerAccount {
+/**
+ * The owner's account for one business (or all): expenses the owner paid and money they put in, less repayments and
+ * less business money received into the owner's own account. Drawings are shown but don't change what is owed.
+ * An account marked "personal" (Finance → Accounts) makes everything paid from or received into it count here.
+ */
+export function ownerAccountOf(data: Pick<CRMData, 'expenses' | 'transactions'> & { bankAccounts?: MoneyAccount[] }, businessId?: string | null): OwnerAccount {
   const inBiz = (b?: string) => !businessId || !b || b === businessId;
+  const accounts = data.bankAccounts || [];
+  const personalRef = (ref: { accountId?: string; method?: string; businessId?: string }) => !!resolveAccount(accounts, ref)?.personal;
   const lines: OwnerAccount['lines'] = [];
-  let paidPersonally = 0, funded = 0, repaid = 0, drawings = 0;
+  let paidPersonally = 0, receivedPersonally = 0, funded = 0, repaid = 0, drawings = 0;
+  const expenseIds = new Set<string>();
   for (const e of data.expenses || []) {
-    if (paidByOf(e) !== 'owner' || !inBiz(e.businessId) || e.bill?.voided) continue;
-    const owed = ownerOwedFor(e);
+    expenseIds.add(e.id);
+    if (!inBiz(e.businessId) || e.bill?.voided) continue;
+    if (isBill(e)) {
+      // A bill is owed to the supplier; what the owner paid personally is each payment made from their own account.
+      for (const p of e.bill.payments || []) {
+        const t = (data.transactions || []).find(x => x.id === `${e.id}-pay-${p.id}`);
+        if (!personalRef({ accountId: t?.accountId || p.accountId, method: p.method, businessId: e.businessId }) || !(p.amount > 0)) continue;
+        paidPersonally += p.amount;
+        lines.push({ date: p.date, kind: 'expense', description: `Paid ${e.vendor || 'supplier'}${e.bill.number ? ` bill ${e.bill.number}` : ''}`, amount: p.amount });
+      }
+      continue;
+    }
+    const ownTx = (data.transactions || []).find(t => t.id === e.id);
+    const owner = paidByOf(e) === 'owner' || personalRef({ accountId: ownTx?.accountId || e.accountId, method: ownTx?.bankName || e.paymentMethod, businessId: e.businessId });
+    if (!owner) continue;
+    const owed = claimableOf(e);
     if (!owed) continue;
     paidPersonally += owed;
     lines.push({ date: e.date, kind: 'expense', description: `${e.vendor || 'Expense'}${e.description ? `: ${e.description}` : ''}`, amount: owed });
   }
   for (const t of data.transactions || []) {
-    if (!t.ownerEntry || !inBiz(t.businessId)) continue;
+    if (!inBiz(t.businessId)) continue;
     const a = Math.abs(t.amount);
     if (t.ownerEntry === 'funding') { funded += a; lines.push({ date: t.date, kind: 'funding', description: t.description, amount: a }); }
     else if (t.ownerEntry === 'repayment') { repaid += a; lines.push({ date: t.date, kind: 'repayment', description: t.description, amount: -a }); }
-    else { drawings += a; lines.push({ date: t.date, kind: 'drawing', description: t.description, amount: 0 }); }
+    else if (t.ownerEntry) { drawings += a; lines.push({ date: t.date, kind: 'drawing', description: t.description, amount: 0 }); }
+    else if (!expenseIds.has(t.id) && !(t.expenseId && expenseIds.has(t.expenseId)) && personalRef({ accountId: t.accountId, method: t.bankName || t.paymentMethod, businessId: t.businessId })) {
+      // A Ledger line on the owner's own account: a cost the owner paid, or business money the owner received.
+      if (t.amount < 0) { paidPersonally += a; lines.push({ date: t.date, kind: 'expense', description: t.description, amount: a }); }
+      else { receivedPersonally += a; lines.push({ date: t.date, kind: 'received', description: t.description, amount: -a }); }
+    }
   }
-  lines.sort((a, b) => a.date.localeCompare(b.date));
-  return { balance: r2(paidPersonally + funded - repaid), paidPersonally: r2(paidPersonally), funded: r2(funded), repaid: r2(repaid), drawings: r2(drawings), lines };
+  lines.sort((x, y) => x.date.localeCompare(y.date));
+  return { balance: r2(paidPersonally + funded - repaid - receivedPersonally), paidPersonally: r2(paidPersonally), receivedPersonally: r2(receivedPersonally), funded: r2(funded), repaid: r2(repaid), drawings: r2(drawings), lines };
 }

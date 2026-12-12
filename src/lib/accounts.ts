@@ -20,6 +20,8 @@ export interface MoneyAccount {
   /** Words in a payment method that mean this account, e.g. ["BSP", "Bank Transfer"]. */
   matchWords: string[];
   isDefault?: boolean;
+  /** The owner's own money, not the business's. Costs paid from it are money the owner put in (the business owes them); money received into it is money the owner holds for the business. It shows in the Owner's account, not as a business balance. */
+  personal?: boolean;
   archived?: boolean;
   createdAt: string;
   updatedAt?: string;
@@ -55,7 +57,8 @@ export function cleanAccount(raw: Partial<MoneyAccount>, now = new Date().toISOS
     openingBalance: Math.round(opening * 100) / 100,
     openingDate: raw.openingDate,
     matchWords: words,
-    isDefault: !!raw.isDefault,
+    isDefault: !!raw.isDefault && !raw.personal,
+    ...(raw.personal ? { personal: true } : {}),
     archived: !!raw.archived,
     createdAt: raw.createdAt || now,
     updatedAt: now

@@ -2,6 +2,7 @@ import { plural } from '../lib/plural';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
+import { suggestionToApply, categoriesFor, INCOME_DEFAULT, EXPENSE_DEFAULT } from '../lib/categoryKinds';
 import { pageOf, PAGE_SIZE } from '../lib/paging';
 import ShowMore from './ShowMore';
 import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, withPaymentVatTreatment, isInvoicePaymentLine, treatmentOf, isEditableVatLine, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
@@ -113,6 +114,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [manualDesc, setManualDesc] = useState('');
   const [manualAmount, setManualAmount] = useState('');
   const [manualCategory, setManualCategory] = useState('Consulting Revenue');
+  const [manualCategoryTouched, setManualCategoryTouched] = useState(false);
+  const [reconcileCategoryTouched, setReconcileCategoryTouched] = useState(false);
   const [manualBank, setManualBank] = useState('BSP Fiji');
   const [manualVat, setManualVat] = useState<VatTreatment>('standard');
   const [manualType, setManualType] = useState<'income' | 'expense' | 'owner'>('expense');
@@ -693,8 +696,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       });
       if (res.ok) {
         const json = await res.json();
-        if (json.category) {
-          setReconcileCategory(json.category);
+        const apply = suggestionToApply({ kind: tx.amount > 0 ? 'income' : 'expense', suggested: json.category, options: categoryOptions, touched: reconcileCategoryTouched });
+        if (apply) {
+          setReconcileCategory(apply);
           setReconcileAiHint({
             category: json.category,
             confidence: json.confidence || 90,
@@ -720,6 +724,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           description: manualDesc.trim(),
+          kind: manualType === 'income' ? 'income' : 'expense',
           amount: Math.abs(parseFloat(manualAmount) || 0),
           businessType: data.userProfile.businessType || 'studio',
           vatRate: currentVatRate
@@ -727,11 +732,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       });
       if (res.ok) {
         const json = await res.json();
-        if (json.category) {
-          // Use the listed category it means; a suggestion outside the list is added to the dropdown, so what is
-          // shown is always what is saved.
-          setManualCategory(matchOption(categoryOptions, json.category) || String(json.category).trim());
-        }
+        // Only a suggestion of the entry's own kind, and only into a category the person hasn't chosen.
+        const apply = suggestionToApply({ kind: manualType === 'income' ? 'income' : 'expense', suggested: json.category, options: categoryOptions, touched: manualCategoryTouched });
+        if (apply) setManualCategory(matchOption(categoryOptions, apply) || apply);
       }
     } catch (e) {
       console.warn('AI Manual suggest failed:', e);
@@ -1387,7 +1390,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           <label className="text-[8px] font-black uppercase text-zinc-400 tracking-wider block">Category</label>
                           <select
                             value={reconcileCategory}
-                            onChange={(e) => setReconcileCategory(e.target.value)}
+                            onChange={(e) => { setReconcileCategory(e.target.value); setReconcileCategoryTouched(true); }}
                             className="w-full bg-zinc-50 border border-zinc-200 focus:border-zinc-400 focus:bg-white rounded-xl py-1.5 px-2.5 text-xs text-zinc-700 font-semibold focus:outline-none"
                           >
                             {categoryOptions.map((opt, oIdx) => (
@@ -1849,14 +1852,14 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <div className="grid grid-cols-3 gap-1 bg-zinc-200 p-0.5 rounded-lg text-center font-bold">
                           <button
                             type="button"
-                            onClick={() => setManualType('income')}
+                            onClick={() => { setManualType('income'); if (!manualCategoryTouched) setManualCategory(INCOME_DEFAULT); }}
                             className={`py-1 text-[9px] rounded-md transition-all ${manualType === 'income' ? 'bg-white text-emerald-600 shadow-xs' : 'text-zinc-500'}`}
                           >
                             Income
                           </button>
                           <button
                             type="button"
-                            onClick={() => setManualType('expense')}
+                            onClick={() => { setManualType('expense'); if (!manualCategoryTouched) setManualCategory(EXPENSE_DEFAULT); }}
                             className={`py-1 text-[9px] rounded-md transition-all ${manualType === 'expense' ? 'bg-white text-rose-600 shadow-xs' : 'text-zinc-500'}`}
                           >
                             Expense
@@ -1924,10 +1927,10 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         </div>
                         <select
                           value={manualCategory}
-                          onChange={(e) => setManualCategory(e.target.value)}
+                          onChange={(e) => { setManualCategory(e.target.value); setManualCategoryTouched(true); }}
                           className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px]"
                         >
-                          {optionsWithCurrent(categoryOptions, manualCategory).map(c => <option key={c} value={c}>{c}</option>)}
+                          {optionsWithCurrent(categoriesFor(manualType === 'income' ? 'income' : 'expense', categoryOptions), manualCategory).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
                       <div className="space-y-1">
@@ -2078,6 +2081,11 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           <span className="text-[8px] bg-zinc-100 text-zinc-600 px-1 py-0.5 rounded font-extrabold uppercase tracking-tight">
                             {tx.category}
                           </span>
+                          {tx.documentId && !tx.documentId.includes(',') && (() => {
+                            const inv = data.documents.find(d => d.id === tx.documentId);
+                            const pay = inv && tx.paymentId ? (inv.payments || []).find(x => x.id === tx.paymentId) : undefined;
+                            return inv ? <span data-testid="ledger-linked-invoice" className="text-[8px] bg-sky-50 text-sky-700 px-1 py-0.5 rounded font-bold">Linked: {inv.documentNumber}{pay ? ` · payment of ${pay.date}` : ''}</span> : null;
+                          })()}
                           {tx.vatAmount !== 0 && (
                             <span className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}

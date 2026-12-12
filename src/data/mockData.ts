@@ -8,7 +8,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   allowBspFeeds: true,
   enforceFRCSTIN: true,
   activePlan: 'free',
-  defaultInactivityTimeoutMinutes: 15,
+  defaultInactivityTimeoutMinutes: 60,
   // Registration and Access Control
   registrationMode: 'open',
   invites: [
@@ -167,7 +167,7 @@ export const INITIAL_CRM_DATA: CRMData = {
     tin: "",
     defaultCurrency: "FJD",
     defaultVatRate: 12.5,
-    inactivityTimeoutMinutes: 15,
+    inactivityTimeoutMinutes: 60,
     onboardingCompleted: false
   },
   businesses: [],

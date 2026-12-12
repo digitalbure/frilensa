@@ -80,10 +80,13 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     const name = rest.join(':') || code;
     accounts.set(code, { code, name, type: kind === 'inc' ? 'income' : 'expense', group: kind === 'inc' ? 'Income' : 'Expenses' });
   };
+  // Money in or out of an account that is the owner's own flows through the Owner's account, not a business balance.
   const cash = (ref: { accountId?: string; method?: string; businessId?: string }) => {
     const a = resolveAccount(money, ref);
+    if (a?.personal) return 'owner_account';
     return a ? `cash:${a.id}` : 'cash:unassigned';
   };
+  const isPersonal = (ref: { accountId?: string; method?: string; businessId?: string }) => !!resolveAccount(money, ref)?.personal;
 
   const entries: JournalEntry[] = [];
   const push = (e: JournalEntry) => {
@@ -162,7 +165,8 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
       const costShare = r2(cost * use), vatShare = r2(vat * use);
       const businessShare = r2(costShare + vatShare);
       const description = `${e.vendor || 'Expense'}${e.description ? `: ${e.description}` : ''}`;
-      if (paidByOf(e) === 'owner') {
+      const personalRef = { accountId: ownTx?.accountId || e.accountId, method: ownTx?.bankName || e.paymentMethod, businessId: e.businessId };
+      if (paidByOf(e) === 'owner' || isPersonal(personalRef)) {
         push({ id: `exp:${e.id}`, date: day(e.date), description: `${description} (paid by owner)`, source: { kind: 'expense', id: e.id },
           lines: [dr(expAcct, costShare), dr('vat', vatShare), cr('owner_account', businessShare)] });
       } else {
@@ -255,6 +259,7 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
 
   // ---------- Opening balances: each account starts its opening date at the balance given ----------
   for (const a of money) {
+    if (a.personal) continue;
     const code = `cash:${a.id}`;
     const before = entries.filter(e => e.date < a.openingDate).reduce((s, e) => s + e.lines.filter(l => l.account === code).reduce((t, l) => t + l.debit - l.credit, 0), 0);
     const amount = r2(a.openingBalance - before);

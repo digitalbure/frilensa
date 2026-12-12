@@ -75,12 +75,18 @@ import LegalPage from './components/LegalPage';
 import MarketplaceView from './components/marketplace/MarketplaceView';
 import PublicMarketplace from './components/marketplace/PublicMarketplace';
 import { withDeletionMarkers } from './lib/removeBusiness';
+import { parseDeepLink, deepLinkPath, canRewriteAddress } from './lib/deepLinks';
 
 type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 const QUICK_TABS = ['billing', 'clients', 'services'];
 const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant', 'bookings'];
 const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
-export const INACTIVITY_WARNING_SECONDS = 120;
+/** What ended a session, kept on this device (never sent anywhere): reason, time, app version. */
+function noteSignOut(reason: string) {
+  try { localStorage.setItem('frilensa_last_signout', JSON.stringify({ reason, at: new Date().toISOString(), version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })); } catch { /* storage blocked */ }
+}
+import { effectiveInactivityMinutes } from './lib/inactivity';
+export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
 
 function freshWorkspaceFor(user: User): CRMData {
@@ -163,21 +169,19 @@ export default function App() {
 
   // Usage stats: which screens are opened (Admin → Analytics).
   const activeTabRef = useRef<string>('dashboard');
+  // A direct link (/finance, /invoices/<id>, /?tab=services) opens that screen, also after sign-in and on refresh.
+  const initialLink = useRef(parseDeepLink(window.location.pathname, window.location.search)).current;
   const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const tabParam = new URLSearchParams(window.location.search).get('tab') as Tab | null;
     if (window.location.pathname.replace(/\/$/, '') === '/marketplace') return 'marketplace';
-    return tabParam && TABS.includes(tabParam) ? tabParam : 'dashboard';
+    return initialLink?.tab && TABS.includes(initialLink.tab) ? initialLink.tab : 'dashboard';
   });
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   // A form a screen should open as soon as it appears (set by the "+ New" button, cleared by the screen).
-  const [launch, setLaunch] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<string | null>(initialLink?.financeTab ? `finance:${initialLink.financeTab}` : null);
   const [searchOpen, setSearchOpen] = useState(false);
   // "Review and send in Frilensa" links from other apps: /?tab=billing&open=<documentId> (see documentAppUrl in
   // server/apiService.ts). Opened once the workspace has loaded, for the signed-in owner only.
-  const [pendingOpenDoc, setPendingOpenDoc] = useState<string | null>(() => {
-    const v = new URLSearchParams(window.location.search).get('open');
-    return v && /^[A-Za-z0-9_-]{1,200}$/.test(v) ? v : null;
-  });
+  const [pendingOpenDoc, setPendingOpenDoc] = useState<string | null>(initialLink?.docId ?? null);
   useEffect(() => {
     if (!pendingOpenDoc || !cloudReady) return;
     setActiveTab('billing');
@@ -196,10 +200,8 @@ export default function App() {
   const [inactivityCountdown, setInactivityCountdown] = useState<number>(INACTIVITY_WARNING_SECONDS);
   const lastActiveRef = useRef<number>(Date.now());
 
-  const inactivityTimeoutMinutes =
-    crmData.userProfile?.inactivityTimeoutMinutes ??
-    crmData.platformSettings?.defaultInactivityTimeoutMinutes ??
-    15;
+  const inactivityTimeoutMinutes = effectiveInactivityMinutes(
+    crmData.userProfile?.inactivityTimeoutMinutes ?? crmData.platformSettings?.defaultInactivityTimeoutMinutes);
 
   // Visitors on /marketplace see it without signing in, until they choose to sign in.
   const [showAuthFromMarketplace, setShowAuthFromMarketplace] = useState(false);
@@ -235,6 +237,16 @@ export default function App() {
   // Any screen can ask for the plan picker, e.g. on reaching a limit.
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   useEffect(() => onUpgradeRequest(reason => setUpgradeReason(reason)), []);
+
+  // Keep the address bar on the screen being shown, so a refresh or a copied link opens the same place.
+  useEffect(() => {
+    if (!isSignedIn || !cloudReady) return;
+    if (!canRewriteAddress(window.location.pathname)) return;
+    const want = deepLinkPath(activeTab as any, selectedDocId);
+    const onHome = window.location.pathname === '/' || window.location.pathname === '';
+    if (activeTab === 'dashboard' && onHome) return;
+    if (`${window.location.pathname}${window.location.search}` !== want) window.history.replaceState({}, '', want);
+  }, [activeTab, selectedDocId, isSignedIn, cloudReady]);
 
   const flushCloudSave = useCallback(async () => {
     if (saveTimerRef.current) {
@@ -278,6 +290,13 @@ export default function App() {
       } catch {}
 
       if (!firebaseUser || !firebaseUser.emailVerified) {
+        // A session that ended without anyone pressing Sign out or the idle timer: keep a note of when and on which
+        // version, and tell the person, so a release that logs people out can be found and fixed.
+        if (!firebaseUser && activeUidRef.current && !explicitSignOutRef.current) {
+          noteSignOut('session-ended');
+          setLogoutReason('Your session ended, so you need to sign in again. Your books are saved.');
+        }
+        explicitSignOutRef.current = false;
         clearBilling();
         setAnalyticsEnabled(false);
         activeUidRef.current = null;
@@ -489,7 +508,9 @@ export default function App() {
     }
   };
 
+  const explicitSignOutRef = useRef(false);
   const handleSignOut = async () => {
+    explicitSignOutRef.current = true;
     await flushCloudSave();
     handleExitImpersonation();
     try {
@@ -547,7 +568,7 @@ export default function App() {
         );
         setShowInactivityWarning(false);
       } else if (remainingSec <= INACTIVITY_WARNING_SECONDS) {
-        // Warn two minutes before signing out
+        // Warn a minute before signing out
         setShowInactivityWarning(true);
         setInactivityCountdown(remainingSec);
       } else {

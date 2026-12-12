@@ -1,5 +1,5 @@
 import type { CRMData } from '../types';
-import { findLedgerGaps, findPaymentVatMismatches } from './ledgerGaps';
+import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
 import { latestUnfiledPeriod } from './vatFilings';
 
 // "Books health" on Home: the gaps in this business's books, in plain words, each with one button.
@@ -12,7 +12,9 @@ export interface HealthGap {
   title: string;
   detail: string;
   count: number;
-  action: { kind: 'fix'; label: string } | { kind: 'open'; label: string; tab: HealthTab };
+  /** Specific records behind the gap, each with a way to open it. */
+  items?: { label: string; docId?: string }[];
+  action: { kind: 'fix'; label: string } | { kind: 'review'; label: string } | { kind: 'open'; label: string; tab: HealthTab };
 }
 
 export const RECEIPT_MIN_AMOUNT = 100;
@@ -22,17 +24,31 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
   const biz = data.businesses.find(b => b.id === businessId);
   const gaps: HealthGap[] = [];
 
-  const ledger = findLedgerGaps(data, businessId);
+  const allGaps = findLedgerGaps(data, businessId);
+  const withMatch = allGaps.filter(g => g.matches.length);
+  const ledger = allGaps.filter(g => !g.matches.length);
   if (ledger.length) gaps.push({ id: 'ledger', count: ledger.length,
     title: `${ledger.length} paid invoice${ledger.length === 1 ? ' is' : 's are'} not in your Ledger`,
     detail: 'The money is recorded as received but your balances and reports leave it out.',
     action: { kind: 'fix', label: ledger.length === 1 ? 'Add it to the Ledger' : `Add all ${ledger.length} to the Ledger` } });
+  if (withMatch.length) gaps.push({ id: 'ledgerMatch', count: withMatch.length,
+    title: `${withMatch.length} paid invoice${withMatch.length === 1 ? ' may' : 's may'} already be in your Ledger`,
+    detail: 'A Ledger line you entered by hand looks like the same payment. Link it instead of adding another, or the money is counted twice.',
+    items: withMatch.map(g => ({ label: `${g.number}${g.client ? ` · ${g.client}` : ''}`, docId: g.docId })),
+    action: { kind: 'review', label: 'Review the matches' } });
 
   const vatBad = findPaymentVatMismatches(data);
   if (vatBad.length) gaps.push({ id: 'paymentVat', count: vatBad.length,
     title: `${vatBad.length} payment${vatBad.length === 1 ? ' shows' : 's show'} too much VAT`,
-    detail: 'Part payments carry the whole invoice\'s VAT instead of their share.',
-    action: { kind: 'fix', label: 'Correct the VAT' } });
+    detail: 'Part payments carry the whole invoice\'s VAT instead of their share. You see each line before anything changes.',
+    action: { kind: 'review', label: 'Review the lines' } });
+
+  const mismatch = findLedgerMismatches(data, businessId);
+  if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,
+    title: `${mismatch.length} invoice${mismatch.length === 1 ? '' : 's'} where the Ledger doesn't match what was received`,
+    detail: 'The Ledger lines linked to the invoice add up to more or less than its payments. Check for a typo or a double entry.',
+    items: mismatch.map(m => ({ label: `${m.number}: Ledger ${m.currency} ${m.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs received ${m.currency} ${m.received.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: m.docId })),
+    action: { kind: 'open', label: 'Open the first invoice', tab: 'billing' } });
 
   if (biz && (!biz.name?.trim() || !biz.address?.trim() || !(biz.tin?.trim() || data.userProfile?.tin?.trim()))) gaps.push({ id: 'details', count: 1,
     title: 'Your business details are incomplete',

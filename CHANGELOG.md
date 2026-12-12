@@ -19,6 +19,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.65.0] - 2026-12-12
+### Added
+- Finance → Accounts: an account can be marked "my own money, not the business's" (for example "Paid or received by Jone personally"). Costs paid from it count in the Owner's account as money you put in, and money received into it counts as business money you hold, so the Owner's account balance now reflects them.
+- Books health: when a payment may already be in the Ledger (a line you entered by hand with the same amount, a similar date and the same client) it shows the possible match with "Link to this line" or "Add a new line" instead of adding a second one.
+- Invoice payments: each payment says which Ledger line records it, with "Unlink", or lets you link it to an existing Ledger line. The Ledger row shows the invoice and payment it is linked to.
+- Books health: "Ledger doesn't add up" flags an invoice whose linked Ledger lines are more or less than what was received.
+- Settings → Release notes shows the version and the build it came from.
+- Deploys stop if the version in the app was not bumped for the changes being released.
+
+### Changed
+- You stay signed in much longer when idle: the default is now 1 hour (choose 15 minutes to 8 hours, or off, in Settings). Anyone who had 5 or 10 minutes saved now gets 1 hour. The warning comes a minute before sign-out, and anything you've typed is kept and comes back after you sign in.
+- "Correct VAT" lists each payment line with its current and proposed VAT, and lets you untick lines before applying.
+- Suggest category only suggests categories of the entry's own type (income or expense) and only fills an empty category.
+- If your session ends without you signing out, the sign-in screen now says so and your books are saved.
+
+### Fixed
+- "Add all" in Books health no longer double counts a payment you already entered in the Ledger by hand.
+- The payment window no longer says "no Ledger line" when the line exists.
+- Links straight to a screen (Finance, Ledger, an invoice) and refreshing the page now open that screen instead of Home.
+- The version label updates with each release.
+
 ## [4.64.0] - 2026-12-12
 
 ### Added

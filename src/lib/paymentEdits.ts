@@ -34,9 +34,15 @@ const snap = (p: DocumentPayment, tx?: Transaction) => ({
 export function ledgerEntryFor(data: CRMData, doc: CRMDocument, p: DocumentPayment): Transaction | undefined {
   const txs = data.transactions || [];
   if (p.transactionId) return txs.find(t => t.id === p.transactionId);
-  if (p.ledgered === false) return undefined;
-  const matches = txs.filter(t => t.documentId === doc.id && t.category === 'Consulting Revenue' && (t.date || '').slice(0, 10) === p.date && Math.abs((t.originalAmount ?? t.amount) - p.amount) <= TOLERANCE);
-  return matches.length === 1 ? matches[0] : undefined;
+  const byLink = txs.find(t => t.documentId === doc.id && t.paymentId === p.id);
+  if (byLink) return byLink;
+  const matches = p.ledgered === false ? [] : txs.filter(t => t.documentId === doc.id && t.category === 'Consulting Revenue' && (t.date || '').slice(0, 10) === p.date && Math.abs((t.originalAmount ?? t.amount) - p.amount) <= TOLERANCE);
+  if (matches.length === 1) return matches[0];
+  // A line linked to this invoice for the same amount within a week of the payment, whatever its category or exact date
+  // (entered by hand, or linked later). Only when exactly one line fits.
+  const near = txs.filter(t => t.documentId === doc.id && !t.paymentId && Math.abs((t.originalAmount ?? t.amount) - p.amount) <= TOLERANCE
+    && Math.abs(Date.parse((t.date || '').slice(0, 10)) - Date.parse(p.date)) <= 7 * 86_400_000);
+  return near.length === 1 ? near[0] : undefined;
 }
 
 /** Status, amount paid and balance due from the payments that are left. Never back to draft; overdue is worked out from the due date when shown. */

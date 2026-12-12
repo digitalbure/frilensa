@@ -34,13 +34,14 @@ export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData
       <div>
         <h3 className="text-sm font-bold text-zinc-800">Owner's account</h3>
         <p className="text-[11px] text-zinc-500 leading-snug">
-          Costs you paid personally for the business and money you put in add to what the business owes you; repayments reduce it.
+          Costs you paid personally for the business (including anything paid from an account marked as your own) and money you put in add to what the business owes you; repayments, and business money received into your own account, reduce it.
           Drawings are recorded here but don't change it. None of these count as income or as business costs twice.
         </p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">{acct.balance >= 0 ? 'Business owes you' : 'You owe the business'}</div><div className="font-bold text-zinc-900 font-mono">{money(acct.balance, cur)}</div></div>
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Paid personally</div><div className="font-mono">{money(acct.paidPersonally, cur)}</div></div>
+        {acct.receivedPersonally > 0 && <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Received personally</div><div className="font-mono">{money(acct.receivedPersonally, cur)}</div></div>}
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Put in / repaid</div><div className="font-mono">{money(acct.funded, cur)} / {money(acct.repaid, cur)}</div></div>
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Drawings</div><div className="font-mono">{money(acct.drawings, cur)}</div></div>
       </div>

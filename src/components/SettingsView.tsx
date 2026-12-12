@@ -1,3 +1,4 @@
+import { effectiveInactivityMinutes } from '../lib/inactivity';
 import React, { useState, useEffect, useRef } from 'react';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { allowFeature } from '../lib/billingClient';
@@ -129,7 +130,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
   const [currency, setCurrency] = useState(data.userProfile.defaultCurrency);
   const [enableTax, setEnableTax] = useState(data.userProfile.enableTax !== false);
   const [inactivityTimeout, setInactivityTimeout] = useState<number>(
-    data.userProfile.inactivityTimeoutMinutes ?? data.platformSettings?.defaultInactivityTimeoutMinutes ?? 15
+    effectiveInactivityMinutes(data.userProfile.inactivityTimeoutMinutes ?? data.platformSettings?.defaultInactivityTimeoutMinutes)
   );
 
   // Backup & Import state
@@ -879,13 +880,14 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
             </span>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-1">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 pt-1">
             {[
-              { label: '5 min', value: 5, desc: 'Strictest' },
-              { label: '15 min', value: 15, desc: 'Recommended' },
-              { label: '30 min', value: 30, desc: 'Standard' },
-              { label: '1 hour', value: 60, desc: 'Longer' },
-              { label: '2 hours', value: 120, desc: 'Longest' },
+              { label: '15 min', value: 15, desc: 'Strictest' },
+              { label: '30 min', value: 30, desc: 'Shorter' },
+              { label: '1 hour', value: 60, desc: 'Recommended' },
+              { label: '2 hours', value: 120, desc: 'Longer' },
+              { label: '4 hours', value: 240, desc: 'Long' },
+              { label: '8 hours', value: 480, desc: 'Work day' },
               { label: 'Off', value: 0, desc: 'Never' }
             ].map((option) => (
               <button
@@ -904,7 +906,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
             ))}
           </div>
           <p className="text-[9px] text-zinc-400 leading-tight">
-            You get a 60-second warning first. Moving the mouse, tapping or typing resets the timer.
+            You get a one-minute warning first, and anything you've typed is kept and comes back after you sign in. Moving the mouse, tapping or typing resets the timer.
           </p>
         </div>
 

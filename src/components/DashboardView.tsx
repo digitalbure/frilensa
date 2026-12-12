@@ -497,7 +497,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           })}
         </div>
       )}
-      <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={tab => onNavigateToTab(tab)} />
+      <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={(tab, docId) => onNavigateToTab(tab, docId)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}
 
