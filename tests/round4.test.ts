@@ -120,3 +120,47 @@ console.log('round4 tests (28, 2) passed');
   assert.equal(feeNote(undefined), '');
   console.log('round4: fee note ok');
 }
+
+// New: one bank deposit pays several invoices, foreign ones at the bank's actual rate; each part links to its own Ledger line.
+{
+  const { planDeposit, applyDeposit } = await import('../src/lib/depositSplit');
+  const inv = (id: string, n: string, cur: string, total: number): any => ({ id, type: 'invoice', documentNumber: n, businessId: 'b1', clientId: 'c1', currency: cur, issueDate: '2026-08-01', status: 'sent', total, subtotal: total, vatAmount: 0, vatRate: 0, items: [], payments: [], amountPaid: 0, balanceDue: total });
+  const d: any = { userProfile: { defaultCurrency: 'FJD' }, businesses: [{ id: 'b1', name: 'B' }], activeBusinessId: 'b1', clients: [], services: [], projects: [], expenses: [], transactions: [], documents: [inv('a', 'INV #1002', 'AUD', 5500), inv('b', 'INV #1003', 'AUD', 5000), inv('h', 'INV-H', 'FJD', 1000)] };
+  const plan = planDeposit(d, { receivedHome: 16432.22, date: '2026-09-04', method: 'Bank Transfer', items: [{ documentId: 'a', amount: 5500 }, { documentId: 'b', amount: 5000 }] });
+  assert.equal(plan.error, undefined);
+  assert.equal(plan.parts[0].home, 8607.35, String(plan.parts[0].home));
+  assert.equal(Math.round((plan.parts[0].home + plan.parts[1].home) * 100) / 100, 16432.22, 'the parts add up to the deposit exactly (rounding on the last)');
+  const done = applyDeposit(d, { receivedHome: 16432.22, date: '2026-09-04', method: 'Bank Transfer', reference: 'TT 123', accountId: 'acct1', items: [{ documentId: 'a', amount: 5500 }, { documentId: 'b', amount: 5000 }] });
+  assert.equal(done.error, undefined);
+  const txs = done.data.transactions!;
+  assert.equal(txs.length, 2); assert.equal(txs.reduce((s, t) => s + t.amount, 0), 16432.22);
+  for (const doc of done.data.documents.filter((x: any) => x.id !== 'h')) {
+    assert.equal(doc.status, 'paid');
+    const p = doc.payments![0]; const t = txs.find(x => x.documentId === doc.id)!;
+    assert.equal(p.transactionId, t.id); assert.equal(t.accountId, 'acct1'); assert.equal(t.originalAmount, doc.total);
+  }
+  // A home-currency invoice counts at face value; the rest is shared over the foreign ones.
+  const mixed = planDeposit(d, { receivedHome: 9000, date: '2026-09-04', method: 'Bank Transfer', items: [{ documentId: 'h', amount: 1000 }, { documentId: 'a', amount: 5500 }] });
+  assert.equal(mixed.parts.find(p => p.documentId === 'h')!.home, 1000); assert.equal(mixed.parts.find(p => p.documentId === 'a')!.home, 8000);
+  // Refusals: one invoice, over the balance, two foreign currencies, home invoices that don't add up.
+  assert.ok(planDeposit(d, { receivedHome: 1, date: '2026-09-04', method: 'x', items: [{ documentId: 'a', amount: 1 }] }).error);
+  assert.ok(planDeposit(d, { receivedHome: 100, date: '2026-09-04', method: 'x', items: [{ documentId: 'a', amount: 6000 }, { documentId: 'b', amount: 1 }] }).error);
+  const d2: any = { ...d, documents: [...d.documents, inv('u', 'INV-USD', 'USD', 100)] };
+  assert.ok(/share a currency/.test(planDeposit(d2, { receivedHome: 5000, date: '2026-09-04', method: 'x', items: [{ documentId: 'a', amount: 100 }, { documentId: 'u', amount: 100 }] }).error || ''));
+  assert.ok(planDeposit(d, { receivedHome: 5, date: '2026-09-04', method: 'x', items: [{ documentId: 'h', amount: 1000 }, { documentId: 'h', amount: 1 }] }).error);
+  console.log('round4: split deposit ok');
+}
+
+// An FJD invoice paid in full whose Ledger lines fall short is not a bank fee: the rest waits as "not assigned to an account".
+{
+  const { buildJournal, balances } = await import('../src/lib/journal');
+  const doc: any = { id: 'd1', type: 'invoice', documentNumber: 'INV-X', businessId: 'b1', clientId: 'c1', currency: 'FJD', issueDate: '2026-07-01', status: 'paid', total: 7785, subtotal: 7785, vatAmount: 0, vatRate: 0, items: [], amountPaid: 7785, balanceDue: 0, payments: [{ id: 'p1', date: '2026-07-03', amount: 7785, ledgered: true }] };
+  const tx: any = { id: 't1', date: '2026-07-03', description: 'Payment', amount: 6041.56, category: 'Consulting Revenue', status: 'reconciled', bankName: 'BSP', documentId: 'd1', businessId: 'b1' };
+  const j = buildJournal({ userProfile: { defaultCurrency: 'FJD' }, businesses: [{ id: 'b1', name: 'B' }], activeBusinessId: 'b1', clients: [], services: [], projects: [], expenses: [], documents: [doc], transactions: [tx] } as any, { businessId: 'b1' });
+  const b = balances(j);
+  assert.equal(b.get('fx_fees')?.balance || 0, 0, 'not written off as a fee');
+  const e = j.entries.find((x: any) => x.id === 'unassigned:d1')!;
+  assert.ok(e, 'a "paid but not in an account" entry');
+  assert.equal(e.lines.find((l: any) => l.account === 'cash:unassigned')!.debit, 1743.44);
+  console.log('round4: unassigned balance ok');
+}

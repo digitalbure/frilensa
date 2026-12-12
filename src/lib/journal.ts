@@ -234,6 +234,16 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
         lines: [dr(cash({ method: d.paymentMethod, businessId: d.businessId }), left), cr('ar', left, d.id)] });
       continue;
     }
+    // A home-currency invoice has no exchange difference. If its payments are short of the invoice and no bank fee was
+    // recorded on them, the rest was paid but isn't in any account yet (for example received personally): it waits as
+    // "Money not assigned to an account" instead of being written off as a bank fee.
+    const homeCur = data.userProfile?.defaultCurrency || 'FJD';
+    const feeRecorded = txs.some(t => (t.documentId || '').split(',').map(x => x.trim()).includes(d.id) && (t.bankFee || 0) > 0);
+    if (left > 0 && (d.currency || homeCur) === homeCur && !feeRecorded) {
+      push({ id: `unassigned:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `Paid but not in an account: invoice ${d.documentNumber}`, source: { kind: 'adjustment', id: d.id, reference: d.documentNumber },
+        lines: [dr('cash:unassigned', left), cr('ar', left, d.id)] });
+      continue;
+    }
     push({ id: `settle:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `${left > 0 ? 'Fees or exchange difference' : 'Exchange gain'} on invoice ${d.documentNumber}`, source: { kind: 'adjustment', id: d.id, reference: d.documentNumber },
       lines: left > 0 ? [dr('fx_fees', left), cr('ar', left, d.id)] : [dr('ar', -left, d.id), cr('other_income', -left)] });
   }

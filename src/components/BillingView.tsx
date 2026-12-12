@@ -29,6 +29,7 @@ import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, re
 import { openOwnFile } from '../lib/files';
 import { docHomeTotal } from '../lib/currencies';
 import RecordPaymentModal from './RecordPaymentModal';
+import SplitDepositModal from './SplitDepositModal';
 import InvoicePaymentsModal from './InvoicePaymentsModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import PdfExportModal from './PdfExportModal';
@@ -64,6 +65,7 @@ interface BillingViewProps {
 }
 
 export default function BillingView({ data, onUpdateData, selectedDocId, onClearSelectedDocId }: BillingViewProps) {
+  const [depositFor, setDepositFor] = useState<string | null>(null);
   // The latest data, so an Undo a few seconds later restores on top of anything that changed since.
   const dataRef = useRef(data);
   const [shownDocs, setShownDocs] = useState(PAGE_SIZE);
@@ -3256,6 +3258,17 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </button>
                       )}
 
+                      {selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.status !== 'cancelled' && selectedDoc.status !== 'draft' && (
+                        <button
+                          type="button"
+                          onClick={() => setDepositFor(selectedDoc.id)}
+                          className="bg-white hover:bg-slate-50 border border-emerald-600 text-emerald-700 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-all flex items-center gap-1 cursor-pointer"
+                          title="One bank deposit paid this and other invoices"
+                        >
+                          <DollarSign className="w-3 h-3" /> One deposit, several invoices
+                        </button>
+                      )}
+
                       {selectedDoc.type === 'invoice' && selectedDoc.status !== 'cancelled' && (
                         <button
                           type="button"
@@ -4051,6 +4064,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       {managePaymentsId && <InvoicePaymentsModal data={data} docId={managePaymentsId} onUpdateData={(d) => { onUpdateData(d); setSelectedDoc(prev => prev ? (d.documents.find(x => x.id === prev.id) || prev) : null); }} onClose={() => setManagePaymentsId(null)} />}
 
       {/* Foreign / Local Currency Payment Logging Modal with FX and Deduction Calculator */}
+      {depositFor && <SplitDepositModal data={data} startDocId={depositFor} onUpdateData={onUpdateData} onClose={() => setDepositFor(null)} />}
       <RecordPaymentModal
         isOpen={!!paymentModalDoc}
         document={paymentModalDoc}

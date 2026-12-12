@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [4.66.0] - 2026-12-12
 
 ### Added
+- One bank deposit, several invoices (invoice → "One deposit, several invoices"): pick the invoices a single deposit paid and what reached your account. The money is shared over them by their amounts at the bank's actual rate (home-currency invoices count at face value), each invoice gets its own payment and its own Ledger line, and any rounding difference goes on the last one.
 - A foreign payment now shows its bank fee and the amount that reached your account, as a note on the payment and on its Ledger line. It is for reference only: your reports and balances are unchanged.
 - Books health: "Split the difference" for an invoice whose Ledger line is more than what was received (for example a client who also refunded an airfare). You say what the extra is, see the line before and after, and the extra becomes its own line with no VAT.
 - Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
@@ -32,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new invoice, quote or receipt you are typing is kept on this device and comes back if you are signed out or close the tab.
 
 ### Fixed
+- An invoice in your own currency that is marked paid but whose Ledger lines fall short is no longer written off as a bank fee. The missing amount shows as money not assigned to an account until you record where it went.
 - Record payment no longer drops the Reference. What you type is kept on the payment and shows on its receipt.
 - Opening a document that was saved without tax no longer turns tax back on, so changing its client no longer changes the total.
 - A Ledger line set to Exempt, Zero-rated or Out of scope no longer counts old VAT in the VAT return, Home or the reports.
