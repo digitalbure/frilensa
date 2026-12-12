@@ -1,4 +1,7 @@
 import { plural } from '../lib/plural';
+import FigureValue from './FigureValue';
+import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { expenseRecords, income as incomeFigure, expenses as expensesFigure, profit as profitFigure, pnlVat, reimbursedCosts, periodLabel } from '../lib/figures';
 import React, { useState, useMemo } from 'react';
 import { claimableOf, claimableVatOf, isOwnerLine } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
@@ -34,7 +37,6 @@ export default function ProfitLossOverview({
   onOpenAiCategorizer
 }: ProfitLossOverviewProps) {
   // Filters
-  const [periodFilter, setPeriodFilter] = useState<'this_month' | 'last_month' | 'quarter' | 'ytd' | 'all'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -47,244 +49,57 @@ export default function ProfitLossOverview({
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
   const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
 
-  // Extract all expenses (from both explicit data.expenses and negative transactions)
-  const allExpenses: ExpenseRecord[] = useMemo(() => {
-    const list: ExpenseRecord[] = [];
-    const seenIds = new Set<string>();
+  const periodState = usePeriod(activeBusiness);
+  const today = periodState.today;
+  const figureCtx = useMemo(() => ({ data, businessId: data.activeBusinessId, period: { from: periodState.period.from, to: periodState.period.to }, today }), [data, periodState.period.from, periodState.period.to, today]);
 
-    // 1. Explicit expenses in CRMData
-    if (data.expenses && data.expenses.length > 0) {
-      data.expenses.forEach(e => {
-        if (e.bill?.voided) { seenIds.add(e.id); return; }
-        if (!data.activeBusinessId || e.businessId === data.activeBusinessId || !e.businessId) {
-          list.push(e);
-          seenIds.add(e.id);
-        }
-      });
+  // Every cost (explicit expenses plus money-out ledger lines), from the shared figures service.
+  const allExpenses: ExpenseRecord[] = useMemo(() => expenseRecords(data, data.activeBusinessId), [data.expenses, data.transactions, data.activeBusinessId, data.userProfile?.defaultVatRate]);
+
+  const inPeriodOnly = useMemo(() => allExpenses.filter(item => {
+    const d = (item.date || '').slice(0, 10);
+    return (!periodState.period.from || d >= periodState.period.from) && d <= periodState.period.to;
+  }), [allExpenses, periodState.period.from, periodState.period.to]);
+
+  // The list follows the filters; the headline figures below never do.
+  const filteredExpenses = useMemo(() => inPeriodOnly.filter(item => {
+    if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+    if (selectedPaymentMethod !== 'all' && item.paymentMethod !== selectedPaymentMethod) return false;
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      const matches = item.vendor.toLowerCase().includes(query) || item.description.toLowerCase().includes(query) || item.category.toLowerCase().includes(query) || (item.notes && item.notes.toLowerCase().includes(query));
+      if (!matches) return false;
     }
+    return true;
+  }), [inPeriodOnly, selectedCategory, selectedPaymentMethod, searchQuery]);
 
-    // 2. Map negative transactions that aren't already represented as explicit expenses
-    if (data.transactions && data.transactions.length > 0) {
-      data.transactions.forEach(tx => {
-        // Bill payments belong to their bill, which is already counted.
-        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId && !isOwnerLine(tx)) {
-          if (!data.activeBusinessId || tx.businessId === data.activeBusinessId || !tx.businessId) {
-            const cost = Math.abs(tx.amount);
-            const calculatedVat = tx.vatAmount !== undefined ? tx.vatAmount : (cost - (cost / (1 + currentVatRate / 100)));
-            list.push({
-              id: tx.id,
-              date: tx.date,
-              vendor: tx.vendor || tx.description.split(' - ')[0] || tx.description,
-              description: tx.description,
-              amount: cost,
-              category: tx.category || 'Other Expense',
-              paymentMethod: tx.paymentMethod || tx.bankName || 'Cash',
-              vatAmount: calculatedVat,
-              isTaxDeductible: tx.isTaxDeductible !== false,
-              isVatClaimable: tx.isVatClaimable !== false,
-              receiptImage: tx.receiptImage,
-              receiptFileName: tx.receiptFileName,
-              notes: tx.notes,
-              businessId: tx.businessId,
-              projectId: tx.projectId,
-              clientId: tx.clientId
-            });
-            seenIds.add(tx.id);
-          }
-        }
-      });
-    }
+  const incomeFig = useMemo(() => incomeFigure(figureCtx), [figureCtx]);
+  const expensesFig = useMemo(() => expensesFigure(figureCtx), [figureCtx]);
+  const profitFig = useMemo(() => profitFigure(figureCtx), [figureCtx]);
+  const vatFig = useMemo(() => pnlVat(figureCtx), [figureCtx]);
+  const reimbursedAmt = useMemo(() => reimbursedCosts(figureCtx), [figureCtx]);
 
-    // Sort newest first
-    return list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [data.expenses, data.transactions, data.activeBusinessId, currentVatRate]);
-
-  // Whether a YYYY-MM-DD date falls in the selected period (used for income and expenses alike).
-  const inPeriod = useMemo(() => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-    return (dateStr: string | undefined) => {
-      if (periodFilter === 'all') return true;
-      const itemDate = new Date(dateStr || '');
-      if (isNaN(itemDate.getTime())) return false;
-      const itemYear = itemDate.getFullYear();
-      const itemMonth = itemDate.getMonth();
-      if (periodFilter === 'this_month') return itemYear === currentYear && itemMonth === currentMonth;
-      if (periodFilter === 'last_month') {
-        const lastMonth = currentMonth === 0 ? 11 : currentMonth - 1;
-        const lastMonthYear = currentMonth === 0 ? currentYear - 1 : currentYear;
-        return itemYear === lastMonthYear && itemMonth === lastMonth;
-      }
-      if (periodFilter === 'quarter') return itemYear === currentYear && Math.floor(itemMonth / 3) === Math.floor(currentMonth / 3);
-      if (periodFilter === 'ytd') return itemYear === currentYear;
-      return true;
-    };
-  }, [periodFilter]);
-
-  // Date filtering logic
-  const filteredExpenses = useMemo(() => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-
-    return allExpenses.filter(item => {
-      const itemDate = new Date(item.date);
-      const itemYear = itemDate.getFullYear();
-      const itemMonth = itemDate.getMonth();
-
-      // Period filter
-      if (periodFilter === 'this_month') {
-        if (itemYear !== currentYear || itemMonth !== currentMonth) return false;
-      } else if (periodFilter === 'last_month') {
-        const lastMonth = currentMonth === 0 ? 11 : currentMonth - 1;
-        const lastMonthYear = currentMonth === 0 ? currentYear - 1 : currentYear;
-        if (itemYear !== lastMonthYear || itemMonth !== lastMonth) return false;
-      } else if (periodFilter === 'quarter') {
-        const currentQuarter = Math.floor(currentMonth / 3);
-        const itemQuarter = Math.floor(itemMonth / 3);
-        if (itemYear !== currentYear || itemQuarter !== currentQuarter) return false;
-      } else if (periodFilter === 'ytd') {
-        if (itemYear !== currentYear) return false;
-      }
-
-      // Category filter
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) {
-        return false;
-      }
-
-      // Payment method filter
-      if (selectedPaymentMethod !== 'all' && item.paymentMethod !== selectedPaymentMethod) {
-        return false;
-      }
-
-      // Search query
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matches = 
-          item.vendor.toLowerCase().includes(query) ||
-          item.description.toLowerCase().includes(query) ||
-          item.category.toLowerCase().includes(query) ||
-          (item.notes && item.notes.toLowerCase().includes(query));
-        if (!matches) return false;
-      }
-
-      return true;
-    });
-  }, [allExpenses, periodFilter, selectedCategory, selectedPaymentMethod, searchQuery]);
-
-  // Calculate Inflow / Revenue with Multi-Currency Normalization
-  const revenueSummary = useMemo(() => {
-    let totalRevenue = 0;
-    let outputVat = 0;
-    let reimbursed = 0;
-    const paidDocIds = new Set<string>();
-    const settledDocIds = new Set<string>();
-
-    // Money received, each amount once: invoice payments on their own dates. A receipt for an invoice is
-    // evidence of that payment, not more income; only a stand-alone receipt counts (see receivedIncome).
-    const baseCurrency = data.userProfile?.defaultCurrency || 'FJD';
-    const docsById = new Map((data.documents || []).map(d => [d.id, d]));
-    const received = receivedIncome(data.documents || [], data.transactions || [], { businessId: data.activeBusinessId || undefined, baseCurrency });
-    received.forEach(line => {
-      paidDocIds.add(line.docId);
-      if (line.settles) settledDocIds.add(line.docId);
-      if (!inPeriod(line.date)) return;
-      const doc = docsById.get(line.docId)!;
-      // Costs passed on to the client are recovered, not earned: they're left out of income,
-      // and the matching expenses are left out of expenses below.
-      const recovered = doc.total > 0 ? lineTotals(doc.items || []).recoveredCost * (line.homeAmount / doc.total) : 0;
-      reimbursed += recovered;
-      totalRevenue += line.homeAmount - recovered;
-      outputVat += line.vatHome;
-    });
-
-    // Also include positive bank ledger transactions that aren't already represented by paid documents
-    (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0 && !isOwnerLine(tx)) {
-        if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
-          const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
-          if (!isLinkedToPaidDoc && inPeriod(tx.date)) {
-            totalRevenue += (tx.netReceived ?? tx.amount);
-            if (tx.vatAmount) outputVat += tx.vatAmount;
-          }
-        }
-      }
-    });
-
-    return { totalRevenue, outputVat, reimbursed, paidDocIds, settledDocIds };
-  }, [data.documents, data.transactions, data.activeBusinessId, data.userProfile?.defaultCurrency, inPeriod]);
-
-  // Calculate P&L aggregates
   const pnlStats = useMemo(() => {
-    const recoveredExpenses = filteredExpenses.filter(item => item.billedDocumentId && revenueSummary.settledDocIds.has(item.billedDocumentId));
-    const recoveredExpenseTotal = recoveredExpenses.reduce((sum, item) => sum + item.amount, 0);
-    const totalExpenses = filteredExpenses.reduce((sum, item) => sum + claimableOf(item), 0) - recoveredExpenseTotal;
-    const inputVat = filteredExpenses
-      .filter(item => item.isVatClaimable !== false)
-      .reduce((sum, item) => sum + claimableVatOf(item), 0);
-    
-    const taxDeductibleTotal = filteredExpenses
-      .filter(item => item.isTaxDeductible !== false)
-      .reduce((sum, item) => sum + claimableOf(item), 0);
-
-    const totalRevenue = revenueSummary.totalRevenue;
-    const outputVat = revenueSummary.outputVat;
-    const netProfit = totalRevenue - totalExpenses;
-    const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
-    const netVatPayable = Math.max(0, outputVat - inputVat);
-
-    // Group expenses by category
+    const totalRevenue = incomeFig.value;
+    const totalExpenses = expensesFig.value;
+    const netProfit = profitFig.value;
+    const taxDeductibleTotal = inPeriodOnly.filter(item => item.isTaxDeductible !== false).reduce((sum, item) => sum + claimableOf(item), 0);
     const categoryTotals: Record<string, number> = {};
-    filteredExpenses.forEach(item => {
-      categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
-    });
-
-    // Top expense category
-    let topCat = 'None';
-    let topCatAmt = 0;
-    Object.entries(categoryTotals).forEach(([cat, amt]) => {
-      if (amt > topCatAmt) {
-        topCat = cat;
-        topCatAmt = amt;
-      }
-    });
-
-    // Top vendors
+    inPeriodOnly.forEach(item => { categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount; });
+    let topCat = 'None', topCatAmt = 0;
+    Object.entries(categoryTotals).forEach(([cat, amt]) => { if (amt > topCatAmt) { topCat = cat; topCatAmt = amt; } });
     const vendorTotals: Record<string, number> = {};
-    filteredExpenses.forEach(item => {
-      vendorTotals[item.vendor] = (vendorTotals[item.vendor] || 0) + item.amount;
-    });
-
-    const topVendors = Object.entries(vendorTotals)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-
-    const periodLabels: Record<string, string> = {
-      this_month: 'This month',
-      last_month: 'Last month',
-      quarter: 'This quarter',
-      ytd: `${new Date().getFullYear()} year to date`,
-      all: 'All time'
-    };
-
+    inPeriodOnly.forEach(item => { vendorTotals[item.vendor] = (vendorTotals[item.vendor] || 0) + item.amount; });
+    const topVendors = Object.entries(vendorTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
     return {
-      totalRevenue,
-      totalExpenses,
-      netProfit,
-      profitMargin,
-      outputVat,
-      inputVat,
-      netVatPayable,
-      taxDeductibleTotal,
-      categoryTotals,
-      topExpenseCategory: topCat,
-      topVendors,
-      reimbursed: revenueSummary.reimbursed,
-      recoveredExpenseTotal,
-      periodLabel: periodLabels[periodFilter] || 'Selected period'
+      totalRevenue, totalExpenses, netProfit,
+      profitMargin: totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0,
+      outputVat: vatFig.outputVat, inputVat: vatFig.inputVat, netVatPayable: vatFig.net,
+      taxDeductibleTotal, categoryTotals, topExpenseCategory: topCat, topVendors,
+      reimbursed: reimbursedAmt, recoveredExpenseTotal: 0,
+      periodLabel: periodLabel(periodState.period)
     };
-  }, [filteredExpenses, revenueSummary, periodFilter]);
+  }, [incomeFig, expensesFig, profitFig, vatFig, reimbursedAmt, inPeriodOnly, periodState.period]);
 
   // Handle Delete Expense
   const handleDeleteExpense = async (id: string) => {
@@ -333,54 +148,30 @@ export default function ProfitLossOverview({
         }
       />
 
-      {/* Period selector */}
-      <div role="tablist" aria-label="Period" className="flex flex-wrap gap-1">
-        {(['all', 'ytd', 'quarter', 'this_month', 'last_month'] as const).map(period => {
-          const labels = {
-            all: 'All time',
-            ytd: `${new Date().getFullYear()} to date`,
-            quarter: 'This quarter',
-            this_month: 'This month',
-            last_month: 'Last month'
-          };
-          const isActive = periodFilter === period;
-          return (
-            <button
-              key={period}
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setPeriodFilter(period)}
-              className={`h-9 px-3 rounded-lg text-sm font-medium transition-colors ${isActive ? 'bg-sky-50 text-sky-800' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-              {labels[period]}
-            </button>
-          );
-        })}
-      </div>
+      <PeriodPicker state={periodState} />
 
       {/* Key figures */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <h3 className="text-sm text-slate-600">Income</h3>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(pnlStats.totalRevenue)}</p>
-          <p className="mt-2 text-sm text-slate-600">
-            Paid invoices and receipts{pnlStats.reimbursed > 0 ? `. Excludes ${formatMoney(pnlStats.reimbursed)} of costs clients paid back.` : ''}
-          </p>
+          <div className="mt-1"><FigureValue figure={incomeFig} /></div>
+          {pnlStats.reimbursed > 0 && <p className="mt-2 text-xs text-slate-600">Excludes {formatMoney(pnlStats.reimbursed)} of costs clients paid back.</p>}
         </Card>
         <Card>
           <h3 className="text-sm text-slate-600">Expenses</h3>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(pnlStats.totalExpenses)}</p>
-          <p className="mt-2 text-sm text-slate-600">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'expense' : 'expenses'}</p>
+          <div className="mt-1"><FigureValue figure={expensesFig} /></div>
+          <p className="mt-2 text-xs text-slate-600">{plural(inPeriodOnly.length, 'expense')}</p>
         </Card>
         <Card>
           <h3 className="text-sm text-slate-600">Net profit</h3>
-          <p className={`mt-1 text-2xl font-semibold num ${pnlStats.netProfit < 0 ? 'text-red-700' : 'text-slate-900'}`}>{formatMoney(pnlStats.netProfit)}</p>
-          <p className="mt-2 text-sm text-slate-600 num">Margin {pnlStats.profitMargin.toFixed(1)}%</p>
+          <div className={`mt-1 ${pnlStats.netProfit < 0 ? 'text-red-700' : ''}`}><FigureValue figure={profitFig} className={`text-2xl font-semibold num ${pnlStats.netProfit < 0 ? 'text-red-700' : 'text-slate-900'}`} /></div>
+          <p className="mt-2 text-xs text-slate-600 num">Margin {pnlStats.profitMargin.toFixed(1)}%</p>
         </Card>
         <Card>
           <h3 className="text-sm text-slate-600">VAT {pnlStats.netVatPayable < 0 ? 'refundable' : 'owed'}</h3>
           <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(Math.abs(pnlStats.netVatPayable))}</p>
-          <p className="mt-2 text-sm text-slate-600 num">VAT you paid on costs: {formatMoney(pnlStats.inputVat)}</p>
+          <p className="mt-2 text-xs text-slate-600">VAT on money received less VAT on costs · {periodLabel(periodState.period)} · {incomeFig.currency}</p>
+          <p className="mt-1 text-xs text-slate-600 num">VAT you paid on costs: {formatMoney(pnlStats.inputVat)}</p>
         </Card>
       </div>
 

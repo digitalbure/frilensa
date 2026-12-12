@@ -238,7 +238,7 @@ function incomeParts(c: Ctx) {
   const received = receivedIncome(c.data.documents, c.data.transactions, { businessId: c.businessId || undefined, baseCurrency: home, customExchangeRates: ratesOf(c) });
   const paidDocIds = new Set<string>(), settledDocIds = new Set<string>();
   const records: FigureRecord[] = [];
-  let outputVat = 0;
+  let outputVat = 0, reimbursed = 0;
   for (const l of received) {
     paidDocIds.add(l.docId);
     if (l.settles) settledDocIds.add(l.docId);
@@ -251,6 +251,7 @@ function incomeParts(c: Ctx) {
       amount: r2(l.homeAmount - recovered), foreign: foreignOf(l)
     });
     outputVat += l.vatHome;
+    reimbursed += recovered;
   }
   for (const tx of c.data.transactions || []) {
     if (tx.amount > 0 && !isOwnerLine(tx) && (!c.businessId || tx.businessId === c.businessId)) {
@@ -261,8 +262,11 @@ function incomeParts(c: Ctx) {
       }
     }
   }
-  return { records, outputVat: r2(outputVat), settledDocIds };
+  return { records, outputVat: r2(outputVat), reimbursed: r2(reimbursed), settledDocIds };
 }
+
+/** Costs clients paid back in the period (left out of income and of expenses). */
+export function reimbursedCosts(c: Ctx): number { return incomeParts(c).reimbursed; }
 
 /** Income for the period on the cash basis, before costs. */
 export function income(c: Ctx): Figure {
