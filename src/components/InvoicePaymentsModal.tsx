@@ -6,6 +6,7 @@ import { paymentsOf } from '../lib/documentPayments';
 import { editPayment, removePayment, ledgerEntryFor } from '../lib/paymentEdits';
 import { VAT_TREATMENTS, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
 import { appConfirm } from '../lib/appConfirm';
+import { findLedgerCandidates, linkPaymentToLedger, unlinkPaymentFromLedger } from '../lib/ledgerGaps';
 
 const METHODS = ['Vodafone M-PAiSA', 'Digicel MyCash', 'Westpac Fiji Bank Transfer', 'BSP Fiji Bank Transfer', 'ANZ Fiji Bank Transfer', 'HFC Bank Transfer', 'Credit / Debit Card', 'Cash / Cheque', 'Direct Bank Deposit', 'PayPal / Payoneer'];
 const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -17,6 +18,8 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
   const [form, setForm] = useState({ date: '', amount: '', method: '', reference: '', accountId: '', vat: 'standard' as VatTreatment });
   const [error, setError] = useState('');
   const [showLog, setShowLog] = useState(false);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [pick, setPick] = useState('');
   const home = data.userProfile.defaultCurrency || 'FJD';
   const cur = doc?.currency || home;
   const accounts = useMemo(() => (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === doc?.businessId)), [data.bankAccounts, doc?.businessId]);
@@ -91,7 +94,26 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
                       <p className="font-medium text-slate-900 tabular-nums">{fmt(p.amount, cur)} <span className="font-normal text-slate-500">on {p.date}</span></p>
                       <p className="text-slate-500">{p.method || 'No method'} · {accountName(tx?.accountId)}{p.reference ? ` · Ref ${p.reference}` : ''}</p>
                       <p className="text-slate-500">{tx ? `VAT: ${VAT_TREATMENTS.find(t => t.id === ((tx.vatTreatment as VatTreatment) || invoiceTreatment(doc)))?.label || 'Standard rate'}` : 'No ledger line, so no VAT recorded'}</p>
-                      <p className="text-slate-500">{tx ? 'In your ledger' : 'Not in your ledger'}{receipt ? ` · Receipt ${receipt.documentNumber}${receipt.status === 'cancelled' ? ' (voided)' : ''}` : ''}</p>
+                      <p className="text-slate-500" data-testid="payment-ledger-state">{tx ? `In your ledger: ${(tx.date || '').slice(0, 10)} · ${home} ${tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${tx.description ? ` · ${tx.description}` : ''}` : 'Not in your ledger'}{receipt ? ` · Receipt ${receipt.documentNumber}${receipt.status === 'cancelled' ? ' (voided)' : ''}` : ''}</p>
+                      {tx ? (
+                        <button type="button" onClick={() => { setError(''); onUpdateData(unlinkPaymentFromLedger(data, doc.id, p.id)); }} className="text-xs text-slate-500 underline cursor-pointer">Unlink from this ledger line</button>
+                      ) : linking === p.id ? (() => {
+                        const near = findLedgerCandidates(data, doc, p, 45);
+                        const others = (data.transactions || []).filter(t => t.amount > 0 && !t.ownerEntry && !t.expenseId && !t.documentId && !t.paymentId && (!t.businessId || t.businessId === doc.businessId) && !near.some(c => c.txId === t.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 25);
+                        return (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <select aria-label="Ledger line to link" value={pick} onChange={e => setPick(e.target.value)} className="h-9 border border-slate-300 rounded-lg px-2 text-sm bg-white max-w-full">
+                              <option value="">Choose a ledger line…</option>
+                              {near.length > 0 && <optgroup label="Looks like this payment">{near.map(c => <option key={c.txId} value={c.txId}>{c.txDate} · {c.txAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} · {c.txDescription.slice(0, 40)}</option>)}</optgroup>}
+                              <optgroup label="Other money-in lines">{others.map(t => <option key={t.id} value={t.id}>{(t.date || '').slice(0, 10)} · {t.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} · {(t.description || '').slice(0, 40)}</option>)}</optgroup>
+                            </select>
+                            <button type="button" disabled={!pick} onClick={() => { const r = linkPaymentToLedger(data, doc.id, p.id, pick); if (r.error) { setError(r.error); return; } setError(''); onUpdateData(r.data); setLinking(null); setPick(''); }} className="h-9 px-3 rounded-lg bg-sky-700 disabled:opacity-50 text-white text-sm font-medium cursor-pointer">Link</button>
+                            <button type="button" onClick={() => { setLinking(null); setPick(''); }} className="text-sm text-slate-500 cursor-pointer">Cancel</button>
+                          </div>
+                        );
+                      })() : (
+                        <button type="button" onClick={() => { setLinking(p.id); setPick(''); }} className="text-sm font-medium text-sky-800 cursor-pointer">Link to an existing ledger line</button>
+                      )}
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <button type="button" onClick={() => start(p)} aria-label={`Edit payment of ${fmt(p.amount, cur)}`} className="p-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"><Pencil className="w-4 h-4" /></button>

@@ -2,11 +2,44 @@ import type { CRMData, CRMDocument, DocumentPayment, Transaction } from '../type
 import { paymentsOf, round2, TOLERANCE } from './documentPayments';
 import { invoiceTreatment, isInvoicePaymentLine, paymentVatShare } from './vatTreatment';
 import { convertCurrency } from './currencies';
+import { ledgerEntryFor } from './paymentEdits';
 
 // Paid invoices that never reached the Ledger (a status changed by hand, or an old import) are found here and can be
 // added with one press. Nothing is changed on its own: `findLedgerGaps` only reports, `addMissingLedgerEntries` adds.
 
-export interface LedgerGap { docId: string; number: string; client?: string; currency: string; paid: number; inLedger: number; missing: number; payments: number }
+export interface LedgerMatch {
+  paymentId: string; paymentDate: string; paymentAmount: number;
+  txId: string; txDate: string; txAmount: number; txDescription: string;
+  /** 'yes': the line names the same client; 'unknown': the line has no client, so only amount and date agree. */
+  client: 'yes' | 'unknown';
+}
+export interface LedgerGap {
+  docId: string; number: string; client?: string; currency: string; paid: number; inLedger: number; missing: number; payments: number;
+  /** Existing Ledger lines that may already record a payment that has none. Review them before adding anything. */
+  matches: LedgerMatch[];
+}
+
+/** How many days apart a hand-entered line and the payment may be and still count as the same money. */
+export const MATCH_DAYS = 7;
+const dayDiff = (a: string, b: string) => Math.abs(Date.parse(a.slice(0, 10)) - Date.parse(b.slice(0, 10))) / 86_400_000;
+
+/**
+ * Ledger lines entered by hand that may already record this payment: money in, not tied to any invoice or payment,
+ * the same amount (in the invoice's currency, or what reached the account), within a week, for the same business and,
+ * when the line names one, the same client.
+ */
+export function findLedgerCandidates(data: CRMData, d: CRMDocument, p: DocumentPayment, windowDays = MATCH_DAYS): LedgerMatch[] {
+  const out: LedgerMatch[] = [];
+  for (const t of data.transactions || []) {
+    if (t.amount <= 0 || t.ownerEntry || t.expenseId || t.documentId || t.paymentId || t.category === 'Provisional Tax Withheld') continue;
+    if (t.businessId && d.businessId && t.businessId !== d.businessId) continue;
+    if (t.clientId && d.clientId && t.clientId !== d.clientId) continue;
+    const sameAmount = Math.abs((t.originalAmount ?? t.amount) - p.amount) <= 0.01 || (p.amountHome !== undefined && Math.abs(t.amount - p.amountHome) <= 0.01);
+    if (!sameAmount || dayDiff(t.date || '', p.date) > windowDays) continue;
+    out.push({ paymentId: p.id, paymentDate: p.date, paymentAmount: p.amount, txId: t.id, txDate: (t.date || '').slice(0, 10), txAmount: t.amount, txDescription: t.description || '', client: t.clientId && t.clientId === d.clientId ? 'yes' : 'unknown' });
+  }
+  return out.sort((a, b) => dayDiff(a.txDate, p.date) - dayDiff(b.txDate, p.date));
+}
 
 const ids = (t: Transaction) => (t.documentId || '').split(',').map(s => s.trim()).filter(Boolean);
 
@@ -33,17 +66,19 @@ export function findLedgerGaps(data: CRMData, businessId?: string | null): Ledge
     if (businessId && d.businessId !== businessId) continue;
     const g = gapFor(data, d, byDoc);
     if (!g) continue;
+    const matches = paymentsOf(d).filter(p => !p.transactionId && p.amount > 0 && !ledgerEntryFor(data, d, p)).flatMap(p => findLedgerCandidates(data, d, p));
     out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD',
-      paid: g.paid, inLedger: g.inLedger, missing: g.missing, payments: paymentsOf(d).length });
+      paid: g.paid, inLedger: g.inLedger, missing: g.missing, payments: paymentsOf(d).length, matches });
   }
   return out;
 }
 
 /** Adds the missing Ledger entries (one per payment that has none) for the given invoices, or for every gap found. */
-export function addMissingLedgerEntries(data: CRMData, only?: string[]): { data: CRMData; added: number } {
+export function addMissingLedgerEntries(data: CRMData, only?: string[], opts: { addAnyway?: string[] } = {}): { data: CRMData; added: number; skippedForReview: number } {
   const home = data.userProfile?.defaultCurrency || 'FJD';
   let transactions = data.transactions || [];
-  let added = 0;
+  let added = 0, skippedForReview = 0;
+  const anyway = new Set(opts.addAnyway || []);
   const documents = data.documents.map(d => {
     if (only && !only.includes(d.id)) return d;
     const g = gapFor({ ...data, transactions }, d);
@@ -57,6 +92,10 @@ export function addMissingLedgerEntries(data: CRMData, only?: string[]): { data:
     const sorted = payments.filter(p => !p.transactionId && p.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
     for (const p of sorted) {
       if (remaining <= TOLERANCE) break;
+      // A line already linked to this invoice (same amount, within a week) is this payment's own line.
+      if (ledgerEntryFor({ ...data, transactions }, d, p)) continue;
+      // A hand-entered line may already record this payment: never add a second one without being told to.
+      if (!anyway.has(p.id) && findLedgerCandidates({ ...data, transactions }, d, p).length) { skippedForReview++; continue; }
       const amt = round2(Math.min(p.amount, remaining));
       const homeAmt = round2(docCur === home ? amt : (p.amountHome !== undefined && p.amount > 0 ? p.amountHome * (amt / p.amount) : amt * rate));
       const id = `tx-gap-${d.id}-${p.id}`.slice(0, 120);
@@ -74,7 +113,7 @@ export function addMissingLedgerEntries(data: CRMData, only?: string[]): { data:
     return { ...d, payments };
   });
   Object.values(documents).forEach(d => { if ((d as any).payments === undefined) delete (d as any).payments; });
-  return { data: added ? { ...data, documents, transactions } : data, added };
+  return { data: added ? { ...data, documents, transactions } : data, added, skippedForReview };
 }
 
 export interface PaymentVatMismatch { txId: string; docId: string; number: string; date: string; amount: number; recorded: number; correct: number }
@@ -99,8 +138,9 @@ export function findPaymentVatMismatches(data: CRMData): PaymentVatMismatch[] {
 }
 
 /** Sets the VAT on those lines to the payment's share, and records the treatment they follow. Changes nothing else. */
-export function fixPaymentLineVat(data: CRMData): { data: CRMData; fixed: number } {
-  const bad = new Map(findPaymentVatMismatches(data).map(m => [m.txId, m]));
+export function fixPaymentLineVat(data: CRMData, onlyTxIds?: string[]): { data: CRMData; fixed: number } {
+  const only = onlyTxIds ? new Set(onlyTxIds) : null;
+  const bad = new Map(findPaymentVatMismatches(data).filter(m => !only || only.has(m.txId)).map(m => [m.txId, m]));
   if (!bad.size) return { data, fixed: 0 };
   const docs = new Map((data.documents || []).map(d => [d.id, d]));
   const transactions = (data.transactions || []).map(t => {
@@ -108,4 +148,58 @@ export function fixPaymentLineVat(data: CRMData): { data: CRMData; fixed: number
     return m ? { ...t, vatAmount: m.correct, vatTreatment: t.vatTreatment ?? invoiceTreatment(docs.get(m.docId)!) } : t;
   });
   return { data: { ...data, transactions }, fixed: bad.size };
+}
+
+
+/** Links a payment to an existing Ledger line, both ways (the payment points to the line, the line to the invoice and payment). Changes no amount. */
+export function linkPaymentToLedger(data: CRMData, docId: string, paymentId: string, txId: string): { data: CRMData; error?: string } {
+  const doc = data.documents.find(d => d.id === docId);
+  const tx = (data.transactions || []).find(t => t.id === txId);
+  if (!doc || doc.type !== 'invoice') return { data, error: 'That invoice was not found.' };
+  if (!tx) return { data, error: 'That Ledger line was not found.' };
+  const p = paymentsOf(doc).find(x => x.id === paymentId);
+  if (!p) return { data, error: 'That payment was not found.' };
+  if (tx.documentId && tx.documentId !== docId) return { data, error: 'That Ledger line is already linked to another invoice.' };
+  if (tx.paymentId && tx.paymentId !== paymentId) return { data, error: 'That Ledger line is already linked to another payment.' };
+  const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => x.id === paymentId ? { ...x, transactionId: txId, ledgered: true, amountHome: x.amountHome ?? tx.amount } : x) });
+  const transactions = (data.transactions || []).map(t => t.id !== txId ? t : { ...t, documentId: docId, paymentId, businessId: t.businessId || doc.businessId, clientId: t.clientId || doc.clientId, projectId: t.projectId || doc.projectId });
+  return { data: { ...data, documents, transactions } };
+}
+
+/** Takes the link off again. The Ledger line and the payment both stay. */
+export function unlinkPaymentFromLedger(data: CRMData, docId: string, paymentId: string): CRMData {
+  const doc = data.documents.find(d => d.id === docId);
+  const p = doc && paymentsOf(doc).find(x => x.id === paymentId);
+  if (!doc || !p?.transactionId) return data;
+  const txId = p.transactionId;
+  const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => { if (x.id !== paymentId) return x; const { transactionId, ...rest } = x; return { ...rest, ledgered: false }; }) });
+  const transactions = (data.transactions || []).map(t => { if (t.id !== txId) return t; const { documentId, paymentId: _p, ...rest } = t; return rest as Transaction; });
+  return { ...data, documents, transactions };
+}
+
+export interface LedgerMismatch { docId: string; number: string; client?: string; currency: string; received: number; inLedger: number; difference: number; kind: 'over' | 'under' }
+
+/**
+ * Invoices whose linked Ledger lines don't add up to what was received on them. A missing line is a gap
+ * (see findLedgerGaps); this finds lines that add up to more or less than the payments, so a typo or a
+ * double entry shows. Lines shared by several invoices are left alone.
+ */
+export function findLedgerMismatches(data: CRMData, businessId?: string | null): LedgerMismatch[] {
+  const out: LedgerMismatch[] = [];
+  const byDoc = new Map<string, Transaction[]>();
+  for (const t of data.transactions || []) for (const id of ids(t)) { const l = byDoc.get(id); if (l) l.push(t); else byDoc.set(id, [t]); }
+  const clientName = new Map((data.clients || []).map(c => [c.id, c.name]));
+  for (const d of data.documents || []) {
+    if (d.type !== 'invoice' || (d.status !== 'paid' && d.status !== 'partial')) continue;
+    if (businessId && d.businessId !== businessId) continue;
+    const linked = (byDoc.get(d.id) || []).filter(t => t.category !== 'Provisional Tax Withheld');
+    if (!linked.length || linked.some(t => ids(t).length > 1)) continue;
+    const received = round2(paymentsOf(d).reduce((s, p) => s + p.amount, 0));
+    const inLedger = round2(linked.reduce((s, t) => s + (t.originalAmount ?? t.amount), 0));
+    const diff = round2(inLedger - received);
+    // Under by a whole payment is a gap, not a mismatch.
+    if (Math.abs(diff) <= 0.01 || (diff < 0 && gapFor(data, d, byDoc))) continue;
+    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD', received, inLedger, difference: diff, kind: diff > 0 ? 'over' : 'under' });
+  }
+  return out;
 }

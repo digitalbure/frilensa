@@ -16,7 +16,7 @@ export default function ReleaseNotes() {
         </div>
         <div className="flex items-center gap-2">
           <span className="bg-emerald-50 text-emerald-700 text-[9px] font-extrabold px-2 py-0.5 rounded-full border border-emerald-100 font-mono">
-            v{__APP_VERSION__} (Build {__BUILD_DATE__})
+            v{__APP_VERSION__} (Build {__BUILD_DATE__}{typeof __BUILD_COMMIT__ === 'string' && __BUILD_COMMIT__ !== 'unknown' ? ` · ${__BUILD_COMMIT__}` : ''})
           </span>
           <button
             type="button"

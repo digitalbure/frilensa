@@ -600,8 +600,14 @@ Extract all billing and purchase details as a JSON object:
         serviceType = "",
         amount = 0,
         businessType = "studio",
-        vatRate = 12.5
+        vatRate = 12.5,
+        kind = "expense"
       } = req.body;
+
+      // These suggestions are spending categories only; a money-in entry never gets one.
+      if (kind === "income") {
+        return res.json({ category: null, confidence: 0, reason: "No suggestion for money-in entries.", isFallback: true });
+      }
 
       if (!description && !vendor && !serviceType) {
         return res.status(400).json({ error: "Add a description, vendor or service type first." });

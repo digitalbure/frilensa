@@ -861,6 +861,7 @@ export interface Transaction {
   bankFee?: number; // Bank wire or intermediary deduction in home currency
   netReceived?: number; // Net amount after deductions in home currency
   documentId?: string; // Linked invoice/quote/receipt ID
+  paymentId?: string; // the payment on that invoice this line records (set when linked, so the link shows both ways)
   expenseId?: string; // the bill this entry pays (bill payments)
   ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
   takings?: boolean; // cash, card or mobile money sales recorded without an invoice (Record takings)

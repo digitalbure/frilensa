@@ -27,6 +27,11 @@ DATABASE="${DATABASE:-ai-studio-fijifreelancercr-488dac79-8760-4f11-adaa-51019cc
 VERSION="$(node -p "require('./package.json').version")"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 
+# The version label must change with every release: refuse to deploy changes that aren't in one.
+if [[ "${ALLOW_UNRELEASED:-}" != "1" ]]; then
+  node scripts/check-version.mjs --for-deploy || { echo "Not deploying. (ALLOW_UNRELEASED=1 skips this check.)"; exit 1; }
+fi
+
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 confirm() { read -r -p "$1 [y/N] " reply; [[ "$reply" =~ ^[Yy]$ ]] || { echo "Stopped."; exit 1; }; }
 
