@@ -721,6 +721,7 @@ export interface CRMData {
   aiConversations?: AiConversationSession[]; // Past conversation records and transcripts
   aiMemories?: AiMemoryItem[]; // Persistent long-term business knowledge & memories
   contractors?: import('./lib/withholding').Contractor[]; // people the business pays for services (provisional tax)
+  vatFilings?: import('./lib/vatFilings').VatFiling[]; // VAT periods the person marked as filed with FRCS
   ptRemittances?: import('./lib/withholding').PtRemittance[]; // provisional tax paid to FRCS, by month
   employees?: import('./lib/payroll').Employee[]; // people on the payroll (PAYE and FNPF)
   payRuns?: import('./lib/payroll').PayRun[]; // pay runs with each employee's pay line

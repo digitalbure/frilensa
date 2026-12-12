@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { booksHealth } from '../src/lib/booksHealth';
+
+const base: any = {
+  activeBusinessId: 'b1', clients: [], transactions: [], bankAccounts: [],
+  userProfile: { defaultVatRate: 12.5, defaultCurrency: 'FJD' },
+  businesses: [{ id: 'b1', name: 'Acme', address: 'Suva', tin: '123' }],
+  documents: [{ id: 'd1', businessId: 'b1', type: 'invoice', status: 'sent', issueDate: '2026-10-01', dueDate: '2026-10-15', documentNumber: 'INV-1' }],
+  expenses: [{ id: 'e1', businessId: 'b1', amount: 250, isVatClaimable: true, date: '2026-10-02' }],
+};
+const ids = (d: any) => booksHealth(d, 'b1', '2026-12-12').map(g => g.id).sort();
+assert.deepEqual(ids(base), ['accounts', 'overdue', 'receipts', 'vat']);
+assert.deepEqual(booksHealth(base, undefined, '2026-12-12'), []);
+const noVat = { ...base, userProfile: { ...base.userProfile, defaultVatRate: 0 } };
+assert.ok(!ids(noVat).includes('vat'));
+const noTin = { ...base, businesses: [{ id: 'b1', name: 'Acme', address: '', tin: '' }] };
+assert.ok(ids(noTin).includes('details'));
+console.log('booksHealth tests passed');

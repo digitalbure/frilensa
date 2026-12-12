@@ -6,6 +6,7 @@ import { AlertTriangle, Download, Printer, FileSpreadsheet } from 'lucide-react'
 import type { CRMData } from '../types';
 import { computeVatReturn, vatPeriod, type VatBasis } from '../lib/vatReturn';
 import { todayIn } from '../lib/retainers';
+import { latestUnfiledPeriod, isFiled, markFiled, unmarkFiled } from '../lib/vatFilings';
 import FiscalNoticeCard from './FiscalNoticeCard';
 import Card from './ui/Card';
 import Button from './ui/Button';
@@ -29,10 +30,15 @@ const PERIODS: { id: PeriodKind; label: string }[] = [
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** Bookkeeping → VAT return: the figures for a VAT period, the lines behind them, and CSV exports. */
-export default function VatReturnView({ data }: { data: CRMData }) {
+export default function VatReturnView({ data, onUpdateData }: { data: CRMData; onUpdateData?: (d: CRMData) => void }) {
   const today = todayIn();
-  const [periodKind, setPeriodKind] = useState<PeriodKind>('last_month');
-  const [custom, setCustom] = useState(() => vatPeriod('last_month', today));
+  // Open on the current business's latest period not yet marked filed (last month when there is nothing to go on).
+  const startBusiness = data.activeBusinessId || (data.businesses.length === 1 ? data.businesses[0]?.id : '') || '';
+  const startPeriod = (startBusiness && latestUnfiledPeriod(data, startBusiness, today)) || vatPeriod('last_month', today);
+  const lastMonth = vatPeriod('last_month', today);
+  const startsOnLastMonth = startPeriod.from === lastMonth.from && startPeriod.to === lastMonth.to;
+  const [periodKind, setPeriodKind] = useState<PeriodKind>(startsOnLastMonth ? 'last_month' : 'custom');
+  const [custom, setCustom] = useState(() => startPeriod);
   const [basis, setBasis] = useState<VatBasis>('invoice');
   const [businessId, setBusinessId] = useState<string>(data.activeBusinessId || (data.businesses.length > 1 ? '' : (data.businesses[0]?.id || '')));
   const [showLines, setShowLines] = useState(false);
@@ -118,6 +124,21 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
             <TypedDateInput aria-label="From" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value }))} className={`${field} !w-auto`} />
             <span>to</span>
             <TypedDateInput aria-label="To" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value }))} className={`${field} !w-auto`} />
+          </div>
+        )}
+        {validPeriod && businessId && onUpdateData && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            {isFiled(data, businessId, period) ? (
+              <>
+                <span className="text-emerald-700 font-medium">Marked as filed with FRCS</span>
+                <button type="button" onClick={() => onUpdateData(unmarkFiled(data, businessId, period))} className="text-slate-500 underline cursor-pointer">Undo</button>
+              </>
+            ) : (
+              <>
+                <Button variant="secondary" onClick={() => onUpdateData(markFiled(data, businessId, period))}>I've filed this period</Button>
+                <span className="text-slate-500">Only a note for you. Frilensa doesn't file, and the next time you open this page it starts on the next period.</span>
+              </>
+            )}
           </div>
         )}
         <p className="text-sm text-slate-500 mt-3">

@@ -1,0 +1,68 @@
+import type { CRMData } from '../types';
+import { findLedgerGaps, findPaymentVatMismatches } from './ledgerGaps';
+import { latestUnfiledPeriod } from './vatFilings';
+
+// "Books health" on Home: the gaps in this business's books, in plain words, each with one button.
+// `fix` gaps are changed by the app only after the person confirms; `open` gaps take them to the place to look.
+// Nothing here changes data by itself.
+
+export type HealthTab = 'billing' | 'services' | 'settings';
+export interface HealthGap {
+  id: string;
+  title: string;
+  detail: string;
+  count: number;
+  action: { kind: 'fix'; label: string } | { kind: 'open'; label: string; tab: HealthTab };
+}
+
+export const RECEIPT_MIN_AMOUNT = 100;
+
+export function booksHealth(data: CRMData, businessId: string | undefined, today: string): HealthGap[] {
+  if (!businessId) return [];
+  const biz = data.businesses.find(b => b.id === businessId);
+  const gaps: HealthGap[] = [];
+
+  const ledger = findLedgerGaps(data, businessId);
+  if (ledger.length) gaps.push({ id: 'ledger', count: ledger.length,
+    title: `${ledger.length} paid invoice${ledger.length === 1 ? ' is' : 's are'} not in your Ledger`,
+    detail: 'The money is recorded as received but your balances and reports leave it out.',
+    action: { kind: 'fix', label: ledger.length === 1 ? 'Add it to the Ledger' : `Add all ${ledger.length} to the Ledger` } });
+
+  const vatBad = findPaymentVatMismatches(data);
+  if (vatBad.length) gaps.push({ id: 'paymentVat', count: vatBad.length,
+    title: `${vatBad.length} payment${vatBad.length === 1 ? ' shows' : 's show'} too much VAT`,
+    detail: 'Part payments carry the whole invoice\'s VAT instead of their share.',
+    action: { kind: 'fix', label: 'Correct the VAT' } });
+
+  if (biz && (!biz.name?.trim() || !biz.address?.trim() || !(biz.tin?.trim() || data.userProfile?.tin?.trim()))) gaps.push({ id: 'details', count: 1,
+    title: 'Your business details are incomplete',
+    detail: 'Name, address and TIN appear on every invoice and VAT return.',
+    action: { kind: 'open', label: 'Fill them in', tab: 'settings' } });
+
+  const accounts = (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === businessId));
+  if (!accounts.length && (data.documents || []).some(d => d.businessId === businessId)) gaps.push({ id: 'accounts', count: 1,
+    title: 'No bank, cash or mobile-money account set up',
+    detail: 'Add where your money sits so balances and the journal can show it.',
+    action: { kind: 'open', label: 'Add an account', tab: 'services' } });
+
+  const noReceipt = (data.expenses || []).filter(e => e.businessId === businessId && Math.abs(e.amount) >= RECEIPT_MIN_AMOUNT && !e.receiptImage && !e.receiptFile && !e.bill && e.isVatClaimable !== false);
+  if (noReceipt.length) gaps.push({ id: 'receipts', count: noReceipt.length,
+    title: `${noReceipt.length} expense${noReceipt.length === 1 ? '' : 's'} claiming VAT without a receipt`,
+    detail: `FRCS can ask for the receipt behind any VAT you claim. Shown for expenses of ${RECEIPT_MIN_AMOUNT} or more.`,
+    action: { kind: 'open', label: 'Add receipts', tab: 'services' } });
+
+  const overdue = (data.documents || []).filter(d => d.businessId === businessId && d.type === 'invoice' && (d.status === 'sent' || d.status === 'partial') && d.dueDate && d.dueDate < today);
+  if (overdue.length) gaps.push({ id: 'overdue', count: overdue.length,
+    title: `${overdue.length} invoice${overdue.length === 1 ? ' is' : 's are'} overdue`,
+    detail: 'Past the due date and not fully paid.',
+    action: { kind: 'open', label: 'See overdue invoices', tab: 'billing' } });
+
+  const vatRegistered = (data.userProfile?.defaultVatRate ?? 0) > 0;
+  const unfiled = vatRegistered ? latestUnfiledPeriod(data, businessId, today) : null;
+  if (unfiled) gaps.push({ id: 'vat', count: 1,
+    title: 'A VAT period is not marked as filed',
+    detail: `${unfiled.from} to ${unfiled.to}. Open the VAT return, check the figures and mark it filed once you've filed with FRCS.`,
+    action: { kind: 'open', label: 'Open the VAT return', tab: 'services' } });
+
+  return gaps;
+}

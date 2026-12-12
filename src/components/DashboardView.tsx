@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { allowAnother } from '../lib/billingClient';
 import FigureValue from './FigureValue';
 import RateReviewCard from './RateReviewCard';
+import BooksHealthCard from './BooksHealthCard';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { collected as collectedFigure, outstanding as outstandingFigure, pnlVat, periodLabel } from '../lib/figures';
 import InboxPanel from './InboxPanel';
@@ -480,6 +481,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       <FirstWeekCard data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />
 
       {/* Client actions waiting on the consultant */}
+      <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={tab => onNavigateToTab(tab)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}
 

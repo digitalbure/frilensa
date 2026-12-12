@@ -1066,7 +1066,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             exit={{ opacity: 0, y: -5 }}
             transition={{ duration: 0.15 }}
           >
-            <VatReturnView data={data} />
+            <VatReturnView data={data} onUpdateData={onUpdateData} />
           </motion.div>
         ) : activeSubTab === 'pnl' ? (
           <motion.div
