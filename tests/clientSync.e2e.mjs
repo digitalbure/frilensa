@@ -154,6 +154,17 @@ await check('nothing from shared books is kept on the device', async () => {
 });
 lib.setSharedWorkspace(null);
 
+await check('a payment keeps its account and home amount through save and reload', async () => {
+  await lib.signInWithEmailAndPassword(lib.auth, email, 'secret123');
+  const loaded = (await lib.loadConsultantData()).data;
+  const withPay = { ...loaded, documents: [...loaded.documents, { id: 'dpay', updatedAt: '2026-10-02T00:00:00.000Z', type: 'invoice', status: 'paid', total: 10, clientId: 'c1', businessId: 'b1', items: [], payments: [{ id: 'p1', date: '2026-10-02', amount: 10, amountHome: 10, accountId: 'acct-x' }] }] };
+  await lib.saveConsultantData(withPay);
+  const again = (await lib.loadConsultantData()).data;
+  const p = again.documents.find(d => d.id === 'dpay').payments[0];
+  assert.equal(p.accountId, 'acct-x');
+  assert.equal(p.amountHome, 10);
+});
+
 for (const r of results) console.log(r.join('  '));
 const failed = results.filter(r => r[0] === 'FAIL').length;
 console.log(`\n${results.length - failed}/${results.length} sync checks passed`);

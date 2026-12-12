@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { HeartPulse, ChevronRight } from 'lucide-react';
 import type { CRMData } from '../types';
 import { booksHealth, type HealthTab } from '../lib/booksHealth';
-import { addMissingLedgerEntries, applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
+import { applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
 import LedgerReviewModal from './LedgerReviewModal';
+import AddLedgerLinesModal from './AddLedgerLinesModal';
+import HomeAmountsModal from './HomeAmountsModal';
 import PaymentVatFixModal from './PaymentVatFixModal';
 import SplitDifferenceModal from './SplitDifferenceModal';
 import { appConfirm } from '../lib/appConfirm';
@@ -13,7 +15,7 @@ import { showToast } from '../lib/toast';
 export default function BooksHealthCard({ data, today, onUpdateData, onNavigateToTab }: {
   data: CRMData; today: string; onUpdateData: (d: CRMData) => void; onNavigateToTab: (tab: HealthTab, docId?: string) => void;
 }) {
-  const [modal, setModal] = useState<'ledger' | 'vat' | null>(null);
+  const [modal, setModal] = useState<'ledger' | 'vat' | 'addLines' | 'homeAmounts' | null>(null);
   const [splitDoc, setSplitDoc] = useState<string | null>(null);
   const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today), [data, today]);
   if (!gaps.length) return null;
@@ -27,12 +29,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
       showToast(`Linked ${r.linked} payment${r.linked === 1 ? '' : 's'}.`);
       return;
     }
-    if (id === 'ledger') {
-      if (!(await appConfirm('Add the missing Ledger entries for your paid invoices? Each is dated on the day the payment was recorded. Invoices with a possible match already in your Ledger are left for you to review. Nothing else changes.', { confirmLabel: 'Add to Ledger', danger: false, title: 'Add missing entries' }))) return;
-      const r = addMissingLedgerEntries(data);
-      onUpdateData(r.data);
-      showToast(`Added ${r.added} Ledger entr${r.added === 1 ? 'y' : 'ies'}.${r.skippedForReview ? ` ${r.skippedForReview} left for review.` : ''}`);
-    }
+    if (id === 'ledger') setModal('addLines');
   };
 
   return (
@@ -59,7 +56,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
               )}
             </div>
             <button type="button"
-              onClick={() => g.action.kind === 'fix' ? fix(g.id) : g.action.kind === 'review' ? setModal(g.id === 'paymentVat' ? 'vat' : 'ledger') : onNavigateToTab(g.action.tab, g.items?.[0]?.docId)}
+              onClick={() => g.action.kind === 'fix' ? fix(g.id) : g.action.kind === 'review' ? setModal(g.id === 'paymentVat' ? 'vat' : g.id === 'homeAmounts' ? 'homeAmounts' : 'ledger') : onNavigateToTab(g.action.tab, g.items?.[0]?.docId)}
               className="shrink-0 h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-medium inline-flex items-center gap-1 cursor-pointer">
               {g.action.label}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
             </button>
@@ -68,6 +65,8 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
       </ul>
       {modal === 'ledger' && <LedgerReviewModal data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
       {splitDoc && <SplitDifferenceModal data={data} docId={splitDoc} onUpdateData={onUpdateData} onClose={() => setSplitDoc(null)} />}
+      {modal === 'addLines' && <AddLedgerLinesModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
+      {modal === 'homeAmounts' && <HomeAmountsModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
       {modal === 'vat' && <PaymentVatFixModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
     </section>
   );

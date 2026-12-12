@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { setOpenDialog } from '../lib/returnTo';
+import { noEnterSubmit } from '../lib/enterGuard';
 import { feeNote } from '../lib/paymentFee';
 import TypedDateInput from './TypedDateInput';
 import { X, Pencil, Trash2 } from 'lucide-react';
@@ -15,6 +17,7 @@ const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString('en-US', { mi
 /** The payments on one invoice, each with Edit and Remove. Changes go through lib/paymentEdits (ledger, receipt, status and the audit log). */
 export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClose }: { data: CRMData; docId: string; onUpdateData: (d: CRMData) => void; onClose: () => void }) {
   const doc = data.documents.find(d => d.id === docId);
+  useEffect(() => { setOpenDialog(`payments:${docId}`); return () => setOpenDialog(null); }, [docId]);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ date: '', amount: '', method: '', reference: '', accountId: '', vat: 'standard' as VatTreatment });
   const [error, setError] = useState('');
@@ -33,7 +36,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
     const tx = ledgerEntryFor(data, doc, p);
     setError('');
     setEditing(p.id);
-    setForm({ date: p.date, amount: String(p.amount), method: p.method || '', reference: p.reference || '', accountId: tx?.accountId || '', vat: (tx?.vatTreatment as VatTreatment) || invoiceTreatment(doc) });
+    setForm({ date: p.date, amount: String(p.amount), method: p.method || '', reference: p.reference || '', accountId: tx?.accountId || p.accountId || '', vat: (tx?.vatTreatment as VatTreatment) || invoiceTreatment(doc) });
   };
   const save = (p: DocumentPayment) => {
     const r = editPayment(data, doc.id, p.id, { date: form.date, amount: parseFloat(form.amount), method: form.method, reference: form.reference, accountId: form.accountId, vatTreatment: form.vat }, { by: actor });
@@ -70,7 +73,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
             return (
               <div key={p.id} className="border border-slate-200 rounded-lg p-4">
                 {editing === p.id ? (
-                  <form onSubmit={e => { e.preventDefault(); save(p); }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <form onKeyDown={noEnterSubmit} onSubmit={e => { e.preventDefault(); save(p); }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label><span className={label}>Date</span><TypedDateInput required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className={input} /></label>
                     <label><span className={label}>Amount ({cur})</span><input type="number" step="0.01" required value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className={`${input} text-right`} /></label>
                     <label><span className={label}>Method</span><input list="pay-methods" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} className={input} /><datalist id="pay-methods">{METHODS.map(m => <option key={m} value={m} />)}</datalist></label>
@@ -93,7 +96,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 text-sm">
                       <p className="font-medium text-slate-900 tabular-nums">{fmt(p.amount, cur)} <span className="font-normal text-slate-500">on {p.date}</span></p>
-                      <p className="text-slate-500">{p.method || 'No method'} · {accountName(tx?.accountId)}{p.reference ? ` · Ref ${p.reference}` : ''}</p>
+                      <p className="text-slate-500">{p.method || 'No method'} · {accountName(tx?.accountId || p.accountId)}{p.reference ? ` · Ref ${p.reference}` : ''}</p>
                       <p className="text-slate-500">{tx ? `VAT: ${VAT_TREATMENTS.find(t => t.id === ((tx.vatTreatment as VatTreatment) || invoiceTreatment(doc)))?.label || 'Standard rate'}` : 'No ledger line, so no VAT recorded'}</p>
                       <p className="text-slate-500" data-testid="payment-ledger-state">{tx ? `In your ledger: ${(tx.date || '').slice(0, 10)} · ${home} ${tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${tx.description ? ` · ${tx.description}` : ''}` : 'Not in your ledger'}{receipt ? ` · Receipt ${receipt.documentNumber}${receipt.status === 'cancelled' ? ' (voided)' : ''}` : ''}</p>
                       {tx && feeNote(tx, home) && <p className="text-slate-500" data-testid="payment-fee-note">Received: {feeNote(tx, home)} (for reference; reports are unchanged)</p>}

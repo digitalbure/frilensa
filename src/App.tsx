@@ -86,6 +86,7 @@ function noteSignOut(reason: string) {
   try { localStorage.setItem('frilensa_last_signout', JSON.stringify({ reason, at: new Date().toISOString(), version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })); } catch { /* storage blocked */ }
 }
 import { effectiveInactivityMinutes } from './lib/inactivity';
+import { rememberReturn, takeReturn, setPendingDialog } from './lib/returnTo';
 export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
 
@@ -168,6 +169,7 @@ export default function App() {
   const canAdmin = isPlatformAdmin(authUser);
 
   // Usage stats: which screens are opened (Admin → Analytics).
+  const selectedDocIdRef = useRef<string | null>(null);
   const activeTabRef = useRef<string>('dashboard');
   // A direct link (/finance, /invoices/<id>, /?tab=services) opens that screen, also after sign-in and on refresh.
   const initialLink = useRef(parseDeepLink(window.location.pathname, window.location.search)).current;
@@ -193,6 +195,20 @@ export default function App() {
     const qs = params.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
   }, [pendingOpenDoc, cloudReady, crmData.documents]);
+
+  // After signing back in following a time-out or expired session: return to the screen, invoice and window the person was on.
+  const returnedRef = useRef(false);
+  useEffect(() => {
+    if (!isSignedIn) { returnedRef.current = false; return; }
+    if (!cloudReady || returnedRef.current) return;
+    returnedRef.current = true;
+    if (pendingOpenDoc) return;
+    const back = takeReturn();
+    if (!back || !(TABS as string[]).includes(back.tab)) return;
+    setActiveTab(back.tab as Tab);
+    if (back.docId && (crmData.documents || []).some(d => d.id === back.docId)) setSelectedDocId(back.docId);
+    if (back.dialog) setPendingDialog(back.dialog);
+  }, [cloudReady, isSignedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Session Inactivity & Auto-Logout Security States
   const [logoutReason, setLogoutReason] = useState<string | null>(null);
@@ -234,6 +250,7 @@ export default function App() {
     if (billingState?.loaded && crmDataRef.current) applyData(crmDataRef.current);
   }, [billingState, applyData]);
   useEffect(() => { activeTabRef.current = activeTab; trackScreen(activeTab); }, [activeTab]);
+  useEffect(() => { selectedDocIdRef.current = selectedDocId; }, [selectedDocId]);
   // Any screen can ask for the plan picker, e.g. on reaching a limit.
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   useEffect(() => onUpgradeRequest(reason => setUpgradeReason(reason)), []);
@@ -294,6 +311,7 @@ export default function App() {
         // version, and tell the person, so a release that logs people out can be found and fixed.
         if (!firebaseUser && activeUidRef.current && !explicitSignOutRef.current) {
           noteSignOut('session-ended');
+          rememberReturn(activeTabRef.current, selectedDocIdRef.current);
           setLogoutReason('Your session ended, so you need to sign in again. Your books are saved.');
         }
         explicitSignOutRef.current = false;
@@ -562,6 +580,8 @@ export default function App() {
       if (remainingSec <= 0) {
         // Auto-logout triggered due to idle timeout
         clearInterval(interval);
+        rememberReturn(activeTabRef.current, selectedDocIdRef.current);
+        noteSignOut(`idle-${inactivityTimeoutMinutes}m`);
         handleSignOut();
         setLogoutReason(
           `You were automatically signed out after ${inactivityTimeoutMinutes} minute${inactivityTimeoutMinutes === 1 ? '' : 's'} of inactivity.`

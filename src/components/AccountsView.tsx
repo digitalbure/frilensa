@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { noEnterSubmit } from '../lib/enterGuard';
 import TypedDateInput from './TypedDateInput';
 import { appAlert } from '../lib/appConfirm';
 import { Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, Star, X } from 'lucide-react';
@@ -147,7 +148,7 @@ function AccountForm({ initial, onCancel, onSave }: { initial: Partial<MoneyAcco
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-zinc-950/70 overflow-y-auto" role="dialog" aria-modal="true" aria-label={initial.id ? 'Edit account' : 'Add account'}>
-      <form onSubmit={submit} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl my-auto p-4 space-y-3">
+      <form onKeyDown={noEnterSubmit} onSubmit={submit} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl my-auto p-4 space-y-3">
         <div className="flex items-center justify-between"><h3 className="text-sm font-black">{initial.id ? 'Edit account' : 'Add account'}</h3>
           <button type="button" onClick={onCancel} aria-label="Close" className="p-1 rounded-full hover:bg-zinc-100"><X className="w-4 h-4" /></button></div>
         <div className="grid grid-cols-2 gap-3">

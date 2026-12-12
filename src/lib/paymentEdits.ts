@@ -103,6 +103,7 @@ export function editPayment(data: CRMData, docId: string, paymentId: string, pat
 
   const updatedPayment: DocumentPayment = { ...payment, date, amount, amountHome: newHome, ...(method ? { method } : {}), ...(reference ? { reference } : {}) };
   if (!reference) delete updatedPayment.reference;
+  if (patch.accountId !== undefined) { if (patch.accountId) updatedPayment.accountId = patch.accountId; else delete updatedPayment.accountId; }
   const after = payments.map(p => p.id === payment.id ? updatedPayment : p);
 
   let transactions = data.transactions || [];

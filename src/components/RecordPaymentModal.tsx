@@ -1,4 +1,6 @@
 import { EXTRA_KINDS, type ExtraKind } from '../lib/extraMoney';
+import { setOpenDialog } from '../lib/returnTo';
+import { noEnterSubmit } from '../lib/enterGuard';
 import React, { useState, useEffect } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { motion, AnimatePresence } from 'motion/react';
@@ -56,6 +58,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   onClose,
   onConfirmPayment
 }) => {
+  useEffect(() => { setOpenDialog(`record:${document.id}`); return () => setOpenDialog(null); }, [document.id]);
 
   const homeCurrency = data.userProfile.defaultCurrency || 'FJD';
   const docCurrency = document.currency || homeCurrency;
@@ -249,7 +252,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-left flex-1">
+          <form onKeyDown={noEnterSubmit} onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-left flex-1">
             
             {/* Multi-Currency Conversion Workspace */}
             {isForeignCurrency ? (
@@ -358,6 +361,27 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                     </div>
                     <span className="text-sm text-slate-600 mt-0.5 block">e.g. $15 telegraphic transfer fee</span>
                   </div>
+                </div>
+
+                {/* What actually reached the account: the difference from the converted amount is the bank/FX fee. */}
+                <div>
+                  <label htmlFor="pay-fjd-received" className="block text-sm font-medium text-slate-700 mb-1">
+                    {homeCurrency} received (what reached your account)
+                  </label>
+                  <input
+                    id="pay-fjd-received"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={Number.isFinite(fxResult.netReceivedHome) ? fxResult.netReceivedHome : ''}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value) || 0;
+                      if (v > grossHomeAmount) { handleGrossChange(v); setBankDeduction(0); }
+                      else setBankDeduction(Math.round((grossHomeAmount - v) * 100) / 100);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-right num font-medium text-slate-900"
+                  />
+                  <span className="text-sm text-slate-600 mt-0.5 block">Type what the bank paid in. The difference from the converted amount goes to bank fees and exchange differences.</span>
                 </div>
 
                 {/* Net Summary Calculation Card */}

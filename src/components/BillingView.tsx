@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
 import { allowAnother } from '../lib/billingClient';
@@ -181,6 +182,15 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [docCurrency, setDocCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [retCurrency, setRetCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [paymentModalDoc, setPaymentModalDoc] = useState<CRMDocument | null>(null);
+  // Back from a session that ended: open the payment window the person was in.
+  useEffect(() => {
+    const d = takePendingDialog('payments:') || takePendingDialog('record:');
+    if (!d) return;
+    const [kind, id] = d.split(':');
+    const doc = (data.documents || []).find(x => x.id === id);
+    if (!doc) return;
+    if (kind === 'payments') setManagePaymentsId(id); else setPaymentModalDoc(doc);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [managePaymentsId, setManagePaymentsId] = useState<string | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<CRMDocument | null>(null);
   const [emailModalDoc, setEmailModalDoc] = useState<CRMDocument | null>(null);
