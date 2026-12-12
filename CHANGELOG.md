@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.64.0] - 2026-12-12
+
 ### Added
 - Every headline number now says what it is: its basis (cash received, invoiced, ledger, VAT return, journal), its period and its currency. Tap a number on Home, Profit and loss, the Ledger, the VAT return or Reports to see the payments, invoices or entries behind it, adding up to the total.
 - Financial year start in Edit business. Home, Profit and loss, the Ledger and Reports open on your financial year to date (the calendar year if none is set), with a period picker on each screen.
