@@ -1,4 +1,5 @@
 import { plural } from '../lib/plural';
+import { markOwnUndo } from '../lib/moneyUndo';
 import FigureValue from './FigureValue';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { pageOf, PAGE_SIZE } from '../lib/paging';
@@ -118,12 +119,13 @@ export default function ProfitLossOverview({
     if (!(await appConfirm(question))) return;
 
     const removedTx = (data.transactions || []).filter(t => t.id === id || t.expenseId === id);
+    markOwnUndo();
     onUpdateData({
       ...data,
       expenses: (data.expenses || []).filter(e => e.id !== id),
       transactions: (data.transactions || []).filter(t => t.id !== id && t.expenseId !== id)
     });
-    if (target) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreExpense(dataRef.current, target, removedTx)) });
+    if (target) showToast(`Deleted ${label}.`, { undo: () => { markOwnUndo(); onUpdateData(restoreExpense(dataRef.current, target, removedTx)); } });
   };
 
   const allCategories = useMemo(() => categoryChoices(allExpenses), [allExpenses]);

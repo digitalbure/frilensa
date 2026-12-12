@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
 import { tabVisible, type FocusProfile } from '../lib/focusProfile';
+import { simpleTabVisible, SIMPLE_TAB_LABELS } from '../lib/simpleMode';
+import { useSimple } from './ViewModeContext';
 import { motion } from 'motion/react';
 import { phoneNav, type NavId } from '../lib/navGroups';
 import { LayoutDashboard, Layers, Users, Briefcase, Settings, FolderKanban, Globe, Sparkles, Tag, Store, CalendarDays, MoreHorizontal, X, Search } from 'lucide-react';
@@ -21,7 +23,8 @@ export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, 
   // Modules super admins switched off for everyone are hidden.
   const modules = useModules();
   // In someone else's books (team access), the owner-only screens are hidden.
-  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant', 'bookings'].includes(id) ? false : id === 'bookings' ? modules.bookingEngine.enabled : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
+  const simple = useSimple();
+  const tabOn = (id: string) => (simple && !simpleTabVisible(id)) || !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant', 'bookings'].includes(id) ? false : id === 'bookings' ? modules.bookingEngine.enabled : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
   const ITEMS: Record<NavId, { label: string; icon: typeof LayoutDashboard }> = {
     dashboard: { label: 'Home', icon: LayoutDashboard },
     billing: { label: 'Billing', icon: Layers },
@@ -37,8 +40,9 @@ export default function BottomNav({ activeTab, onChangeTab, dashboardBadge = 0, 
   };
   const visible = (Object.keys(ITEMS) as NavId[]).filter(tabOn);
   const { bar, more } = phoneNav(visible);
-  const navItems = bar.map(id => ({ id, ...ITEMS[id] }));
-  const moreItems = more.map(id => ({ id, ...ITEMS[id] }));
+  const named = (id: NavId) => ({ id, ...ITEMS[id], ...(simple && SIMPLE_TAB_LABELS[id] ? { label: SIMPLE_TAB_LABELS[id] } : {}) });
+  const navItems = bar.map(named);
+  const moreItems = more.map(named);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = more.includes(activeTab as NavId);
   // Close the sheet on Escape, and whenever the screen changes.

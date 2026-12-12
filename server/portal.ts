@@ -125,6 +125,26 @@ export function acceptQuote(owner: DocumentOwner, documentId: string) {
   });
 }
 
+/** Declines a sent quote on behalf of its client, with an optional reason (up to 500 characters). The owner is told. */
+export function declineClientQuote(owner: DocumentOwner, documentId: string, rawReason: unknown) {
+  const reason = String(rawReason ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  const declinedAt = new Date().toISOString();
+  return updateClientDocument(
+    owner, documentId,
+    d => d.type !== "quote" ? "Only quotes can be declined." : d.status === "declined" ? "This quote is already declined." : d.status === "accepted" ? "This quote is already accepted. Contact the business to change it." : d.status !== "sent" ? "This quote can no longer be declined." : null,
+    () => ({ status: "declined", declinedAt, ...(reason ? { declineReason: reason } : {}) })
+  ).then(result => {
+    if (result.doc) later(notifyConsultant(owner.consultantId, {
+      subject: `Quote ${result.doc.documentNumber} declined by ${result.doc.clientName || "your client"}`,
+      heading: "A client declined your quote",
+      lines: [`${result.doc.clientName || "Your client"} declined quote ${result.doc.documentNumber} (${money(result.doc)}).`, reason ? `Their reason: ${reason}` : "They did not give a reason."],
+      actionLabel: "Open Frilensa",
+      actionPath: "/?tab=dashboard"
+    }));
+    return result;
+  });
+}
+
 /** Records a payment the client says they made; the consultant confirms it. Status is unchanged. */
 export async function reportPayment(owner: DocumentOwner, documentId: string, rawMethod: unknown, rawReference: unknown) {
   const method = String(rawMethod || "").slice(0, 60).trim();
@@ -374,6 +394,12 @@ export function createPortalRouter() {
 
   router.post("/documents/:id/accept", requirePortal, rateLimit({ name: "portal-action", max: 30, windowMs: 60_000, key: r => (r as PortalRequest).portal!.email }), async (req: PortalRequest, res) => {
     const result = await acceptQuote(req.portal!, req.params.id);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ ok: true });
+  });
+
+  router.post("/documents/:id/decline", requirePortal, rateLimit({ name: "portal-action", max: 30, windowMs: 60_000, key: r => (r as PortalRequest).portal!.email }), async (req: PortalRequest, res) => {
+    const result = await declineClientQuote(req.portal!, req.params.id, req.body?.reason);
     if (result.error) return res.status(result.status).json({ error: result.error });
     res.json({ ok: true });
   });

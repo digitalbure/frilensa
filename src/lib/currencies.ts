@@ -225,7 +225,8 @@ export function computeFxConversion({
   let finalGross = grossHomeAmount || 0;
 
   if (exchangeRate && exchangeRate > 0) {
-    finalGross = fAmount * exchangeRate;
+    // Rounded to cents first, so the figure shown is the figure used: typing "FJD received" 1,650.00 stays 1,650.00.
+    finalGross = Math.round(fAmount * exchangeRate * 100) / 100;
     finalRate = exchangeRate;
   } else if (grossHomeAmount && grossHomeAmount > 0 && fAmount > 0) {
     finalRate = grossHomeAmount / fAmount;
@@ -237,7 +238,7 @@ export function computeFxConversion({
     finalGross = fAmount * finalRate;
   }
 
-  const netReceived = Math.max(0, finalGross - fFees);
+  const netReceived = Math.max(0, Math.round((finalGross - fFees) * 100) / 100);
   const effectiveNetRate = fAmount > 0 ? netReceived / fAmount : finalRate;
 
   return {

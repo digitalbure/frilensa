@@ -1,0 +1,124 @@
+// Browser test (Playwright) for Simple mode: a new business can quote, invoice, record a foreign payment and see the
+// VAT owed without the Ledger, journal or accounts ever showing. Run with: npm run test:ui
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+
+const server = await createServer({ server: { port: 5196, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
+await server.listen();
+const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const results = [];
+const FORBIDDEN = /Ledger|journal|unlinked|home amount|Reconcile|Books health/i;
+
+const check = async (name, fn) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => { sessionStorage.setItem('frilensa_seen_pulse_session', 'true'); });
+  await ctx.route('**/api/**', r => r.fulfill({ json: { requests: [], received: [], sent: [], messages: [] } }));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try { await fn(page); assert.deepEqual(errors, [], 'page errors'); results.push(['PASS', name]); }
+  catch (e) { results.push(['FAIL', name, e.message.slice(0, 700)]); }
+  await ctx.close();
+};
+const data = page => page.evaluate(() => window.__data);
+const noLedger = async (page, where) => {
+  const text = await page.locator('body').innerText();
+  const hit = text.match(FORBIDDEN);
+  assert.ok(!hit, `"${hit && hit[0]}" showed on ${where}`);
+};
+
+await check('A new user quotes, invoices, records a foreign payment and sees the VAT owed, never the Ledger', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=simple-app');
+  await page.getByTestId('simple-home').waitFor();
+  await noLedger(page, 'Home');
+  const nav = await page.locator('aside, nav').first().innerText();
+  for (const word of ['Home', 'Quotes and invoices', 'Clients', 'Catalogue', 'Expenses and tax', 'Settings']) assert.ok(nav.includes(word), `${word} in the menu`);
+  for (const word of ['Projects', 'Bookings', 'Marketplace', 'Directory', 'Assistant']) assert.ok(!nav.includes(word), `${word} hidden`);
+
+  // Quote in AUD for 1,000 + 12.5% VAT.
+  await page.getByRole('button', { name: /Quotes and invoices/ }).click();
+  await page.getByRole('button', { name: 'New quote' }).first().click();
+  await page.getByRole('combobox').filter({ hasText: 'Choose a client' }).selectOption({ label: 'Big Pictures' });
+  await page.getByRole('button', { name: 'AUD', exact: true }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Choose an item' }).selectOption({ index: 2 });
+  await page.getByRole('button', { name: 'Add line' }).click();
+  await page.getByRole('button', { name: 'Save quote' }).click();
+  await page.getByRole('button', { name: 'Convert to invoice' }).click();
+  await noLedger(page, 'the invoice');
+  let d = await data(page);
+  const inv = d.documents.find(x => x.type === 'invoice');
+  assert.ok(inv && inv.currency === 'AUD' && inv.total === 1125, 'invoice made from the quote');
+
+  // Record the foreign payment: it asks "How much FJD arrived?", never mentions the Ledger.
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await page.getByText('How much FJD arrived?').waitFor();
+  await noLedger(page, 'the payment form');
+  await page.locator('#pay-fjd-received').fill('1650');
+  await page.getByRole('button', { name: 'Record payment' }).last().click();
+  d = await data(page);
+  const paid = d.documents.find(x => x.id === inv.id);
+  assert.equal(paid.status, 'paid');
+  assert.equal(paid.payments.length, 1);
+  assert.ok(paid.payments[0].transactionId, 'the money record was made by the same step');
+  assert.ok(d.documents.some(x => x.type === 'receipt'), 'and so was the receipt');
+  assert.ok(d.transactions.some(t => t.id === paid.payments[0].transactionId && t.documentId === inv.id && t.amount === 1650), 'and the link, at the FJD that arrived ' + JSON.stringify(d.transactions.map(t => [t.id, t.amount, t.documentId])) + JSON.stringify(paid.payments[0]));
+
+  // Home answers: nobody owes me, the VAT owed is shown, the month shows the money in.
+  await page.locator('button:has(svg.lucide-x)').last().click(); // close the document sheet
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByTestId('simple-home').waitFor();
+  assert.match(await page.getByTestId('home-owed-to-me').innerText(), /all paid up/i);
+  assert.match(await page.getByTestId('home-owed-to-frcs').innerText(), /VAT for/);
+  assert.match(await page.getByTestId('home-month').innerText(), /1,650/);
+  await noLedger(page, 'Home after paying');
+
+  // Expenses and tax: only Expenses and Tax, and the tax screen shows the VAT.
+  await page.getByRole('button', { name: 'Expenses and tax' }).click();
+  await page.getByRole('tab', { name: 'Tax', exact: true }).click();
+  await noLedger(page, 'Tax');
+  assert.match(await page.locator('main').innerText(), /VAT/i, 'the tax screen shows VAT');
+  const tabs = await page.getByRole('tab').allInnerTexts();
+  assert.deepEqual(tabs, ['Expenses', 'Tax']);
+});
+
+await check('Accountant mode still shows the Ledger and everything else', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=simple-app&mode=accountant');
+  await page.getByRole('button', { name: /Finance/ }).click();
+  await page.getByRole('tab', { name: 'Books' }).click();
+  await page.getByRole('tab', { name: 'Ledger' }).waitFor();
+});
+
+await check('Saved. Undo: recording a payment can be reversed, taking the receipt and Ledger line with it', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=undo');
+  await page.getByRole('button', { name: 'Record payment for INV-T1' }).click();
+  await page.getByRole('button', { name: 'Record payment', exact: true }).last().click();
+  let d = await data(page);
+  assert.equal(d.documents.find(x => x.id === 'i1').status, 'paid');
+  assert.ok(d.transactions.length === 1 && d.documents.some(x => x.type === 'receipt'));
+  const toast = page.getByRole('status');
+  await toast.getByText('Saved.').waitFor();
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('status').getByText('Undone.').waitFor();
+  d = await data(page);
+  assert.equal(d.documents.find(x => x.id === 'i1').status, 'sent');
+  assert.equal((d.documents.find(x => x.id === 'i1').payments || []).length, 0);
+  assert.equal(d.transactions.length, 0);
+  assert.ok(!d.documents.some(x => x.type === 'receipt'));
+});
+
+await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
+  await page.getByTestId('decline-quote').click();
+  await page.getByTestId('decline-form').waitFor();
+  assert.equal(await page.evaluate(() => window.__declined), undefined, 'declined too early');
+  await page.getByRole('button', { name: 'Keep it open' }).click();
+  await page.getByTestId('decline-quote').click();
+  await page.locator('#decline-reason').fill('Over our budget');
+  await page.getByRole('button', { name: 'Decline this quote' }).click();
+  await page.getByTestId('declined-done').getByText('Declined: Over our budget').waitFor();
+});
+
+await browser.close(); await server.close();
+for (const r of results) console.log(r.join(' '));
+if (results.some(r => r[0] === 'FAIL')) process.exit(1);

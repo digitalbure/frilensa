@@ -108,6 +108,10 @@ console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and
   const row = (label: string, a: number | null, b: number | null) => console.log(`   ${label}: ${a === null ? 'n/a' : m(a)} → ${b === null ? 'n/a' : m(b)}${a === b ? ' (unchanged)' : ' (CHANGED)'}`);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   row('Ledger money in', r2(ledgerIn(data)), r2(ledgerIn(fixed)));
+  const ledgerOut = (d: any) => -(d.transactions || []).filter((t: any) => inBiz(t) && t.amount < 0 && !t.ownerEntry && !t.expenseId).reduce((s: number, t: any) => s + t.amount, 0);
+  const bsp = (d: any) => { const a = (d.bankAccounts || []).find((x: any) => /bsp/i.test(x.name) && !/personally/i.test(x.name)); return a ? balances(buildJournal(d, { businessId: bid })).get(`cash:${a.id}`)?.balance ?? 0 : null; };
+  row('Ledger money out', r2(ledgerOut(data)), r2(ledgerOut(fixed)));
+  row('BSP account balance', bsp(data), bsp(fixed));
   row('Ledger VAT', r2(ledgerVat(data)), r2(ledgerVat(fixed)));
   row('Personal account balance', personal(data), personal(fixed));
   row('Collected (client totals)', collected(data), collected(fixed));

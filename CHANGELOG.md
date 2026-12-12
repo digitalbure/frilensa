@@ -19,6 +19,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.69.0] - 2026-12-12
+
+### Added
+- Simple mode, now the starting point for new businesses. The menu shows only Home, Quotes and invoices, Clients, Catalogue, Expenses and tax, and Settings. Expenses and tax has just two screens, Expenses and Tax. Ledger, accounts, reconcile, payroll, rate conditions and the owner's account stay out of sight, and no screen uses words like "Ledger line", "home amount", "unlinked" or "journal".
+- Home in Simple mode answers three questions: who owes me (per currency), what I owe FRCS (VAT for this quarter, from the same figures as the VAT return) and what came in and went out this month.
+- Books health in Simple mode is "Things to check", in plain words, without the bank account set-up item.
+- Recording a payment in Simple mode is one step: it saves the money, the receipt and your income together. A foreign payment asks only "How much FJD arrived?".
+- Settings → My features has a Simple / Accountant switch. It changes only what is shown, never your records. An accountant or team member invited into your books starts in Accountant mode and chooses for their own login only, on their own device.
+- Sign-up asks which other currencies clients pay you in (AUD, NZD, USD, EUR, GBP), next to your business type and VAT registration, and starts you in Simple mode.
+
+- Undo after saving money: every save that changes a payment, receipt, Ledger line or expense shows "Saved." with an Undo button for 10 seconds. Undo reverses just what that save changed (including the payment's FJD amount), leaves anything you changed since alone and tells you, and records an "Undo" entry in History. Deleting still has its own Undo.
+- Clients can decline a quote: a Decline button next to Accept on the quote link and in the client portal, with an optional reason (up to 500 characters) and a confirm step. The quote shows as Declined with the reason, and you get an email. A quote already accepted or declined can't be declined.
+
+### Fixed
+- Typing the FJD that reached your account on a foreign payment now keeps that exact amount (it could come out one cent short, for example 1,649.99 instead of 1,650.00).
+
+### Changed
+- Existing businesses stay in Accountant mode exactly as they are.
+
 ## [4.68.0] - 2026-12-12
 
 ### Added

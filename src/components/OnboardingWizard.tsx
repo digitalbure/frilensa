@@ -83,6 +83,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
   const [phone, setPhone] = useState(initialData.userProfile.phone || '');
   const [city, setCity] = useState(FIJI_CITIES[0]);
   const [industry, setIndustry] = useState(INDUSTRY_OPTIONS[0]);
+  const [otherCurrencies, setOtherCurrencies] = useState<string[]>([]);
   const [defaultCurrency, setDefaultCurrency] = useState(initialData.userProfile.defaultCurrency || 'FJD');
 
   // Free User Specific Fields
@@ -133,6 +134,22 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
       }
     }
   };
+
+
+  const otherCurrenciesField = (
+    <div data-testid="other-currencies">
+      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Do clients also pay you in</label>
+      <div className="flex flex-wrap gap-2">
+        {['AUD', 'NZD', 'USD', 'EUR', 'GBP'].filter(c => c !== defaultCurrency).map(c => {
+          const on = otherCurrencies.includes(c);
+          return (
+            <button key={c} type="button" role="checkbox" aria-checked={on} onClick={() => setOtherCurrencies(prev => on ? prev.filter(x => x !== c) : [...prev, c])}
+              className={`h-9 px-3 rounded-lg border text-xs font-bold cursor-pointer ${on ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}>{c}</button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   // Optional First Client
   const [hasClient, setHasClient] = useState(false);
@@ -268,6 +285,8 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
       defaultCurrency: defaultCurrency,
       defaultVatRate: (accountType === 'business' && isVatRegistered) ? Number(vatRate) : 0,
       enableTax: accountType === 'business' ? isVatRegistered : false,
+      viewMode: 'simple',
+      otherCurrencies: otherCurrencies.filter(c => c !== defaultCurrency),
       phone: phone.trim(),
       city: city,
       industry: industry,
@@ -591,6 +610,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
                     <option value="USD">USD - US dollar</option>
                   </select>
                 </div>
+                <div className="sm:col-span-2">{otherCurrenciesField}</div>
 
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Hourly rate ({defaultCurrency})</label>
@@ -855,6 +875,8 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
                 <h3 className="text-base font-extrabold text-slate-900">VAT and invoice settings</h3>
                 <p className="text-xs text-slate-500 mt-0.5">Set your VAT rate and document numbering.</p>
               </div>
+
+              {otherCurrenciesField}
 
               {/* VAT Registration toggle */}
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">

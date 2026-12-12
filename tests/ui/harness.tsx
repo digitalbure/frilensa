@@ -8,12 +8,22 @@ import InvoicePaymentsModal from '../../src/components/InvoicePaymentsModal';
 import LedgerEditModal from '../../src/components/LedgerEditModal';
 import TypedDateInput from '../../src/components/TypedDateInput';
 import BillingView from '../../src/components/BillingView';
+import DesktopSidebar from '../../src/components/DesktopSidebar';
+import DashboardView from '../../src/components/DashboardView';
+import BookkeepingView from '../../src/components/BookkeepingView';
+import CatalogueView from '../../src/components/CatalogueView';
+import ClientsView from '../../src/components/ClientsView';
+import { ViewModeContext } from '../../src/components/ViewModeContext';
+import ToastHost from '../../src/components/ToastHost';
+import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
+import { offerUndo } from '../../src/lib/undoSave';
+import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
 
 const base = (): any => ({
   activeBusinessId: 'b1', clients: [{ id: 'c1', name: 'Big Pictures' }], projects: [], services: [], expenses: [], recurringInvoices: [],
   userProfile: { defaultCurrency: 'FJD', defaultVatRate: 12.5, name: 'Test', email: 't@example.com' }, businesses: [{ id: 'b1', name: 'Test biz', address: '1 Road', tin: '123' }],
-  bankAccounts: [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0 }], transactions: [],
+  bankAccounts: [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0, matchWords: ['bank'], isMain: true }], transactions: [],
   documents: [{ id: 'i1', type: 'invoice', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T1', issueDate: '2026-09-01', dueDate: '2026-09-30', currency: 'FJD', items: [], subtotal: 1000, total: 1000, vatAmount: 0,
     payments: [{ id: 'p1', date: '2026-09-10', amount: 1000, amountHome: 1000, method: 'Bank Transfer' }] }],
 });
@@ -62,4 +72,52 @@ if (scene === 'ledger-edit') {
   }}</Stateful>);
 } else if (scene === 'date') {
   root.render(<Stateful>{(d, set) => <div><TypedDateInput value={d.picked || ''} onChange={e => set({ ...d, picked: e.target.value })} aria-label="Date" className="border p-1" /><button type="button">elsewhere</button></div>}</Stateful>);
+}
+
+if (scene === 'simple-app') {
+  // A brand new business in Simple mode: no invoices yet, one client, one service, VAT on, AUD as a second currency.
+  const fresh = () => { const b = base(); b.documents = []; b.transactions = []; b.bankAccounts = [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0, matchWords: ['bank'], isMain: true }]; b.userProfile = { ...b.userProfile, viewMode: 'simple', enableTax: true, otherCurrencies: ['AUD'], onboardingCompleted: true };
+    b.businesses = [{ id: 'b1', name: 'Test biz', address: '1 Road', tin: '123', type: 'studio', invoicePrefix: 'INV', quotePrefix: 'QT', receiptPrefix: 'REC', invoiceStartNumber: 1001, quoteStartNumber: 1001, receiptStartNumber: 1001, docNumberMode: 'auto', isPrimary: true }];
+    b.services = [{ id: 's1', name: 'Edit day', description: 'One day of editing', rate: 1000, unit: 'Day', type: 'service', businessId: 'b1' }]; return b; };
+  function SimpleApp() {
+    const [data, setData] = useState<any>(fresh);
+    const [tab, setTab] = useState<string>('dashboard');
+    (window as any).__data = data;
+    const nav = (t: any) => setTab(t);
+    return (
+      <ViewModeContext.Provider value={new URLSearchParams(location.search).get('mode') === 'accountant' ? 'accountant' : 'simple'}>
+        <div style={{ display: 'flex' }}>
+          <DesktopSidebar activeTab={tab as any} onChangeTab={nav} crmData={data} onUpdateData={setData} onSignOut={() => {}} />
+          <main style={{ flex: 1 }}>
+            {tab === 'dashboard' && <DashboardView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+            {tab === 'billing' && <BillingView data={data} onUpdateData={setData} />}
+            {tab === 'clients' && <ClientsView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+            {tab === 'catalogue' && <CatalogueView data={data} onUpdateData={setData} />}
+            {tab === 'services' && <BookkeepingView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+          </main>
+        </div>
+      </ViewModeContext.Provider>
+    );
+  }
+  root.render(<SimpleApp />);
+}
+
+if (scene === 'undo') {
+  // What App does on every save: offer "Saved. Undo" when money changed.
+  function UndoApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ ...b.documents[0], status: 'sent', payments: [], total: 1000 }]; return b; });
+    const ref = React.useRef(data); ref.current = data;
+    (window as any).__data = data;
+    const save = (next: any) => { const own = consumeOwnUndo(); const before = ref.current; ref.current = next; setData(next); offerUndo(before, next, own, () => ref.current, save); };
+    return <><BillingView data={data} onUpdateData={save} /><ToastHost /></>;
+  }
+  root.render(<UndoApp />);
+}
+
+if (scene === 'decline') {
+  function DeclineApp() {
+    const [done, setDone] = useState<string | null>(null);
+    return <div className="p-6"><DeclineQuoteButton onDecline={async r => { (window as any).__declined = r; setDone(r || '(no reason)'); }} />{done !== null && <p data-testid="declined-done">Declined: {done}</p>}</div>;
+  }
+  root.render(<DeclineApp />);
 }

@@ -32,7 +32,7 @@ Planned order: Phase 2 (round 4 items 21 to 31 plus quote statuses), then Phase 
 ## Round 5 phase 2 status (v4.68.0)
 
 Done: 21 (edit Ledger lines with History), 22 (typed dates on blur, more formats), 23 (account follows method, mismatch note), 24 (receipts: found and rewritten from the payment), 25 (Add all list with checkboxes shipped in phase 1; lists refresh as items are fixed), 26 (VAT amount beside the setting), 27, 28, 29 (earlier), 30 (phase 1), 31 (already in Settings → Release notes: version and build date), quote statuses Accepted, Declined, Expired.
-Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; the client portal and public page have no Decline button (declining is recorded by the owner); no decline/expired entries in Part D quote tools yet.
+Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; (client Decline button on the portal and public page: done in Phase 3, see Phase 3 progress); no decline/expired entries in Part D quote tools yet.
 
 ## Assistant revision (items 46 to 65), to build after Part D is live and checked on SLEDIEN
 
@@ -54,3 +54,21 @@ Test on a test business, never SLEDIEN's real data.
 
 
 - [x] Assistant items 59, 60, 61 (pulled into Phase 2): retry with Try again and plain failure notice, no internal ids in answers, answers name the business and default to the active one. Done in code and prompt; checking live answers needs a test business.
+
+## Phase 3, item 29 Simple mode (v4.69.0)
+- [x] a. Menu and Expenses-and-tax screens limited in Simple mode (Quotes and invoices are one screen, Expenses and Tax are two tabs of one menu entry, not separate menu entries)
+- [x] b. Payment recording is one step (already was); foreign payments ask "How much FJD arrived?"; expenses already write their own record
+- [x] c. Plain words in the payment form and Books health ("Things to check"); other screens still use some bookkeeping words (Settings, reports) and need a wider sweep
+- [x] d. Home: who owes me, what I owe FRCS, this month in and out
+- [x] e. Settings switch; accountants and team members choose for their own login
+- [x] f. Sign-up: business type, VAT registered, currencies; starter catalogue from the business type's presets (already there)
+- [ ] f. The "other currencies" answer is stored (`userProfile.otherCurrencies`) but does not yet reorder currency lists
+- [x] g. Playwright test: quote, invoice, foreign payment, VAT owed, no Ledger words
+
+## Round 5 additions (latest)
+- [ ] 28. (Phase 4, before the Part D lock rules) MCP tools for the new features: catalogue Kind/Category, packages and templates, VAT codes, terms, quote statuses, and Simple/Accountant mode settings. Writes stay propose-only, approved in the app, with the same scopes, locks and audit as Part D. Update the MCP tool list in the docs and the connector description.
+- [x] Assistant items 59, 60, 61 are in Phase 3 after Simple mode. They were already built and merged in v4.68.0 (retry with a "Try again" button, no internal ids in answers, answers name the business), so Phase 3 adds nothing for them. The answers themselves still need checking against a test business.
+
+## Phase 3 progress
+- [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`
+- [x] Client can decline a quote on the portal and the public link, with an optional reason (`declineClientQuote`, 215 e2e checks, UI test).

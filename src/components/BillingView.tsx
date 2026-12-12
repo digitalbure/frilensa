@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
 import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
@@ -741,6 +742,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if ((await appConfirm(`Delete ${label}? You can undo it for a few seconds afterwards.`))) {
       const before = data;
       const updatedDocs = data.documents.filter(d => d.id !== id);
+      markOwnUndo();
       onUpdateData({
         ...data,
         documents: updatedDocs,
@@ -748,7 +750,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         expenses: linkBilledExpenses(data.expenses || [], id, null)
       });
       setSelectedDoc(null);
-      if (doc) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreDocument(dataRef.current, doc, before)) });
+      if (doc) showToast(`Deleted ${label}.`, { undo: () => { markOwnUndo(); onUpdateData(restoreDocument(dataRef.current, doc, before)); } });
     }
   };
 
