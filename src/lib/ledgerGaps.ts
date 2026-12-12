@@ -162,7 +162,11 @@ export function linkPaymentToLedger(data: CRMData, docId: string, paymentId: str
   if (tx.documentId && tx.documentId !== docId) return { data, error: 'That Ledger line is already linked to another invoice.' };
   if (tx.paymentId && tx.paymentId !== paymentId) return { data, error: 'That Ledger line is already linked to another payment.' };
   const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => x.id === paymentId ? { ...x, transactionId: txId, ledgered: true, amountHome: x.amountHome ?? tx.amount } : x) });
-  const transactions = (data.transactions || []).map(t => t.id !== txId ? t : { ...t, documentId: docId, paymentId, businessId: t.businessId || doc.businessId, clientId: t.clientId || doc.clientId, projectId: t.projectId || doc.projectId });
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const docCur = doc.currency || home;
+  // A foreign-currency payment matched on what reached the account: keep the invoice-currency amount so the check compares like with like.
+  const foreign = docCur !== home && tx.originalAmount === undefined ? { originalAmount: p.amount, currency: docCur } : {};
+  const transactions = (data.transactions || []).map(t => t.id !== txId ? t : { ...t, ...foreign, documentId: docId, paymentId, businessId: t.businessId || doc.businessId, clientId: t.clientId || doc.clientId, projectId: t.projectId || doc.projectId });
   return { data: { ...data, documents, transactions } };
 }
 

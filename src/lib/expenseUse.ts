@@ -1,3 +1,4 @@
+import { isBill } from './bills';
 import type { CRMData, ExpenseRecord, Transaction, UserProfile } from '../types';
 import { resolveAccount, type MoneyAccount } from './accounts';
 
@@ -136,6 +137,16 @@ export function ownerAccountOf(data: Pick<CRMData, 'expenses' | 'transactions'> 
   for (const e of data.expenses || []) {
     expenseIds.add(e.id);
     if (!inBiz(e.businessId) || e.bill?.voided) continue;
+    if (isBill(e)) {
+      // A bill is owed to the supplier; what the owner paid personally is each payment made from their own account.
+      for (const p of e.bill.payments || []) {
+        const t = (data.transactions || []).find(x => x.id === `${e.id}-pay-${p.id}`);
+        if (!personalRef({ accountId: t?.accountId || p.accountId, method: p.method, businessId: e.businessId }) || !(p.amount > 0)) continue;
+        paidPersonally += p.amount;
+        lines.push({ date: p.date, kind: 'expense', description: `Paid ${e.vendor || 'supplier'}${e.bill.number ? ` bill ${e.bill.number}` : ''}`, amount: p.amount });
+      }
+      continue;
+    }
     const ownTx = (data.transactions || []).find(t => t.id === e.id);
     const owner = paidByOf(e) === 'owner' || personalRef({ accountId: ownTx?.accountId || e.accountId, method: ownTx?.bankName || e.paymentMethod, businessId: e.businessId });
     if (!owner) continue;

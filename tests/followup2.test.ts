@@ -141,3 +141,23 @@ const base = (): any => ({
   assert.equal(o2.receivedPersonally, 1000); assert.equal(o2.balance, 7713.68);
 }
 console.log('followup2 tests passed');
+
+// ---- review fixes: foreign link keeps the invoice-currency amount; personal bill payments reach the Owner's account
+{
+  const d: any = base();
+  d.documents = [{ id: 'usd', type: 'invoice', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-USD', issueDate: '2026-08-01', currency: 'USD', total: 1000, vatAmount: 0, payments: [{ id: 'u1', date: '2026-08-10', amount: 1000, amountHome: 2200 }] }];
+  d.transactions = [{ id: 'fx', date: '2026-08-10', amount: 2200, category: 'Consulting Revenue', description: 'USD in', businessId: 'b1', clientId: 'c1', status: 'reconciled', confidence: 100 }];
+  const r = linkPaymentToLedger(d, 'usd', 'u1', 'fx');
+  assert.equal(r.data.transactions[0].originalAmount, 1000);
+  assert.equal(findLedgerMismatches(r.data, 'b1').length, 0, 'no false mismatch after linking');
+}
+{
+  const d: any = base();
+  d.documents = []; d.transactions = [];
+  d.bankAccounts = [{ id: 'me', businessId: 'b1', name: 'Personal', kind: 'cash', openingBalance: 0, openingDate: '2026-01-01', matchWords: [], personal: true, createdAt: '' }];
+  d.expenses = [{ id: 'bill1', businessId: 'b1', vendor: 'Supplier', description: 'b', amount: 500, date: '2026-05-01', category: 'Office Supplies', paymentMethod: 'Cash', isVatClaimable: false, isTaxDeductible: true,
+    bill: { number: 'B1', dueDate: '2026-06-01', payments: [{ id: 'bp1', date: '2026-05-10', amount: 300, method: 'Cash', accountId: 'me' }] } }];
+  d.transactions = [{ id: 'bill1-pay-bp1', date: '2026-05-10', amount: -300, category: 'Office Supplies', description: 'Paid', expenseId: 'bill1', accountId: 'me', businessId: 'b1', status: 'reconciled', confidence: 100 }];
+  assert.equal(ownerAccountOf(d, 'b1').balance, 300);
+}
+console.log('review-fix tests passed');
