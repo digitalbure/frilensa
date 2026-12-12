@@ -2,10 +2,12 @@ import { jsPDF } from 'jspdf';
 import { tradingAsLine } from './businessName';
 import QRCode from 'qrcode';
 import { documentPublicUrl } from './documentLinks';
-import { CRMDocument, Business, Client, UserProfile } from '../types';
+import { CRMDocument, Business, Client, UserProfile, DocumentItem } from '../types';
 import { getCurrencyConfig } from './currencies';
 import { adjustmentRows } from './documentAdjustments';
 import { chargeLabel } from './invoiceTotals';
+import { groupLines } from './catalogue';
+import { formatMoney } from './format';
 
 export interface PdfExportOptions {
   includeBankDetails?: boolean;
@@ -463,7 +465,30 @@ export function generateDocumentPdf(
     { id: '1', name: 'Services', quantity: 1, rate: document.subtotal || document.total, total: document.subtotal || document.total }
   ];
 
+  const drawHeading = (text: string) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    doc.text(text.toUpperCase(), margin, currentY);
+    currentY += 5;
+  };
+  const drawSubtotal = (text: string, amount: number) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    doc.text(`${text} subtotal`, pageWidth - margin - 40, currentY, { align: 'right' });
+    doc.text(formatMoney(amount, docCurrency), pageWidth - margin, currentY, { align: 'right' });
+    currentY += 7;
+  };
+  const drawnHeadings = new Set<string>();
+  const subtotalFor = new Map<string, number>();
+  for (const g of groupLines<DocumentItem>(items)) if (g.heading) subtotalFor.set(g.heading, g.subtotal || 0);
+  // The last line of each heading, so its subtotal is printed right after it.
+  const lastOfHeading = new Map<string, string>();
+  for (const it of items) if (it.groupName) lastOfHeading.set(it.groupName, it.id);
+
   items.forEach((item) => {
+    if (item.groupName && !drawnHeadings.has(item.groupName)) { drawnHeadings.add(item.groupName); drawHeading(item.groupName); }
     const rowStartY = currentY;
 
     // Item Title (Bold Slate-700)
@@ -511,6 +536,7 @@ export function generateDocumentPdf(
     doc.setLineWidth(0.18);
     doc.line(margin, currentY, pageWidth - margin, currentY);
     currentY += 3.5;
+    if (item.groupName && lastOfHeading.get(item.groupName) === item.id) drawSubtotal(item.groupName, subtotalFor.get(item.groupName) || 0);
   });
 
   currentY += 2;

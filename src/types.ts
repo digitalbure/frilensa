@@ -420,7 +420,9 @@ export interface ProductService {
   weeklyRate?: number; // rentals: price for a week when not simply 7 days
   replacementValue?: number; // rentals: what it costs to replace
   serialNumber?: string; // rentals: serial or asset number
-  bookableId?: string; // rentals: the bookable thing (Bookings module) this is hired through
+  bookableId?: string;
+  /** Package only: the items it is made of. Each becomes its own line under the package heading, at the item's current price. */
+  packageItems?: { serviceId: string; quantity: number }[]; // rentals: the bookable thing (Bookings module) this is hired through
   source?: { app: string; itemId: string }; // imported from another app (Packer Tools, CSV), kept so a re-import updates it
   
   // Rate Tier Variants
@@ -486,6 +488,8 @@ export interface DocumentItem {
   category?: string; // e.g. "Labor", "Parts", "Equipment", "Legal Counsel"
   itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   partNumber?: string; // Useful for auto mechanics / hardware parts
+  groupName?: string; // heading this line sits under (a package's name); lines with the same heading are shown together with a subtotal
+  catalogueKind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // the item's Kind when the line was made, for reports
   // Reimbursable expense billed to the client (see lib/invoiceTotals.ts)
   kind?: 'reimbursement';
   expenseId?: string;       // the expense this line recovers

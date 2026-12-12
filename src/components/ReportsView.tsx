@@ -6,19 +6,21 @@ import type { CRMData } from '../types';
 import { buildJournal } from '../lib/journal';
 import FigureValue from './FigureValue';
 import { financialYearStart, journalFigures } from '../lib/figures';
+import { incomeByKind } from '../lib/catalogue';
 import { AGE_BUCKETS, agedReceivables, balanceSheet, cashFlow, generalLedger, money, salesByClient, toCsv, trialBalance } from '../lib/reports';
 import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
 
 // Finance → Reports: the reports an accountant asks for, all from the journal (lib/journal.ts).
 
-type ReportId = 'balance' | 'cashflow' | 'trial' | 'ledger' | 'receivables' | 'payables' | 'sales';
+type ReportId = 'balance' | 'cashflow' | 'trial' | 'ledger' | 'receivables' | 'payables' | 'sales' | 'kinds';
 const REPORTS: { id: ReportId; name: string; hint: string; dates: 'asOf' | 'range' }[] = [
   { id: 'balance', name: 'Balance sheet', hint: 'What you own and owe', dates: 'asOf' },
   { id: 'cashflow', name: 'Cash flow', hint: 'Money in and out', dates: 'range' },
   { id: 'receivables', name: 'Who owes you', hint: 'By how late', dates: 'asOf' },
   { id: 'payables', name: 'What you owe', hint: 'Bills, by how late', dates: 'asOf' },
   { id: 'sales', name: 'Sales by client', hint: 'Invoiced and received', dates: 'range' },
+  { id: 'kinds', name: 'Income by kind', hint: 'Services, rentals, products, packages', dates: 'range' },
   { id: 'trial', name: 'Trial balance', hint: 'For your accountant', dates: 'asOf' },
   { id: 'ledger', name: 'General ledger', hint: 'Every entry', dates: 'range' }
 ];
@@ -108,6 +110,14 @@ export default function ReportsView({ data }: { data: CRMData }) {
           ...ap.map(r => ({ cells: [r.name, ...AGE_BUCKETS.map(b => r[b.key] || ''), r.total] as Cell[] })),
           { cells: ['Total', ...AGE_BUCKETS.map(b => total(b.key)), total('total')], strong: true }
         ], note: 'Unpaid supplier bills (Finance → Bills).' };
+      }
+      case 'kinds': {
+        const k = incomeByKind(data.documents, data.services, from, to, { homeCurrency: data.userProfile.defaultCurrency || 'FJD', businessId });
+        return { title: 'Income by kind', subtitle: period, columns: ['Kind or category', 'Lines', 'Income excl. VAT'], rows: [
+          ...k.kinds.map(r => ({ cells: [r.label, String(r.lines), r.net] as Cell[] })),
+          { cells: ['Total', '', k.net], strong: true },
+          ...k.categories.map(r => ({ cells: [`Category: ${r.label}`, String(r.lines), r.net] as Cell[] }))
+        ], note: 'Invoice lines in the period before VAT, less credit notes, in your home currency. The kind is the one the item had when the line was made.' };
       }
       case 'sales': {
         const s = salesByClient(data, journal, from, to);

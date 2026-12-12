@@ -1,5 +1,6 @@
 import { showToast } from '../lib/toast';
-import { KINDS, countsByKind, filterCatalogue, kindOf, isArchived, setArchived, bulkPatch, categoriesOf, type Kind } from '../lib/catalogue';
+import { KINDS, countsByKind, filterCatalogue, kindOf, isArchived, setArchived, bulkPatch, categoriesOf, packageSubtotal, type Kind } from '../lib/catalogue';
+import { formatMoney } from '../lib/format';
 import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { trackAction } from '../lib/analytics';
@@ -99,6 +100,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [kind, setKind] = useState<Kind>('service');
   const [group, setGroup] = useState('');
   const [weeklyRate, setWeeklyRate] = useState<number | undefined>(undefined);
+  const [pkgItems, setPkgItems] = useState<{ serviceId: string; quantity: number }[]>([]);
   const [replacementValue, setReplacementValue] = useState<number | undefined>(undefined);
   const [serialNumber, setSerialNumber] = useState('');
   const [rateCurrency, setRateCurrency] = useState<string>('');
@@ -231,7 +233,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setConditionRates(srv.conditionRates || []);
     setIsTaxable(srv.isTaxable !== false);
     setPriceIncludesVat(!!srv.priceIncludesVat);
-    setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || '');
+    setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || ''); setPkgItems(srv.packageItems || []);
     setRateCurrency(srv.currency || '');
     setShowOnRateCard(srv.showOnRateCard !== false);
     setTagsInput(srv.tags ? srv.tags.join(', ') : '');
@@ -275,7 +277,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       name: name.trim(),
       sku: sku.trim() || undefined,
       description: description.trim(),
-      rate: Number(rate),
+      rate: kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5) : Number(rate),
+      packageItems: kind === 'package' && pkgItems.length ? pkgItems.filter(p => p.quantity > 0) : undefined,
       costPrice: costPrice > 0 ? Number(costPrice) : undefined,
       unit: finalUnit,
       type: srvType,
@@ -1197,6 +1200,24 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                     <label className={labelClass} htmlFor="svc-group">Group (optional)</label>
                     <input id="svc-group" type="text" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="e.g. Microphones" className={inputClass} />
                   </div>
+
+                  {kind === 'package' && (
+                    <div className="sm:col-span-2" data-testid="package-editor">
+                      <label className={labelClass}>Items in this package</label>
+                      <p className="text-[10px] text-slate-400 mb-1">Each item becomes its own line under the package name, at the item's price on the day you add it. Changing an item's price never changes a document already made.</p>
+                      {pkgItems.map((p, i) => (
+                        <div key={i} className="flex gap-1 mb-1">
+                          <select aria-label="Package item" value={p.serviceId} onChange={(e) => setPkgItems(pkgItems.map((x, j) => j === i ? { ...x, serviceId: e.target.value } : x))} className={`${inputClass} cursor-pointer flex-1`}>
+                            {data.services.filter(x => kindOf(x) !== 'package' && x.id !== editingService?.id).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </select>
+                          <input aria-label="Quantity" type="number" min={0} step="0.5" value={p.quantity} onChange={(e) => setPkgItems(pkgItems.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} className={`${inputClass} w-20 font-mono`} />
+                          <button type="button" onClick={() => setPkgItems(pkgItems.filter((_, j) => j !== i))} className="px-2 text-xs text-slate-500">Remove</button>
+                        </div>
+                      ))}
+                      <button type="button" data-testid="package-add-item" onClick={() => { const first = data.services.find(x => kindOf(x) !== 'package' && x.id !== editingService?.id); if (first) setPkgItems([...pkgItems, { serviceId: first.id, quantity: 1 }]); }} className="text-xs font-semibold text-sky-700">+ Add an item</button>
+                      {pkgItems.length > 0 && <p className="text-xs text-slate-600 mt-1" data-testid="package-total">Comes to {formatMoney(packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5), currencyConfig.code)} before VAT.</p>}
+                    </div>
+                  )}
 
                   {kind === 'rental' && (
                     <>

@@ -2,6 +2,7 @@
 // Rates are VAT-exclusive unless the item is marked "price includes VAT"; VAT is then added on top of the
 // ex-VAT rate by the document, exactly as for any other line.
 import type { DocumentItem, ProductService } from '../types';
+import { kindOf } from './catalogue';
 
 export type ItemType = NonNullable<ProductService['itemType']>;
 
@@ -38,7 +39,7 @@ export function rateIncVat(srv: Pick<ProductService, 'rate' | 'priceIncludesVat'
 export function lineFromService(srv: ProductService, quantity: number, rate: number, id: string, nameOverride?: string): DocumentItem {
   return {
     id, itemId: srv.id, name: nameOverride || srv.name, description: srv.description || undefined, quantity, rate,
-    total: r2(quantity * rate), unit: srv.unit || undefined, category: srv.category || undefined, itemType: srv.itemType
+    total: r2(quantity * rate), unit: srv.unit || undefined, category: srv.category || undefined, itemType: srv.itemType, catalogueKind: kindOf(srv)
   };
 }
 

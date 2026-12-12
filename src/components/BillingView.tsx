@@ -1,5 +1,6 @@
 import { lineFromService, rateExVat, currencyNote } from '../lib/serviceModel';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { groupLines, packageLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
+import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
 import { takePendingDialog } from '../lib/returnTo';
@@ -872,8 +873,27 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setItemConditionNote(notes.join(' ') || null);
   };
 
+  const [pickerKind, setPickerKind] = useState<'all' | (typeof KINDS)[number]['id']>('all');
+  const pickerRecent = useMemo(() => recentItemIds(data.documents), [data.documents]);
+  // The picker's items: the chosen Kind only, items you used lately first, then by name. Archived items are left out.
+  const pickerServices = (businessId?: string) => recentFirst(
+    filterCatalogue(data.services.filter(x => !x.businessId || x.businessId === businessId), { kind: pickerKind, status: 'active' }), pickerRecent);
+
   // Handle Catalog Item Selection change in builder
   const handleCatalogSelect = (id: string) => {
+    // A package adds each of its items as its own line under the package's name, at the items' prices today.
+    const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
+    if (pkg && kindOf(pkg) === 'package') {
+      const lines = packageLines(pkg, data.services, data.userProfile.defaultVatRate ?? 12.5, `item-${Date.now()}`);
+      if (lines.length) {
+        setItems([...items, ...lines]);
+        setSelectedCatalogItemId(''); setCustomItemName(''); setItemRate(0); setItemQty(1);
+        setItemConditionNote(null);
+        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.`);
+        return;
+      }
+    }
+
     setSelectedCatalogItemId(id);
     setItemConditionId('');
     setItemSplit(false);
@@ -2574,15 +2594,23 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-sm font-medium text-slate-700">From catalog</label>
+                      <div className="flex gap-1 mt-0.5 overflow-x-auto" role="tablist" aria-label="Kind of item" data-testid="picker-kinds">
+                        {([{ id: 'all', label: 'All' }, ...KINDS.map(k => ({ id: k.id, label: k.plural }))] as { id: typeof pickerKind; label: string }[]).map(k => (
+                          <button key={k.id} type="button" role="tab" aria-selected={pickerKind === k.id} data-testid={`picker-kind-${k.id}`}
+                            onClick={() => setPickerKind(k.id)}
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${pickerKind === k.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{k.label}</button>
+                        ))}
+                      </div>
                       <select
                         value={selectedCatalogItemId}
                         onChange={(e) => handleCatalogSelect(e.target.value)}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
+                        data-testid="picker-select"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-1"
                       >
                         <option value="">Choose an item</option>
                         <option value="custom">Custom item</option>
-                        {data.services.filter(s => s.isActive !== false && (!s.businessId || s.businessId === data.activeBusinessId)).map(s => (
-                          <option key={s.id} value={s.id}>{s.name} (${s.rate})</option>
+                        {pickerServices(data.activeBusinessId).map(s => (
+                          <option key={s.id} value={s.id}>{kindOf(s) === 'package' ? `${s.name} (package of ${(s.packageItems || []).length})` : `${s.name} (${formatMoney(s.rate, s.currency || docCurrency)})`}</option>
                         ))}
                       </select>
                     </div>
@@ -3459,7 +3487,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <span>Total</span>
                     </div>
 
-                    {selectedDoc.items.map((it, idx) => (
+                    {groupLines<DocumentItem>(selectedDoc.items).map((g, gi) => (<Fragment key={gi}>
+                    {g.heading && <div className="pt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500" data-testid="doc-group-heading">{g.heading}</div>}
+                    {g.lines.map((it, idx) => (
                       <div key={it.id || idx} className="flex justify-between items-center py-1 border-b border-slate-50">
                         <div>
                           <span className="font-bold text-slate-700 block">{it.name}</span>
@@ -3478,6 +3508,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </span>
                       </div>
                     ))}
+                    {g.heading && <div className="flex justify-between text-[10px] font-bold text-slate-500 pb-1" data-testid="doc-group-subtotal"><span>{g.heading} subtotal</span><span className="font-mono">{formatMoney(g.subtotal || 0, selectedDoc.currency || data.userProfile.defaultCurrency)}</span></div>}
+                    </Fragment>))}
                   </div>
 
                   {/* Totals Calculation */}

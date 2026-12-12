@@ -1,7 +1,8 @@
 // The catalogue's two ways of sorting: Kind (a fixed list: what sort of thing it is) and Category (free words the
 // business chooses, with an optional Group inside it). Archiving never deletes: an archived item is just inactive,
 // so it drops out of the picker, the rate card and bookings but stays on old documents and can be restored.
-import type { ProductService } from '../types';
+import type { DocumentItem, ProductService } from '../types';
+import { exVatService, lineFromService } from './serviceModel';
 
 export type Kind = NonNullable<ProductService['kind']>;
 export const KINDS: { id: Kind; label: string; plural: string; help: string }[] = [
@@ -94,4 +95,73 @@ export function recentItemIds(documents: { items?: { itemId?: string }[]; issueD
 export function isListable(s: Pick<ProductService, 'isActive' | 'showOnRateCard' | 'rate' | 'conditionRates'>): boolean {
   if (s.isActive === false || s.showOnRateCard === false) return false;
   return (s.rate || 0) > 0 || (s.conditionRates || []).some(r => (r.rate || 0) > 0);
+}
+
+/**
+ * A package's lines: each item in it is its own line under the package's name, priced at the item's price today (before VAT).
+ * Editing an item's price changes the next package you add, never a document already made.
+ */
+export function packageLines(pkg: ProductService, services: ProductService[], vatRate: number, idPrefix: string): DocumentItem[] {
+  const out: DocumentItem[] = [];
+  (pkg.packageItems || []).forEach((p, i) => {
+    const srv = services.find(s => s.id === p.serviceId);
+    if (!srv || !(p.quantity > 0)) return;
+    const ex = exVatService(srv, vatRate);
+    const line = lineFromService(srv, p.quantity, ex.rate, `${idPrefix}-${i}`);
+    out.push({ ...line, groupName: pkg.name });
+  });
+  return out;
+}
+
+/** What a package comes to before VAT: the sum of its items at their current prices. */
+export function packageSubtotal(pkg: ProductService, services: ProductService[], vatRate: number): number {
+  return Math.round(packageLines(pkg, services, vatRate, 'x').reduce((s, l) => s + l.total, 0) * 100) / 100;
+}
+
+/** Splits lines into runs that share a heading (consecutive lines with the same groupName), each with its subtotal. */
+export function groupLines<T extends { groupName?: string; total: number }>(lines: T[]): { heading?: string; lines: T[]; subtotal?: number }[] {
+  const out: { heading?: string; lines: T[]; subtotal?: number }[] = [];
+  for (const l of lines) {
+    const last = out[out.length - 1];
+    if (last && last.heading === l.groupName) last.lines.push(l);
+    else out.push({ heading: l.groupName, lines: [l] });
+  }
+  for (const g of out) if (g.heading) g.subtotal = Math.round(g.lines.reduce((s, l) => s + (l.total || 0), 0) * 100) / 100;
+  return out;
+}
+
+export interface KindRow { key: string; label: string; net: number; lines: number }
+/**
+ * Income by Kind (and by Category) from the lines of the invoices in a period, before VAT. The Kind is the one kept on the
+ * line when it was made, else the catalogue item's Kind, else Service. Credit notes count as negative.
+ */
+export function incomeByKind(
+  docs: { type: string; status?: string; issueDate?: string; currency?: string; exchangeRate?: number; businessId?: string; items?: DocumentItem[] }[],
+  services: ProductService[], from: string, to: string, opts: { homeCurrency?: string; businessId?: string } = {}
+) {
+  const byKind = new Map<string, KindRow>(), byCat = new Map<string, KindRow>();
+  const add = (m: Map<string, KindRow>, key: string, label: string, n: number) => {
+    const r = m.get(key) || { key, label, net: 0, lines: 0 }; r.net = Math.round((r.net + n) * 100) / 100; r.lines++; m.set(key, r);
+  };
+  for (const d of docs) {
+    if (d.type !== 'invoice' && d.type !== 'receipt' && d.type !== 'credit_note') continue;
+    if (d.status === 'draft' || d.status === 'cancelled') continue;
+    if (opts.businessId && d.businessId && d.businessId !== opts.businessId) continue;
+    const date = d.issueDate || '';
+    if (date < from || date > to) continue;
+    // Foreign-currency documents count in the home currency at the rate they were made with.
+    const fx = d.currency && opts.homeCurrency && d.currency !== opts.homeCurrency && d.exchangeRate ? d.exchangeRate : 1;
+    const sign = (d.type === 'credit_note' ? -1 : 1) * fx;
+    for (const it of d.items || []) {
+      if (it.kind === 'reimbursement') continue;
+      const srv = it.itemId ? services.find(s => s.id === it.itemId) : undefined;
+      const kind = it.catalogueKind || (srv ? kindOf(srv) : 'service');
+      add(byKind, kind, kindLabel(kind), sign * (it.total || 0));
+      const cat = (it.category || srv?.category || '').trim() || UNCATEGORISED;
+      add(byCat, cat, cat, sign * (it.total || 0));
+    }
+  }
+  const sort = (m: Map<string, KindRow>) => [...m.values()].sort((a, b) => b.net - a.net);
+  const kinds = sort(byKind), categories = sort(byCat);
+  return { kinds, categories, net: Math.round(kinds.reduce((s, r) => s + r.net, 0) * 100) / 100 };
 }
