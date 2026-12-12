@@ -109,6 +109,32 @@ await check('nobody reads invites', assertFails(getDocs(collection(acc, 'team_in
 await env.withSecurityRulesDisabled(async ctx => { await deleteDoc(doc(ctx.firestore(), 'workspace_members/own1_ed1')); });
 await check('access ends when the membership is removed', assertFails(getDoc(doc(ed, 'consultants/own1'))));
 
+// ---- Period locks ----
+await env.withSecurityRulesDisabled(async ctx => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, 'consultants/lk1'), { userProfile: { email: 'lk@x.co' }, periodLocks: { '*': '2025-12-31', bizA: '2026-03-31' } });
+  await setDoc(doc(db, 'workspace_members/lk1_lked'), { ownerUid: 'lk1', memberUid: 'lked', role: 'editor' });
+  await setDoc(doc(db, 'consultants/lk1/transactions/old'), { id: 'old', date: '2025-06-01', amount: 10, businessId: 'bizB' });
+  await setDoc(doc(db, 'consultants/lk1/transactions/new'), { id: 'new', date: '2026-06-01', amount: 10, businessId: 'bizB' });
+  await setDoc(doc(db, 'consultants/lk1/documents/oldinv'), { id: 'oldinv', issueDate: '2025-02-01', total: 5, businessId: 'bizB' });
+  await setDoc(doc(db, 'consultants/lk1/transactions/a1'), { id: 'a1', date: '2026-02-01', amount: 10, businessId: 'bizA' });
+});
+const lk = env.authenticatedContext('lk1', { email: 'lk@x.co', email_verified: true }).firestore();
+const lked = env.authenticatedContext('lked', { email: 'ed@x.co', email_verified: true }).firestore();
+await check('lock: cannot add a transaction in a locked year', assertFails(setDoc(doc(lk, 'consultants/lk1/transactions/t9'), { id: 't9', date: '2025-03-03', amount: 5, businessId: 'bizB' })));
+await check('lock: can add a transaction after the lock', assertSucceeds(setDoc(doc(lk, 'consultants/lk1/transactions/t10'), { id: 't10', date: '2026-04-03', amount: 5, businessId: 'bizB' })));
+await check('lock: cannot change a locked transaction', assertFails(updateDoc(doc(lk, 'consultants/lk1/transactions/old'), { amount: 99 })));
+await check('lock: cannot move a transaction into a locked year', assertFails(updateDoc(doc(lk, 'consultants/lk1/transactions/new'), { date: '2025-01-01' })));
+await check('lock: cannot delete a locked transaction', assertFails(deleteDoc(doc(lk, 'consultants/lk1/transactions/old'))));
+await check('lock: cannot change a locked invoice', assertFails(updateDoc(doc(lk, 'consultants/lk1/documents/oldinv'), { total: 6 })));
+await check('lock: a later transaction can still change', assertSucceeds(updateDoc(doc(lk, 'consultants/lk1/transactions/new'), { amount: 11 })));
+await check('lock: a business lock covers its own records', assertFails(updateDoc(doc(lk, 'consultants/lk1/transactions/a1'), { amount: 99 })));
+await check('lock: the business lock does not cover other businesses', assertSucceeds(setDoc(doc(lk, 'consultants/lk1/transactions/b1'), { id: 'b1', date: '2026-02-01', amount: 1, businessId: 'bizB' })));
+await check('lock: an editor is held to it too', assertFails(setDoc(doc(lked, 'consultants/lk1/transactions/t11'), { id: 't11', date: '2025-05-05', amount: 5, businessId: 'bizB' })));
+await check('lock: other lists are not affected', assertSucceeds(setDoc(doc(lk, 'consultants/lk1/clients/c1'), { id: 'c1', date: '2020-01-01' })));
+await check('lock: the owner can lift a lock', assertSucceeds(updateDoc(doc(lk, 'consultants/lk1'), { periodLocks: {} })));
+await check('lock: after unlocking the old line can change', assertSucceeds(updateDoc(doc(lk, 'consultants/lk1/transactions/old'), { amount: 99 })));
+
 await env.cleanup();
 for (const r of results) console.log(r.join('  '));
 const failed = results.filter(r => r[0] === 'FAIL').length;

@@ -49,6 +49,28 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/consultants/$(uid));
     }
 
+
+    // Period locks (src/lib/periodLocks.ts): the owner can lock a business (or '*', every business) through a date, kept on the
+    // head as periodLocks: { [businessId or '*']: 'YYYY-MM-DD' }. A record of a locked list dated on or before that day can't be
+    // added, changed or removed from the browser. Only transactions, expenses and documents (invoices, quotes, receipts, credit
+    // notes and the payments inside them, by the document's issue date) are enforced here; the server checks the rest.
+    function lockedThrough(ownerId, bid) {
+      let locks = get(/databases/$(database)/documents/consultants/$(ownerId)).data.get('periodLocks', {});
+      let a = bid is string ? locks.get(bid, '') : '';
+      let b = locks.get('*', '');
+      return a > b ? a : b;
+    }
+    function dateIsLocked(ownerId, list, rec) {
+      let d = list == 'documents' ? rec.get('issueDate', '') : rec.get('date', '');
+      let through = lockedThrough(ownerId, rec.get('businessId', ''));
+      return d is string && through != '' && d.size() >= 10 && d[0:10] <= through;
+    }
+    function lockFree(ownerId, list) {
+      return !(list in ['transactions', 'expenses', 'documents'])
+        || ((resource == null || !dateIsLocked(ownerId, list, resource.data))
+            && (request.resource == null || !dateIsLocked(ownerId, list, request.resource.data)));
+    }
+
     match /consultants/{docId} {
       allow read: if ownsId(docId) || isMember(docId);
       allow update, delete: if isUid(docId);
@@ -58,7 +80,11 @@ service cloud.firestore {
 
       // Keep in step with SPLIT_LISTS in src/lib/workspaceRecords.ts.
       match /{list}/{recordId} {
-        allow read, write: if isUid(docId) && approved(docId) && list in [
+        allow read: if isUid(docId) && approved(docId) && list in [
+          'businesses', 'clients', 'services', 'projects', 'documents', 'expenses',
+          'transactions', 'activityLogs', 'aiConversations', 'aiMemories', 'payRuns', 'suppliers'
+        ];
+        allow write: if isUid(docId) && approved(docId) && lockFree(docId, list) && list in [
           'businesses', 'clients', 'services', 'projects', 'documents', 'expenses',
           'transactions', 'activityLogs', 'aiConversations', 'aiMemories', 'payRuns', 'suppliers'
         ];
@@ -68,7 +94,7 @@ service cloud.firestore {
           'businesses', 'clients', 'services', 'projects', 'documents', 'expenses',
           'transactions', 'activityLogs', 'payRuns', 'suppliers'
         ];
-        allow write: if isEditor(docId) && list in [
+        allow write: if isEditor(docId) && lockFree(docId, list) && list in [
           'businesses', 'clients', 'services', 'projects', 'documents', 'expenses',
           'transactions', 'activityLogs', 'payRuns', 'suppliers'
         ];

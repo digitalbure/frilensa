@@ -18,6 +18,7 @@ Authorization: Bearer frk_…
 | --- | --- | --- |
 | **Read only** | Read the account, businesses, clients, quotes, invoices, receipts, credit notes, expenses, projects, tasks, summaries, booking forms and booking requests | Change anything |
 | **Read and create drafts** | Everything above, plus add clients, create **draft** quotes and invoices, add expenses, add tasks to projects, create **booking requests**, and keep a synced copy of **gear** from an inventory app (with a service for each item, when the user has that on) | Send anything to clients, record or mark anything paid, edit or delete existing records |
+| **Read, drafts and propose bookkeeping changes** | Everything in drafts, plus the `propose_*` tools. They never change the books: each works the change out on a copy (before and after, totals moved) and keeps it as **pending** until the user approves it in Frilensa (Home → Waiting for your approval). A **personal key** with this access may also `confirm_pending_change`; an **OAuth connection can ask but never approve** (the confirm tool is not offered). Locked periods and deleting posted records are refused | Change anything without approval, delete posted records, email clients, pay money out, file with FRCS, record payments |
 | **Read, drafts and record payments** | Everything above, plus **record a payment received** against a sent invoice (`record_invoice_payment`, `POST /api/v1/documents/{id}/payments`). Given only when the user picks it for a personal key in Settings → API keys; never through OAuth and never by default | Send anything to clients, mark an invoice paid without an amount, pay a quote, take more than the balance, edit or delete existing records |
 
 Drafts aren't visible to clients until the user sends them from Frilensa. Everything a key creates
@@ -465,3 +466,12 @@ their request ("We've got your booking request"); API requests never do.
 - Operations: `server/apiService.ts`, shared by `server/apiV1.ts` (REST) and `server/mcp.ts` (MCP).
 - Workspace reads and transactional writes: `server/workspace.ts`.
 - Tests: `tests/server.e2e.test.mjs` (keys, REST, MCP, scopes, isolation between users, revocation).
+
+
+## Bookkeeping tools (bookkeeping scope)
+
+Read tools (any key): `get_period_locks`, `list_audit_log`, `list_pending_changes`, `get_pending_change`, `get_reconciliation`, `get_books_health` (findings with the tool that would fix each), `parse_bank_statement`, `suggest_statement_matches`.
+
+Propose tools (bookkeeping scope, each needs an `idempotencyKey`, 8 to 100 characters; the same key returns the same pending change): `propose_ledger_edit`, `propose_ledger_reversal`, `propose_owner_entry`, `propose_payment_link`, `propose_payment_edit`, `propose_payment_void`, `propose_payment_split`, `propose_statement_match`, `propose_bank_statement_import`. Also `reject_pending_change`, and (personal keys only) `confirm_pending_change`.
+
+Rules: nothing posted is deleted (reverse or void it); locked periods refuse changes; the audit log records who (which key) asked, who approved, when, and before/after; pending changes expire after 14 days and are re-checked against the live books when approved. Not available over the API or MCP, ever: emailing or sending anything to clients, paying money out, filing with FRCS. See `docs/MCP_BOOKKEEPING.md`.

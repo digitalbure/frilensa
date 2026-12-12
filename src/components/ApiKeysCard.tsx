@@ -8,7 +8,7 @@ export default function ApiKeysCard() {
   const [keys, setKeys] = useState<ApiKeyInfo[] | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [name, setName] = useState('');
-  const [access, setAccess] = useState<'draft' | 'read' | 'payments'>('draft');
+  const [access, setAccess] = useState<'draft' | 'read' | 'bookkeeping' | 'payments' | 'full'>('draft');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +81,7 @@ export default function ApiKeysCard() {
           <p className="text-[11px] text-zinc-500 leading-snug">
             Connect Claude or another AI assistant (MCP), or your own scripts and tools (REST API), to this workspace.
             Keys can read your clients, quotes, invoices, expenses and summaries, and with draft access add clients,
-            draft quotes and invoices, and expenses. They can't send anything to clients. Only a key you give payments access can record a payment you have received.
+            draft quotes and invoices, and expenses. They can't send anything to clients. Only a key you give payments access can record a payment you have received. A key with bookkeeping access can ask for changes to the Ledger, payments and owner's account, but nothing changes until you approve it on Home (a personal key can also confirm one for you). Connected apps such as Claude can ask, never approve.
           </p>
         </div>
       </div>
@@ -110,12 +110,14 @@ export default function ApiKeysCard() {
         />
         <select
           value={access}
-          onChange={e => setAccess(e.target.value as 'draft' | 'read' | 'payments')}
+          onChange={e => setAccess(e.target.value as 'draft' | 'read' | 'bookkeeping' | 'payments' | 'full')}
           className="bg-white border border-zinc-200 rounded-lg py-1.5 px-2 text-xs text-zinc-800"
         >
           <option value="draft">Read and create drafts</option>
           <option value="read">Read only</option>
+          <option value="bookkeeping">Read, drafts and propose changes to the books</option>
           <option value="payments">Read, drafts and record payments</option>
+          <option value="full">Everything above</option>
         </select>
         <button type="button" onClick={handleCreate} disabled={busy} className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold text-xs disabled:opacity-60 cursor-pointer">
           {busy ? 'Creating…' : 'Create key'}

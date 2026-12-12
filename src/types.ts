@@ -728,6 +728,7 @@ export interface CRMData {
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month
   suppliers?: import('./lib/bills').Supplier[]; // people and businesses you buy from
   bankAccounts?: import('./lib/accounts').MoneyAccount[]; // bank, cash, card and mobile money accounts, with opening balances
+  periodLocks?: import('./lib/periodLocks').PeriodLocks; // businessId (or '*') → last locked day; nothing dated on or before it can change
   deletedIds?: import('./lib/removeBusiness').DeletedIds; // ids deleted on any device, so an older copy can't bring them back
 }
 
@@ -864,6 +865,8 @@ export interface Transaction {
   paymentId?: string; // the payment on that invoice this line records (set when linked, so the link shows both ways)
   expenseId?: string; // the bill this entry pays (bill payments)
   ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
+  reversalOf?: string; // on a reversing line: the line it cancels (nothing is deleted)
+  reversedBy?: string; // on a line that was reversed: the reversing line
   takings?: boolean; // cash, card or mobile money sales recorded without an invoice (Record takings)
   accountId?: string; // the bank, cash or card account it went through
   referenceNumber?: string; // Bank telegraphic transfer / receipt reference

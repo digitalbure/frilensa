@@ -9,7 +9,7 @@ const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 
 /** Each payment line with too much VAT: its current VAT and the proposed VAT, with a tick per line. Only ticked lines change. */
 export default function PaymentVatFixModal({ data, onUpdateData, onClose }: { data: CRMData; onUpdateData: (d: CRMData) => void; onClose: () => void }) {
   const lines = useMemo(() => findPaymentVatMismatches(data), [data]);
-  const [off, setOff] = useState<Set<string>>(new Set());
+  const [off, setOff] = useState<Set<string>>(() => new Set(findPaymentVatMismatches(data).filter(m => m.review).map(m => m.txId)));
   const home = data.userProfile?.defaultCurrency || 'FJD';
   const chosen = lines.filter(l => !off.has(l.txId));
   const toggle = (id: string) => setOff(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -38,7 +38,7 @@ export default function PaymentVatFixModal({ data, onUpdateData, onClose }: { da
                   {lines.map(l => (
                     <tr key={l.txId}>
                       <td className="py-2 pr-2"><input type="checkbox" aria-label={`Correct ${l.number} on ${l.date}`} checked={!off.has(l.txId)} onChange={() => toggle(l.txId)} /></td>
-                      <td className="py-2 pr-3 font-medium text-slate-900">{l.number}</td>
+                      <td className="py-2 pr-3 font-medium text-slate-900">{l.number}{l.review && <span className="block text-[11px] font-normal text-amber-700">{l.review === 'over_invoice' ? 'Bigger than the invoice: check it first' : 'Would raise VAT: check it first'}</span>}</td>
                       <td className="py-2 pr-3 text-slate-600">{l.date}</td>
                       <td className="py-2 pr-3 text-right num">{home} {money(l.amount)}</td>
                       <td className="py-2 pr-3 text-right num text-rose-700">{money(l.recorded)}</td>

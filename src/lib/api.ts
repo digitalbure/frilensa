@@ -287,7 +287,7 @@ export async function listApiKeys(): Promise<ApiKeyInfo[]> {
   return (await readJson(await fetch('/api/keys'))).keys;
 }
 
-export async function createApiKey(name: string, access: 'read' | 'draft' | 'payments'): Promise<ApiKeyInfo & { key: string }> {
+export async function createApiKey(name: string, access: 'read' | 'draft' | 'bookkeeping' | 'payments' | 'full'): Promise<ApiKeyInfo & { key: string }> {
   return readJson(await fetch('/api/keys', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -453,4 +453,30 @@ export async function subscribeToUpdates(input: { name: string; email: string; c
   const r = await fetch('/api/public/updates/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, campaign: rememberedCampaign() }) });
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(b?.error || 'Couldn’t sign you up. Please try again.');
+}
+
+// ---------- Pending changes (assistants ask, you approve) ----------
+export interface PendingChangeView {
+  id: string; kind: string; label: string; summary: string; reason: string; status: string;
+  createdBy: { kind: string; name: string }; createdAt: string; expiresAt: string; failure: string | null;
+  effects: { ledgerNet: { before: number; after: number }; invoices: { number: string; paidBefore: number; paidAfter: number; balanceBefore: number; balanceAfter: number }[]; recordsChanged: number };
+  changes: { list: string; id: string; label: string; before: any; after: any }[];
+}
+export async function listPendingChanges(status = 'pending'): Promise<PendingChangeView[]> {
+  return (await readJson(await fetch(`/api/pending-changes?status=${encodeURIComponent(status)}`))).changes;
+}
+export async function decidePendingChange(id: string, decision: 'approve' | 'reject'): Promise<void> {
+  const res = await fetch(`/api/pending-changes/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error([body?.error, ...(body?.problems || []).slice(1, 3)].filter(Boolean).join(' '));
+}
+export interface AuditEntry { id: string; at: string; action: string; summary: string; actor: { kind: string; name: string }; via: { kind: string; name: string } | null }
+export async function listAuditLog(limit = 50): Promise<AuditEntry[]> {
+  return (await readJson(await fetch(`/api/pending-changes/audit?limit=${limit}`))).entries;
+}
+export async function noteLockChange(locks: Record<string, string>): Promise<void> {
+  await fetch('/api/pending-changes/locks/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locks }) }).catch(() => {});
+}
+export async function prepareForLocks(): Promise<{ moved: string[]; enforcedByRules: string[]; appAndServerOnly: string[] }> {
+  return readJson(await fetch('/api/pending-changes/locks/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
 }

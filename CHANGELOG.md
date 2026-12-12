@@ -19,6 +19,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Lock a finished period (Settings → Sync and backups): nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant. The Ledger, invoices, receipts, payments and expenses are protected in the cloud itself.
+- Assistants (API keys with bookkeeping access, and connected apps such as Claude) can now ask for changes to your books: change or reverse a Ledger line, link or change a payment, add owner's account entries, import bank statement lines. Nothing changes until you approve it on Home under "Waiting for your approval", with a before and after. Connected apps can ask but never approve.
+- A history of who changed what, when and through which key, readable by assistants (read-only).
+- Assistants can read your books health findings and match bank statement lines to your Ledger and invoices.
+
+### Added
+- Books health: "Split the difference" for an invoice whose Ledger line is more than what was received (for example a client who also refunded an airfare). You say what the extra is, see the line before and after, and the extra becomes its own line with no VAT.
+- Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
+- Saving a document whose total has changed (new client, tax or currency) now says "Total will change from X to Y" and asks first.
+
+- Recording a payment for more than the invoice now asks "What is the extra?" (refund of expenses, tip, overpayment to return, exchange difference). The invoice is paid in full and the extra becomes its own Ledger line with no VAT. Home-currency invoices only.
+- Books health: "Link them" joins payments to the Ledger lines already recorded for them, so the payment window no longer says "no Ledger line". Only the link is added; no amount, date or category changes.
+- A new invoice, quote or receipt you are typing is kept on this device and comes back if you are signed out or close the tab.
+
+### Fixed
+- Record payment no longer drops the Reference. What you type is kept on the payment and shows on its receipt.
+- Opening a document that was saved without tax no longer turns tax back on, so changing its client no longer changes the total.
+- A Ledger line set to Exempt, Zero-rated or Out of scope no longer counts old VAT in the VAT return, Home or the reports.
+- "Correct VAT" never proposes more than the invoice's own VAT. A line that would go up, or that is bigger than its invoice, is shown unticked for you to check.
+- Books health also finds a hand-entered Ledger line that names the invoice number, even if it was entered weeks after the payment.
+
 ## [4.65.0] - 2026-12-12
 ### Added
 - Finance → Accounts: an account can be marked "my own money, not the business's" (for example "Paid or received by Jone personally"). Costs paid from it count in the Owner's account as money you put in, and money received into it counts as business money you hold, so the Owner's account balance now reflects them.

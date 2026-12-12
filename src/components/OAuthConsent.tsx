@@ -28,7 +28,8 @@ export default function OAuthConsent({ email, onSignOut, setup, sharedOwnerName,
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const wantsDrafts = !params.scope || params.scope.split(/\s+/).includes('draft');
-  const [access, setAccess] = useState<'draft' | 'read'>(wantsDrafts ? 'draft' : 'read');
+  const wantsBook = Boolean(params.scope) && params.scope.split(/\s+/).includes('bookkeeping');
+  const [access, setAccess] = useState<'draft' | 'read' | 'bookkeeping'>(wantsBook ? 'bookkeeping' : wantsDrafts ? 'draft' : 'read');
 
   useEffect(() => {
     if (!params.client_id || !params.redirect_uri) {
@@ -85,6 +86,12 @@ export default function OAuthConsent({ email, onSignOut, setup, sharedOwnerName,
 
             <fieldset className="space-y-2">
               <legend className="text-[11px] font-semibold text-slate-500 mb-1">Allow it to</legend>
+              {wantsBook && (
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input type="radio" name="access" checked={access === 'bookkeeping'} onChange={() => setAccess('bookkeeping')} className="mt-0.5" />
+                  <span><span className="font-semibold">Read, create drafts and ask for changes to your books.</span> It can ask to change Ledger lines, payments and your owner's account. Nothing changes until you approve it in Frilensa.</span>
+                </label>
+              )}
               {wantsDrafts && (
                 <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                   <input type="radio" name="access" checked={access === 'draft'} onChange={() => setAccess('draft')} className="mt-0.5" />
