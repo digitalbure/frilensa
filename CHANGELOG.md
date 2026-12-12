@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Deploys stop if the version in the app was not bumped for the changes being released.
 
 ### Changed
+- You stay signed in much longer when idle: the default is now 1 hour (choose 15 minutes to 8 hours, or off, in Settings). Anyone who had 5 or 10 minutes saved now gets 1 hour. The warning comes a minute before sign-out, and anything you've typed is kept and comes back after you sign in.
 - "Correct VAT" lists each payment line with its current and proposed VAT, and lets you untick lines before applying.
 - Suggest category only suggests categories of the entry's own type (income or expense) and only fills an empty category.
 - If your session ends without you signing out, the sign-in screen now says so and your books are saved.

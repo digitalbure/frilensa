@@ -85,7 +85,8 @@ const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
 function noteSignOut(reason: string) {
   try { localStorage.setItem('frilensa_last_signout', JSON.stringify({ reason, at: new Date().toISOString(), version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })); } catch { /* storage blocked */ }
 }
-export const INACTIVITY_WARNING_SECONDS = 120;
+import { effectiveInactivityMinutes } from './lib/inactivity';
+export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
 
 function freshWorkspaceFor(user: User): CRMData {
@@ -199,10 +200,8 @@ export default function App() {
   const [inactivityCountdown, setInactivityCountdown] = useState<number>(INACTIVITY_WARNING_SECONDS);
   const lastActiveRef = useRef<number>(Date.now());
 
-  const inactivityTimeoutMinutes =
-    crmData.userProfile?.inactivityTimeoutMinutes ??
-    crmData.platformSettings?.defaultInactivityTimeoutMinutes ??
-    15;
+  const inactivityTimeoutMinutes = effectiveInactivityMinutes(
+    crmData.userProfile?.inactivityTimeoutMinutes ?? crmData.platformSettings?.defaultInactivityTimeoutMinutes);
 
   // Visitors on /marketplace see it without signing in, until they choose to sign in.
   const [showAuthFromMarketplace, setShowAuthFromMarketplace] = useState(false);
@@ -569,7 +568,7 @@ export default function App() {
         );
         setShowInactivityWarning(false);
       } else if (remainingSec <= INACTIVITY_WARNING_SECONDS) {
-        // Warn two minutes before signing out
+        // Warn a minute before signing out
         setShowInactivityWarning(true);
         setInactivityCountdown(remainingSec);
       } else {
