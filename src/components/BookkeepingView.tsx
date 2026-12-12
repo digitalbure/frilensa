@@ -35,6 +35,8 @@ import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerStat
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
 import { optionsWithCurrent, matchOption } from '../lib/formOptions';
 import { appConfirm } from '../lib/appConfirm';
+import Button from './ui/Button';
+import PageHeader from './ui/PageHeader';
 
 interface BookkeepingViewProps {
   data: CRMData;
@@ -999,85 +1001,29 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const activeVentureConfig = getVentureConfig(activeBiz?.type || 'studio');
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto pb-24 font-sans select-none">
+    <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-[1200px] mr-auto pb-24 font-sans select-none">
       
-      {/* Header Banner with AI Advisor & AI Expense Categorizer Trigger */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-medium block">Bookkeeping</span>
-            <span className={`text-[8.5px] font-extrabold px-2 py-0.5 rounded-full uppercase flex items-center gap-1 ${activeVentureConfig.badgeBg} ${activeVentureConfig.badgeText} border ${activeVentureConfig.badgeBorder}`}>
-              <Briefcase className="w-2.5 h-2.5" />
-              <span>{activeVentureConfig.shortLabel} ({activeBiz?.name || 'Current business'})</span>
-            </span>
-          </div>
-          <h2 className="text-xl md:text-2xl font-display font-semibold text-zinc-900 tracking-tight flex items-center gap-1.5 mt-0.5">
-            <Landmark className="w-5 h-5 text-sky-600" /> Bookkeeping
-          </h2>
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-            <span className="text-[10.5px] text-zinc-400 font-medium">Typical expenses:</span>
-            {activeVentureConfig.expenseFocus.map((focusTag) => (
-              <span key={focusTag} className="text-[10px] bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md border border-zinc-200/60 font-medium">
-                {focusTag}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          {/* Scan Receipt Action Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setEditingExpense(null);
-              setExpenseModalMode('camera_ocr');
-              setShowExpenseModal(true);
-            }}
-            className="bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Scan a receipt to fill in the vendor, amount and date"
-          >
-            <Camera className="w-3.5 h-3.5 text-rose-600" />
-            <span>Scan receipt</span>
-          </button>
-
-          {/* AI Expense Categorizer Call-up Button */}
-          <button
-            type="button"
-            onClick={() => setShowAiCategorizerModal(true)}
-            className="bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-sky-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Suggest expense categories with AI"
-          >
-            <Tag className="w-3.5 h-3.5 text-sky-600" />
-            <span>AI categories</span>
-          </button>
-
-          {/* AI Advisor Call-up Icon */}
-          <button
-            type="button"
-            onClick={() => setShowAiFinancialAdvisor(true)}
-            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Ask the AI advisor"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-            <span>AI advisor</span>
-          </button>
-
-          {/* International FX & Currency Converter Button */}
-          <button
-            type="button"
-            onClick={() => setShowFxCalcModal(true)}
-            className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Convert between currencies"
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Currency converter</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Finance"
+        subtitle={`${activeBiz?.name || 'Your business'}: expenses, VAT, accounts and reports`}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setShowFxCalcModal(true)} title="Convert between currencies">
+              <ArrowRightLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Currency converter</span>
+            </Button>
+            <Button variant="quiet" onClick={() => setShowAiCategorizerModal(true)} title="Suggest expense categories with AI">
+              <Tag className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Sort categories</span>
+            </Button>
+            <Button variant="quiet" onClick={() => setShowAiFinancialAdvisor(true)} title="Ask the AI advisor">
+              <Sparkles className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">AI advisor</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Finance navigation: three groups, then the screens in the chosen group */}
-      <div className="space-y-1.5">
-        <div className="flex bg-zinc-100 p-0.5 rounded-xl border border-zinc-200" role="tablist" aria-label="Finance sections">
+      <div className="space-y-3">
+        <div className="flex gap-6 border-b border-slate-200" role="tablist" aria-label="Finance sections">
           {FINANCE_GROUPS.map(g => {
             const on = g.id === activeGroup.id;
             return (
@@ -1087,14 +1033,14 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                 role="tab"
                 aria-selected={on}
                 onClick={() => { if (!on) setActiveSubTab(tabForGroup(g.id, lastInGroup)); }}
-                className={`flex-1 py-2 px-2 text-[11px] font-extrabold tracking-tight rounded-lg transition-all whitespace-nowrap ${on ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40' : 'text-zinc-500 hover:text-zinc-900'}`}
+                className={`-mb-px pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${on ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
               >
                 {g.label}
               </button>
             );
           })}
         </div>
-        <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label={`${activeGroup.label} screens`}>
+        <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label={`${activeGroup.label} screens`}>
           {activeGroup.tabs.map(t => {
             const on = t.id === activeSubTab;
             return (
@@ -1104,7 +1050,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                 role="tab"
                 aria-selected={on}
                 onClick={() => setActiveSubTab(t.id)}
-                className={`shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full border transition-all whitespace-nowrap ${on ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-white text-zinc-500 border-zinc-200 hover:text-zinc-900'}`}
+                className={`shrink-0 h-9 px-3 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${on ? 'bg-sky-50 text-sky-800' : 'text-slate-600 hover:bg-slate-100'}`}
               >
                 {t.label}
               </button>

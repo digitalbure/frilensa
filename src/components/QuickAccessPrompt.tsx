@@ -79,10 +79,10 @@ export default function QuickAccessPrompt({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 12 }}
           transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
-          className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[90vh]"
+          className="bg-white w-full max-w-lg rounded-xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
         >
           {/* Header Gradient */}
-          <div className="bg-gradient-to-r from-sky-700 via-sky-600 to-teal-600 p-5 text-white relative">
+          <div className="bg-sky-800 p-5 text-white relative">
             <button
               onClick={onClose}
               className="absolute top-4 right-4 text-white/80 hover:text-white p-1.5 rounded-full hover:bg-white/15 transition-all cursor-pointer"
