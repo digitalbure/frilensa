@@ -18,6 +18,8 @@ import { addDays, buildAttribution, buildCohorts, buildFunnel, buildSetupReport,
 export { ACTIVITY };
 const KEEP_DAYS = 400;
 const NAME = /^[a-z][a-z0-9_]{1,39}$/;
+/** People already noted as seen today (per server process), so a batch of events doesn't rewrite it. */
+const seenToday = new Set<string>();
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) => h(req, res).catch(next);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const inc = (m: Record<string, number>, k: string, by = 1) => { m[k] = (m[k] || 0) + by; };
@@ -47,18 +49,20 @@ export function createAnalyticsRouter() {
       inc(counts, `${kind}.${name}`);
       n++;
     }
-    const updates: Record<string, any> = {};
-    for (const [key, count] of Object.entries(counts)) updates[key] = FieldValue.increment(count);
+    // Counts as nested maps, so one merged write carries everything (screens: { home: +2 }, actions: { saved: +1 }).
+    const nested: Record<string, Record<string, any>> = {};
+    for (const [key, count] of Object.entries(counts)) { const [kind, name] = key.split("."); (nested[kind] ||= {})[name] = FieldValue.increment(count); }
     if (!n) return res.json({ ok: true, recorded: 0 });
     const uid = req.user!.uid;
     const date = fijiDate();
     const device = ["phone", "tablet", "desktop"].includes(req.body?.device) ? req.body.device : "";
     const version = String(req.body?.version || "").replace(/[^0-9.]/g, "").slice(0, 12);
     const ref = getAdminDb().collection(ACTIVITY).doc(`${uid}_${date}`);
-    // Create the day's document first, then add the counts (dotted paths need an existing document).
-    // Device and version keep their last known values when a batch doesn't say.
-    await ref.set({ uid, date, ...(device ? { device } : {}), ...(version ? { version } : {}), updatedAt: new Date().toISOString(), events: FieldValue.increment(n) }, { merge: true });
-    await Promise.all([ref.update(updates), noteSeen(uid, date)]);
+    // One write for the batch (it used to be two, plus one more for "last seen"). Device and version keep their last known values.
+    await ref.set({ uid, date, ...(device ? { device } : {}), ...(version ? { version } : {}), updatedAt: new Date().toISOString(), events: FieldValue.increment(n), ...nested }, { merge: true });
+    // "Last seen" changes once a day per person, so it is written once per day per person, not with every batch.
+    const seenKey = `${uid}_${date}`;
+    if (!seenToday.has(seenKey)) { await noteSeen(uid, date); seenToday.add(seenKey); if (seenToday.size > 5000) seenToday.clear(); }
     res.json({ ok: true, recorded: n });
   }));
   return router;

@@ -96,6 +96,18 @@ import { rememberReturn, takeReturn, setPendingDialog } from './lib/returnTo';
 export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
 
+/** What to tell the person when a save did not reach the cloud, in plain words. */
+function saveFailureMessage(err: any): string {
+  const code = String(err?.code || '');
+  const text = String(err?.message || '');
+  if (code === 'save-timeout' || code === 'resource-exhausted' || /quota|resource.?exhausted/i.test(text)) {
+    return 'Your changes are not reaching the cloud: the database is refusing saves (usually its daily limit). They are kept on this device. Tell Frilensa support if this stays for more than a few minutes.';
+  }
+  if (text.includes('offline') || code === 'unavailable') return 'You are offline. Changes are kept on this device and will sync when you reconnect.';
+  if (code === 'permission-denied') return 'The cloud refused this save (permission). Your changes are kept on this device. Try signing out and in again.';
+  return 'Your latest changes could not be saved to the cloud. They are kept on this device.';
+}
+
 function freshWorkspaceFor(user: User): CRMData {
   return {
     ...INITIAL_CRM_DATA,
@@ -273,12 +285,20 @@ export default function App() {
     if (`${window.location.pathname}${window.location.search}` !== want) window.history.replaceState({}, '', want);
   }, [activeTab, selectedDocId, isSignedIn, cloudReady]);
 
+  // One save at a time. A save asked for while another is running waits for it, then runs once more with the newest data
+  // (so slow or stuck saves never pile up as many copies of the same writes).
+  const savingRef = useRef(false);
+  const saveAgainRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushCloudSave = useCallback(async () => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     if (!cloudReadyRef.current || !auth.currentUser) return;
+    if (savingRef.current) { saveAgainRef.current = true; return; }
+    savingRef.current = true;
     setSaveState('saving');
     try {
       await saveConsultantData(crmDataRef.current);
@@ -287,9 +307,12 @@ export default function App() {
     } catch (err: any) {
       setSaveState('waiting');
       console.warn('Cloud save failed:', err);
-      setSyncError(err?.message?.includes('offline') || err?.code === 'unavailable'
-        ? 'You are offline. Changes are kept on this device and will sync when you reconnect.'
-        : 'Your latest changes could not be saved to the cloud. They are kept on this device.');
+      setSyncError(saveFailureMessage(err));
+      // Try again in a minute while the problem lasts; the banner stays until a save works.
+      retryTimerRef.current = setTimeout(() => { void flushCloudSave(); }, 60_000);
+    } finally {
+      savingRef.current = false;
+      if (saveAgainRef.current) { saveAgainRef.current = false; if (!retryTimerRef.current) void flushCloudSave(); }
     }
   }, []);
 
@@ -471,7 +494,7 @@ export default function App() {
 
   // Flush pending saves when the tab is hidden or closed.
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') flushCloudSave(); };
+    const onHide = () => { if (document.visibilityState === 'hidden' && saveTimerRef.current) flushCloudSave(); };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [flushCloudSave]);
