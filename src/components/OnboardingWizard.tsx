@@ -1,3 +1,4 @@
+import { viewModeForSetup } from '../lib/simpleMode';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -285,7 +286,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
       defaultCurrency: defaultCurrency,
       defaultVatRate: (accountType === 'business' && isVatRegistered) ? Number(vatRate) : 0,
       enableTax: accountType === 'business' ? isVatRegistered : false,
-      viewMode: 'simple',
+      ...(viewModeForSetup(initialData) ? { viewMode: viewModeForSetup(initialData) } : {}),
       otherCurrencies: otherCurrencies.filter(c => c !== defaultCurrency),
       phone: phone.trim(),
       city: city,

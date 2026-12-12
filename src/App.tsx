@@ -1,5 +1,6 @@
 import GlobalSearch from './components/GlobalSearch';
 import ViewModeCard from './components/ViewModeCard';
+import { stampChanged } from './lib/stampUpdates';
 import { openSection } from './components/SectionedLayout';
 import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
@@ -31,6 +32,7 @@ import OnboardingWizard from './components/OnboardingWizard';
 import FocusWalkthrough from './components/FocusWalkthrough';
 import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
 import { effectiveViewMode, simpleTabVisible } from './lib/simpleMode';
+import { viewModeForSetup } from './lib/simpleMode';
 import { getViewOverride, EVENT as VIEW_MODE_EVENT } from './lib/viewModeStore';
 import { ViewModeContext } from './components/ViewModeContext';
 import { consumeOwnUndo } from './lib/moneyUndo';
@@ -95,6 +97,18 @@ import { effectiveInactivityMinutes } from './lib/inactivity';
 import { rememberReturn, takeReturn, setPendingDialog } from './lib/returnTo';
 export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
+
+/** What to tell the person when a save did not reach the cloud, in plain words. */
+function saveFailureMessage(err: any): string {
+  const code = String(err?.code || '');
+  const text = String(err?.message || '');
+  if (code === 'save-timeout' || code === 'resource-exhausted' || /quota|resource.?exhausted/i.test(text)) {
+    return 'Your changes are not reaching the cloud: the database is refusing saves (usually its daily limit). They are kept on this device. Tell Frilensa support if this stays for more than a few minutes.';
+  }
+  if (text.includes('offline') || code === 'unavailable') return 'You are offline. Changes are kept on this device and will sync when you reconnect.';
+  if (code === 'permission-denied') return 'The cloud refused this save (permission). Your changes are kept on this device. Try signing out and in again.';
+  return 'Your latest changes could not be saved to the cloud. They are kept on this device.';
+}
 
 function freshWorkspaceFor(user: User): CRMData {
   return {
@@ -273,12 +287,20 @@ export default function App() {
     if (`${window.location.pathname}${window.location.search}` !== want) window.history.replaceState({}, '', want);
   }, [activeTab, selectedDocId, isSignedIn, cloudReady]);
 
+  // One save at a time. A save asked for while another is running waits for it, then runs once more with the newest data
+  // (so slow or stuck saves never pile up as many copies of the same writes).
+  const savingRef = useRef(false);
+  const saveAgainRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushCloudSave = useCallback(async () => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     if (!cloudReadyRef.current || !auth.currentUser) return;
+    if (savingRef.current) { saveAgainRef.current = true; return; }
+    savingRef.current = true;
     setSaveState('saving');
     try {
       await saveConsultantData(crmDataRef.current);
@@ -287,9 +309,12 @@ export default function App() {
     } catch (err: any) {
       setSaveState('waiting');
       console.warn('Cloud save failed:', err);
-      setSyncError(err?.message?.includes('offline') || err?.code === 'unavailable'
-        ? 'You are offline. Changes are kept on this device and will sync when you reconnect.'
-        : 'Your latest changes could not be saved to the cloud. They are kept on this device.');
+      setSyncError(saveFailureMessage(err));
+      // Try again in a minute while the problem lasts; the banner stays until a save works.
+      retryTimerRef.current = setTimeout(() => { void flushCloudSave(); }, 60_000);
+    } finally {
+      savingRef.current = false;
+      if (saveAgainRef.current) { saveAgainRef.current = false; if (!retryTimerRef.current) void flushCloudSave(); }
     }
   }, []);
 
@@ -471,7 +496,7 @@ export default function App() {
 
   // Flush pending saves when the tab is hidden or closed.
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') flushCloudSave(); };
+    const onHide = () => { if (document.visibilityState === 'hidden' && saveTimerRef.current) flushCloudSave(); };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [flushCloudSave]);
@@ -506,7 +531,7 @@ export default function App() {
     }
     // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
     const before = crmDataRef.current;
-    saveLocalBackup(applyData(withDeletionMarkers(before, newData)));
+    saveLocalBackup(applyData(withDeletionMarkers(before, stampChanged(before, newData))));
     scheduleCloudSave();
     // "Saved. Undo": a save that changed money can be reversed for 10 seconds (deleting shows its own Undo).
     offerUndo(before, newData, ownUndo, () => crmDataRef.current, handleUpdateData);
@@ -827,6 +852,10 @@ export default function App() {
           initialData={crmData}
           onCompleteOnboarding={(completedData) => {
             // New accounts are walked through choosing what to see, right after setup.
+            // Setup never chooses a mode for a business that already exists: it keeps the one it had.
+            const setupMode = viewModeForSetup(crmData);
+            const { viewMode: _wizardMode, ...profileNoMode } = completedData.userProfile as any;
+            completedData = { ...completedData, userProfile: { ...profileNoMode, ...(setupMode ? { viewMode: setupMode } : {}) } };
             handleUpdateData({ ...completedData, userProfile: { ...completedData.userProfile, focus: completedData.userProfile.focus || { version: 1, status: 'pending', mode: 'full', role: '', goals: [], features: [] } } });
           }}
           onSignOut={handleSignOut}

@@ -224,6 +224,20 @@ export function landingHtml(brand: AppBranding, vatRate: number, openPersona?: s
 </html>`;
 }
 
+const pending = new Map<string, Map<string, number>>();
+let lastFlush = Date.now();
+/** Writes the counts gathered so far: one write per day touched, however many visits there were. */
+export async function flushLandingCounts() {
+  lastFlush = Date.now();
+  for (const [day, counts] of [...pending]) {
+    pending.delete(day);
+    const inc: Record<string, any> = {};
+    for (const [field, n] of counts) inc[field] = FieldValue.increment(n);
+    await getAdminDb().collection(COLLECTION).doc(day).set({ day, counts: inc }, { merge: true }).catch(() => {});
+  }
+}
+setInterval(() => { void flushLandingCounts(); }, 60_000).unref();
+
 /** POST /api/public/landing/event: counts a visit or a button press by name. Names only; nothing about who. */
 export function createLandingEventsRouter() {
   const router = express.Router();
@@ -231,7 +245,13 @@ export function createLandingEventsRouter() {
     const { name, persona } = req.body || {};
     if (!isLandingEvent(name)) return res.status(204).end();
     const field = persona && personaFor(persona) && name === "persona_open" ? `${name}_${persona}` : name;
-    getAdminDb().collection(COLLECTION).doc(fijiDay()).set({ day: fijiDay(), counts: { [field]: FieldValue.increment(1) } }, { merge: true }).catch(() => {});
+    // Counted in memory and written about once a minute: every visit used to be its own database write, which bots can multiply.
+    const day = fijiDay();
+    const bucket = pending.get(day) || new Map<string, number>();
+    bucket.set(field, (bucket.get(field) || 0) + 1);
+    pending.set(day, bucket);
+    // A server that sleeps between requests may not run its timer, so a busy request flushes too.
+    if (Date.now() - lastFlush > 60_000) void flushLandingCounts();
     res.status(204).end();
   });
   return router;
