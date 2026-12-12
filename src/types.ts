@@ -315,6 +315,7 @@ export interface Business {
   // Multi-Currency & International Settings
   currency?: string; // Base currency for venture accounting (default: 'FJD')
   workingCurrencies?: string[]; // Multiple working currencies defined for international projects (e.g. ['FJD', 'AUD', 'NZD', 'USD', 'EUR'])
+  financialYearStartMonth?: number; // 1-12: the month this business's financial year starts. Unset means January (the calendar year).
   customExchangeRates?: Record<string, number>; // Custom exchange rate overrides against base currency (e.g. { 'AUD': 1.485, 'USD': 2.254 })
 }
 

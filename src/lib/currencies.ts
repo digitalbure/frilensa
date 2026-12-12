@@ -336,6 +336,12 @@ export interface DocumentHomeConversion {
   conversionText: string;
   bankFee: number;
   isNetSettled: boolean;
+  /**
+   * Where the rate came from. 'saved': the money actually received was recorded (settled amounts, a linked
+   * ledger entry) or the document carries its own rate. 'estimated': the business's rate or the built-in
+   * table, which is only a guess until the payment is recorded. 'none': not a foreign amount.
+   */
+  rateSource: 'saved' | 'estimated' | 'none';
 }
 
 /**
@@ -393,7 +399,8 @@ export function getDocumentHomeValues(
       vatHome: vatAmt,
       conversionText: '',
       bankFee: doc.bankFeesDeduction || 0,
-      isNetSettled: doc.status === 'paid'
+      isNetSettled: doc.status === 'paid',
+      rateSource: 'none'
     };
   }
 
@@ -406,16 +413,17 @@ export function getDocumentHomeValues(
   let effectiveRate = 1.0;
   let bankFee = doc.bankFeesDeduction || 0;
   let isNetSettled = false;
+  let rateSource: 'saved' | 'estimated' = 'estimated';
 
   // 1. Direct explicit settled values on document
   if (doc.netReceivedHome !== undefined && doc.netReceivedHome > 0) {
     homeTotal = doc.netReceivedHome;
     effectiveRate = foreignTotal > 0 ? (homeTotal / foreignTotal) : (doc.exchangeRate || 1.0);
-    isNetSettled = true;
+    isNetSettled = true; rateSource = 'saved';
   } else if (doc.paidAmountHome !== undefined && doc.paidAmountHome > 0) {
     homeTotal = doc.paidAmountHome;
     effectiveRate = foreignTotal > 0 ? (homeTotal / foreignTotal) : (doc.exchangeRate || 1.0);
-    isNetSettled = true;
+    isNetSettled = true; rateSource = 'saved';
   } else {
     // 2. Check linked transactions in the ledger
     let linkedTx: any = null;
@@ -446,11 +454,11 @@ export function getDocumentHomeValues(
       }
       effectiveRate = foreignTotal > 0 ? (homeTotal / foreignTotal) : (linkedTx.exchangeRate || 1.0);
       bankFee = linkedTx.bankFee ? (linkedTx.bankFee * (foreignTotal / (txOrig || foreignTotal))) : 0;
-      isNetSettled = true;
+      isNetSettled = true; rateSource = 'saved';
     } else if (doc.exchangeRate !== undefined && doc.exchangeRate > 0) {
       // 3. Document has explicit exchange rate recorded
       homeTotal = Number((foreignTotal * doc.exchangeRate).toFixed(2));
-      effectiveRate = doc.exchangeRate;
+      effectiveRate = doc.exchangeRate; rateSource = 'saved';
     } else if (customExchangeRates && customExchangeRates[docCode] && customExchangeRates[docCode] > 0) {
       // 4. Business custom exchange rate
       homeTotal = Number((foreignTotal * customExchangeRates[docCode]).toFixed(2));
@@ -483,7 +491,8 @@ export function getDocumentHomeValues(
     vatHome,
     conversionText,
     bankFee: Number(bankFee.toFixed(2)),
-    isNetSettled
+    isNetSettled,
+    rateSource
   };
 }
 
@@ -527,6 +536,10 @@ export interface ReceivedLine {
   share: number;
   /** True when the invoice is paid in full (or this is a stand-alone receipt). */
   settles: boolean;
+  /** The payment on the invoice this line is, when it is one. */
+  paymentId?: string;
+  /** 'saved': the rate (or home amount) was recorded with the payment. 'estimated': worked out from a rate that was never saved. */
+  rateSource: 'saved' | 'estimated' | 'none';
 }
 
 /**
@@ -558,18 +571,30 @@ export function receivedIncome(
         const date = day(p.date) || day(doc.issueDate);
         if (!inRange(date)) continue;
         const share = total > 0 ? p.amount / total : 0;
+        // The home amount saved with the payment is what actually arrived; use it (the journal does too).
+        // Otherwise the invoice's own conversion is shared out in proportion.
+        const savedHome = conv.isForeign && typeof p.amountHome === 'number' && p.amount !== 0 ? p.amountHome : undefined;
+        // An invoice paid in several parts, one without its own home amount: the settled figures on the invoice belong to
+        // another part, so this one is worked out from the invoice's own rate if it has one, else the business's (an estimate).
+        const own = conv.isForeign && savedHome === undefined && payments.length > 1
+          ? getDocumentHomeValues({ ...doc, paidAmountHome: undefined, paidAmountForeign: undefined, netReceivedHome: undefined }, base, opts.customExchangeRates, [])
+          : undefined;
+        const rate = savedHome !== undefined ? savedHome / p.amount : (own ? own.effectiveRate : conv.effectiveRate);
+        const homeAmount = savedHome !== undefined ? savedHome : own ? p.amount * own.effectiveRate : conv.homeTotal * share;
         lines.push({
-          docId: doc.id, date, kind: 'payment', currency: conv.currency, foreignAmount: p.amount,
-          homeAmount: conv.homeTotal * share, vatHome: conv.vatHome * share,
-          isForeign: conv.isForeign, effectiveRate: conv.effectiveRate, share,
-          settles: total > 0 && paidAll >= total - 0.005
+          docId: doc.id, date, kind: 'payment', paymentId: p.id, currency: conv.currency, foreignAmount: p.amount,
+          homeAmount,
+          vatHome: (savedHome !== undefined || own) && total > 0 && (doc.vatAmount || 0) > 0 ? (doc.vatAmount * p.amount / total) * rate : conv.vatHome * share,
+          isForeign: conv.isForeign, effectiveRate: Number(rate.toFixed(4)), share,
+          settles: total > 0 && paidAll >= total - 0.005,
+          rateSource: !conv.isForeign ? 'none' : savedHome !== undefined ? 'saved' : own ? own.rateSource : conv.rateSource
         });
       }
     } else if (doc.type === 'receipt' && !doc.originalInvoiceId) {
       const date = day(doc.issueDate);
       if (!inRange(date)) continue;
       const conv = getDocumentHomeValues(doc, base, opts.customExchangeRates, transactions);
-      lines.push({ docId: doc.id, date, kind: 'receipt', currency: conv.currency, foreignAmount: conv.foreignTotal, homeAmount: conv.homeTotal, vatHome: conv.vatHome, isForeign: conv.isForeign, effectiveRate: conv.effectiveRate, share: 1, settles: true });
+      lines.push({ docId: doc.id, date, kind: 'receipt', currency: conv.currency, foreignAmount: conv.foreignTotal, homeAmount: conv.homeTotal, vatHome: conv.vatHome, isForeign: conv.isForeign, effectiveRate: conv.effectiveRate, share: 1, settles: true, rateSource: conv.rateSource });
     }
   }
   return lines;
