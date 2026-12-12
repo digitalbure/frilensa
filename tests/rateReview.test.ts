@@ -1,6 +1,6 @@
 // Needs review: foreign payments on an estimated rate are listed, and confirming the amount that arrived makes them final.
 import assert from "node:assert/strict";
-import { paymentsOnEstimatedRate, confirmPaymentRate } from "../src/lib/rateReview";
+import { paymentsOnEstimatedRate, confirmPaymentRate, paidQuotes } from "../src/lib/rateReview";
 import { collected } from "../src/lib/figures";
 
 const TODAY = "2026-12-12";
@@ -29,4 +29,9 @@ assert.ok(!r.error, r.error);
 assert.equal(paymentsOnEstimatedRate(r.data, "b1", TODAY).length, 0, "confirmed, so no longer an estimate");
 assert.equal(collected({ data: r.data, businessId: "b1", period: { from: "", to: TODAY }, today: TODAY }).value, 780 + 770, "collected uses the confirmed amount");
 assert.equal(r.data.documents[0].payments.find((p: any) => p.id === "p2").amountHome, 770);
+const withQuotes: any = { ...data, documents: [...data.documents,
+  { id: "q1", type: "quote", documentNumber: "QT-1", businessId: "b1", clientId: "c1", currency: "FJD", total: 400, status: "paid" },
+  { id: "q2", type: "quote", documentNumber: "QT-2", businessId: "b1", clientId: "c1", currency: "FJD", total: 90, status: "sent" },
+  { id: "q3", type: "quote", documentNumber: "QT-3", businessId: "b2", clientId: "c1", currency: "FJD", total: 10, status: "partial" }] };
+assert.deepEqual(paidQuotes(withQuotes, "b1").map(q => q.number), ["QT-1"], "only paid or part-paid quotes of this business");
 console.log("rate review tests passed");

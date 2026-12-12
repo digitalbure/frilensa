@@ -31,6 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The app's own confirmation window** replaces the browser's pop-up when you delete or remove something. The safe choice is selected first, so Enter never deletes by accident.
 
 ### Changed
+- **One Record payment dialog.** Part payments now use the same dialog as full payments (the amount starts at the balance due; type less for a part payment). Before you save it says "Paid 500.00 of 1,125.00, balance 625.00" and what saving will do: "Marks the invoice Part paid, creates receipt REC-2026-1004, adds a Ledger line. Nothing is emailed."
+- Marking a quote as paid now offers "Convert to invoice" instead of just refusing. Quotes already marked paid are listed in Needs review on Home.
+- A saved payment shows its VAT treatment and account, and an expense whose input VAT isn't claimed says "Not claimed" in the list.
 - Home, Profit and loss, the Ledger, the VAT return and Reports now take their totals from one place, so the same figure matches everywhere it appears. Unpaid invoices no longer count drafts; Collected for part-paid foreign invoices uses the home amount saved on each payment; the Ledger's VAT is VAT charged less VAT claimable for the chosen period and business; Profit and loss totals no longer change with the category or search filter (those only filter the list). The Ledger shows its VAT next to the VAT return on both bases, and says why when they differ.
 - A payment Ledger line no longer carries the whole invoice's VAT on every part payment. New lines carry their share, and a "Correct VAT" button on the Ledger tab fixes older ones (invoices and your VAT return were already right).
 - Money entered as owner drawings, funding or repayments (including older lines typed with an "Owner Drawings" category) is left out of income and costs in profit and loss and the Finance totals.

@@ -20,3 +20,12 @@ export function confirmPaymentRate(data: CRMData, docId: string, paymentId: stri
   if (!Number.isFinite(homeAmount) || homeAmount <= 0) return { data, error: 'Enter the amount that reached your account.' };
   return editPayment(data, docId, paymentId, { amountHome: homeAmount }, {});
 }
+
+export interface PaidQuoteItem { docId: string; number: string; client: string; status: string; total: number; currency: string }
+
+/** Quotes marked paid or part paid. Money only sits on invoices, so these need converting to an invoice. */
+export function paidQuotes(data: CRMData, businessId: string | null | undefined): PaidQuoteItem[] {
+  return data.documents
+    .filter(d => d.type === 'quote' && (d.status === 'paid' || d.status === 'partial') && (!businessId || d.businessId === businessId))
+    .map(d => ({ docId: d.id, number: d.documentNumber, client: data.clients.find(c => c.id === d.clientId)?.name || '', status: d.status, total: d.total, currency: d.currency || data.userProfile?.defaultCurrency || 'FJD' }));
+}

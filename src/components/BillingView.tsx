@@ -32,7 +32,6 @@ import RecordPaymentModal from './RecordPaymentModal';
 import InvoicePaymentsModal from './InvoicePaymentsModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import PdfExportModal from './PdfExportModal';
-import PartialPaymentModal from './PartialPaymentModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
@@ -65,7 +64,6 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'cancelled'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openStatusMenuDocId, setOpenStatusMenuDocId] = useState<string | null>(null);
-  const [partialModalDoc, setPartialModalDoc] = useState<CRMDocument | null>(null);
 
   // Retainers subtab filtering & search
   const [retainerFilterStatus, setRetainerFilterStatus] = useState<'all' | 'active' | 'paused'>('all');
@@ -461,8 +459,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
     // Money only sits on invoices: a quote is never paid. Convert it to an invoice first.
     if (doc.type === 'quote' && (newStatus === 'paid' || newStatus === 'partial')) {
-      setShareToast('A quote can’t be paid. Convert it to an invoice, then record the payment on the invoice.');
-      setTimeout(() => setShareToast(null), 4500);
+      void appConfirm(`A quote can’t be paid, because money only sits on invoices. Convert quote ${doc.documentNumber} to an invoice now? You can then record the payment on the invoice.`, { title: 'Convert to invoice?', confirmLabel: 'Convert to invoice', cancelLabel: 'Not now', danger: false })
+        .then(ok => { if (ok) handleQuickConvert(doc); });
       return;
     }
     // An invoice with payments recorded stays partial or paid; it can't be set back to draft or sent.
@@ -481,7 +479,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           'Part payment'
         );
       } else {
-        setPartialModalDoc(doc);
+        setPaymentModalDoc(doc);
       }
       return;
     }
@@ -1470,7 +1468,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if (doc.status === 'draft') {
       handleDirectStatusChange(doc, 'sent');
     } else if (doc.status === 'sent') {
-      setPartialModalDoc(doc);
+      setPaymentModalDoc(doc);
     } else if (doc.status === 'partial') {
       handleDirectStatusChange(doc, 'paid');
     } else if (doc.status === 'paid') {
@@ -1804,7 +1802,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 role="menuitem"
                                 onClick={() => {
                                   setOpenStatusMenuDocId(null);
-                                  if (st === 'partial') setPartialModalDoc(doc);
+                                  if (st === 'partial') setPaymentModalDoc(doc);
                                   else handleDirectStatusChange(doc, st);
                                 }}
                                 className={`text-left px-2 py-1.5 rounded-md text-sm flex items-center justify-between hover:bg-slate-100 ${doc.status === st ? 'text-sky-800 font-medium' : 'text-slate-700'}`}
@@ -3129,7 +3127,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       </span>
                       <button
                         type="button"
-                        onClick={() => setPartialModalDoc(selectedDoc)}
+                        onClick={() => setPaymentModalDoc(selectedDoc)}
                         className="text-[10px] text-amber-800 underline font-bold hover:text-amber-950 cursor-pointer"
                       >
                         Edit payment
@@ -3190,7 +3188,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                             type="button"
                             onClick={() => {
                               if (st === 'partial') {
-                                setPartialModalDoc(selectedDoc);
+                                setPaymentModalDoc(selectedDoc);
                               } else {
                                 handleDirectStatusChange(selectedDoc, st);
                               }
@@ -4020,19 +4018,6 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         onClose={() => setPaymentModalDoc(null)}
         onConfirmPayment={handleConfirmPayment}
       />
-
-      {/* Partial Payment Recording Modal */}
-      {partialModalDoc && (
-        <PartialPaymentModal
-          isOpen={!!partialModalDoc}
-          document={partialModalDoc}
-          data={data}
-          onClose={() => setPartialModalDoc(null)}
-          onSavePartial={(docId, amount, method, date, notes, atts) => {
-            handleSavePartialPayment(docId, amount, method, date, notes, atts);
-          }}
-        />
-      )}
 
       {/* PDF Export & Document Generator Modal */}
       {pdfModalDoc && (

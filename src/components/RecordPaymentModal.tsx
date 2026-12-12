@@ -11,6 +11,7 @@ import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import AccountSelect from './AccountSelect';
 import { publishedPlatformConfig, DEFAULT_PLATFORM_CONFIG } from '../lib/platformConfig';
 import { balanceDueOf, withPaymentTotals } from '../lib/documentPayments';
+import { previewPayment } from '../lib/paymentPreview';
 import Button from './ui/Button';
 import { formatMoney } from '../lib/format';
 
@@ -150,6 +151,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
     }
   };
 
+  const preview = previewPayment(data, document, foreignAmount, { logToLedger: autoLogTx });
   const overBalance = foreignAmount > balanceDue + 0.005;
   const isPartial = foreignAmount > 0 && foreignAmount < balanceDue - 0.005;
 
@@ -595,22 +597,27 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               />
             </div>
 
-            {/* What this payment does to the invoice */}
-            <p role="status" className={`text-sm rounded-lg px-3 py-2 border ${overBalance ? 'bg-red-50 text-red-800 border-red-200' : isPartial ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-emerald-50 text-emerald-900 border-emerald-200'}`}>
-              {overBalance
-                ? `That is more than the ${formatMoney(balanceDue, docCurrency)} still owed. Lower the amount.`
-                : isPartial
-                  ? `Part payment: ${formatMoney(balanceDue - foreignAmount, docCurrency)} will still be owed after this. Each payment keeps its own date and gets its own receipt.`
-                  : 'This settles the invoice.'}
-              
-            </p>
+            {/* The summary and the buttons stay in view at the bottom while the form scrolls */}
+            <div className="sticky -bottom-5 -mx-5 px-5 pb-5 pt-3 bg-white border-t border-slate-200 space-y-3">
+            {/* What this payment does, said before saving */}
+            <div role="status" className={`text-sm rounded-lg px-3 py-2 border space-y-1 ${overBalance ? 'bg-red-50 text-red-800 border-red-200' : isPartial ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-emerald-50 text-emerald-900 border-emerald-200'}`}>
+              {overBalance ? (
+                <p>{`That is more than the ${formatMoney(balanceDue, docCurrency)} still owed. Lower the amount.`}</p>
+              ) : (
+                <>
+                  <p className="font-medium">{isPartial ? 'Part payment. ' : ''}{preview.summary} ({docCurrency})</p>
+                  <p>{preview.happens}</p>
+                </>
+              )}
+            </div>
 
             {/* Actions */}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2">
               <Button onClick={onClose}>Cancel</Button>
               <Button type="submit" variant="primary" disabled={overBalance || !(foreignAmount > 0)}>
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {isPartial ? 'Record part payment' : 'Record payment'}
               </Button>
+            </div>
             </div>
 
           </form>

@@ -310,7 +310,7 @@ export default function ProfitLossOverview({
                     <td className="px-4 py-2 text-slate-700 hidden md:table-cell">{expense.category}</td>
                     <td className="px-4 py-2 text-slate-700 hidden lg:table-cell">{expense.paymentMethod}</td>
                     <td className="px-4 py-2 text-right text-slate-700 num hidden sm:table-cell">
-                      {expense.vatAmount ? formatAmount(expense.vatAmount) : <span className="text-slate-500">–</span>}
+                      {expense.vatAmount ? <>{formatAmount(expense.vatAmount)}{expense.isVatClaimable === false && <span className="block text-xs text-slate-600">Not claimed</span>}</> : <span className="text-slate-500">–</span>}
                     </td>
                     <td className="px-4 py-2 text-right font-medium text-slate-900 num">{formatAmount(expense.amount)}</td>
                     <td className="px-2 py-2">

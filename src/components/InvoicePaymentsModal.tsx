@@ -89,6 +89,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
                     <div className="min-w-0 text-sm">
                       <p className="font-medium text-slate-900 tabular-nums">{fmt(p.amount, cur)} <span className="font-normal text-slate-500">on {p.date}</span></p>
                       <p className="text-slate-500">{p.method || 'No method'} · {accountName(tx?.accountId)}{p.reference ? ` · Ref ${p.reference}` : ''}</p>
+                      <p className="text-slate-500">{tx ? `VAT: ${VAT_TREATMENTS.find(t => t.id === ((tx.vatTreatment as VatTreatment) || invoiceTreatment(doc)))?.label || 'Standard rate'}` : 'No ledger line, so no VAT recorded'}</p>
                       <p className="text-slate-500">{tx ? 'In your ledger' : 'Not in your ledger'}{receipt ? ` · Receipt ${receipt.documentNumber}${receipt.status === 'cancelled' ? ' (voided)' : ''}` : ''}</p>
                     </div>
                     <div className="flex gap-1 shrink-0">
