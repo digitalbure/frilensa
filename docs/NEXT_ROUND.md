@@ -64,3 +64,7 @@ Test on a test business, never SLEDIEN's real data.
 - [x] f. Sign-up: business type, VAT registered, currencies; starter catalogue from the business type's presets (already there)
 - [ ] f. The "other currencies" answer is stored (`userProfile.otherCurrencies`) but does not yet reorder currency lists
 - [x] g. Playwright test: quote, invoice, foreign payment, VAT owed, no Ledger words
+
+## Round 5 additions (latest)
+- [ ] 28. (Phase 4, before the Part D lock rules) MCP tools for the new features: catalogue Kind/Category, packages and templates, VAT codes, terms, quote statuses, and Simple/Accountant mode settings. Writes stay propose-only, approved in the app, with the same scopes, locks and audit as Part D. Update the MCP tool list in the docs and the connector description.
+- [x] Assistant items 59, 60, 61 are in Phase 3 after Simple mode. They were already built and merged in v4.68.0 (retry with a "Try again" button, no internal ids in answers, answers name the business), so Phase 3 adds nothing for them. The answers themselves still need checking against a test business.
