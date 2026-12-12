@@ -1,6 +1,10 @@
+import { plural } from '../lib/plural';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
-import { claimableOf, claimableVatOf, withVendorDefault, type VendorDefault } from '../lib/expenseUse';
-import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, treatmentOf, isEditableVatLine, type VatTreatment } from '../lib/vatTreatment';
+import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
+import LedgerGapsCard from './LedgerGapsCard';
+import { pageOf, PAGE_SIZE } from '../lib/paging';
+import ShowMore from './ShowMore';
+import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, withPaymentVatTreatment, isInvoicePaymentLine, treatmentOf, isEditableVatLine, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
 import React, { useState, useEffect, useMemo } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import { motion, AnimatePresence } from 'motion/react';
@@ -31,6 +35,14 @@ import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
+import { optionsWithCurrent, matchOption } from '../lib/formOptions';
+import { appConfirm, appAlert } from '../lib/appConfirm';
+import FigureValue from './FigureValue';
+import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { ledgerTotals, vatComparison } from '../lib/figures';
+import { formatMoney } from '../lib/format';
+import Button from './ui/Button';
+import PageHeader from './ui/PageHeader';
 
 interface BookkeepingViewProps {
   data: CRMData;
@@ -61,6 +73,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [expenseModalMode, setExpenseModalMode] = useState<'manual' | 'camera_ocr'>('manual');
   useEffect(() => {
     if (launch === 'new-expense') { setEditingExpense(null); setExpenseModalMode('manual'); setShowExpenseModal(true); onLaunchHandled?.(); }
+    else if (launch === 'new-receipt') { setEditingExpense(null); setExpenseModalMode('camera_ocr'); setShowExpenseModal(true); onLaunchHandled?.(); }
+    else if (launch === 'money-in') { setActiveSubTab('ledger'); setManualType('income'); setShowAddManual(true); onLaunchHandled?.(); }
     else if (launch?.startsWith('finance:')) { setActiveSubTab(cleanFinanceTab(launch.slice(8))); onLaunchHandled?.(); }
   }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -101,7 +115,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [manualCategory, setManualCategory] = useState('Consulting Revenue');
   const [manualBank, setManualBank] = useState('BSP Fiji');
   const [manualVat, setManualVat] = useState<VatTreatment>('standard');
-  const [manualType, setManualType] = useState<'income' | 'expense'>('expense');
+  const [manualType, setManualType] = useState<'income' | 'expense' | 'owner'>('expense');
+  const [manualOwnerKind, setManualOwnerKind] = useState<OwnerEntryKind>('drawing');
 
   // Paste statement text state
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -142,18 +157,12 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const transactions: Transaction[] = data.transactions || [];
   const rateRules: RateRule[] = data.rateRules || [];
 
-  const totalIncome = transactions
-    .filter(t => t.amount > 0 && !t.ownerEntry)
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const totalExpense = transactions
-    .filter(t => t.amount < 0 && !t.ownerEntry)
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-
-  const netProfit = totalIncome - totalExpense;
-
-  // Fiji Standard VAT Component liability: dynamic rate (e.g. 12.5% standard) is included in standard Fiji-based amounts
-  const totalVatLiability = transactions.reduce((sum, t) => sum + (t.vatAmount || 0), 0);
+  // Totals come from the shared figures service: the active business, the chosen period, owner entries left out.
+  const ledgerBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
+  const ledgerPeriod = usePeriod(ledgerBusiness);
+  const ledgerCtx = useMemo(() => ({ data, businessId: data.activeBusinessId, period: { from: ledgerPeriod.period.from, to: ledgerPeriod.period.to }, today: ledgerPeriod.today }), [data, ledgerPeriod.period.from, ledgerPeriod.period.to, ledgerPeriod.today]);
+  const ledgerFigs = useMemo(() => ledgerTotals(ledgerCtx), [ledgerCtx]);
+  const vatCmp = useMemo(() => vatComparison(ledgerCtx), [ledgerCtx]);
 
   const userEmail = data.userProfile?.email || 'user';
 
@@ -197,7 +206,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     triggerUndoToast(
       '',
       'Ledger restored',
-      `Restored to "${restoredPoint.actionTitle}" (${restoredTransactions.length} entries)`
+      `Restored to "${restoredPoint.actionTitle}" (${plural(restoredTransactions.length, 'entry', 'entries')})`
     );
   };
 
@@ -275,6 +284,10 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       });
       const parsed = await res.json();
       if (res.status === 402 && parsed.upgrade) { openUpgrade(parsed.error); throw new Error(parsed.error); }
+      if (!res.ok || !Array.isArray(parsed.categorized)) {
+        // Nothing is added when the statement can't be read exactly; say so instead of failing quietly.
+        throw new Error(parsed.error || "Couldn't read that statement, so nothing was added. Please try again.");
+      }
 
       const itemsWithIds: Transaction[] = parsed.categorized.map((item: any, i: number) => ({
         id: `upload-${Date.now()}-${i}`,
@@ -344,7 +357,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       setReviewQueue(prev => [ocrItem, ...prev]);
     } catch (e: any) {
       console.error('OCR failed:', e);
-      alert("Couldn't read this document: " + (e.message || 'check the file or enter the details yourself.'));
+      void appAlert("Couldn't read this document: " + (e.message || 'check the file or enter the details yourself.'));
     } finally {
       setIsClassifying(false);
     }
@@ -396,7 +409,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     triggerUndoToast(
       point.id,
       'Entries added',
-      `Added ${itemsToApprove.length} transactions to the ledger${skippedCount > 0 ? ` (${skippedCount} duplicates skipped)` : ''}. Match them in Reconcile.`
+      `Added ${plural(itemsToApprove.length, 'transaction')} to the ledger${skippedCount > 0 ? ` (${plural(skippedCount, 'duplicate')} skipped)` : ''}. Match them in Reconcile.`
     );
   };
 
@@ -577,7 +590,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         }
       });
 
-      logs.push(`\nDone. ${matchesFound.length} of ${pendingTxList.length} transactions matched.`);
+      logs.push(`\nDone. ${matchesFound.length} of ${plural(pendingTxList.length, 'transaction')} matched.`);
       setAutoMatchLogs(logs);
       setIsAutoMatching(false);
     }, 1200);
@@ -715,7 +728,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       if (res.ok) {
         const json = await res.json();
         if (json.category) {
-          setManualCategory(json.category);
+          // Use the listed category it means; a suggestion outside the list is added to the dropdown, so what is
+          // shown is always what is saved.
+          setManualCategory(matchOption(categoryOptions, json.category) || String(json.category).trim());
         }
       }
     } catch (e) {
@@ -759,6 +774,16 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     e.preventDefault();
     if (!manualDesc || !manualAmount) return;
 
+    // Owner or director money (drawings, money put in, repayments): moves balances only, never income, a cost or VAT.
+    if (manualType === 'owner') {
+      const amt = Math.abs(parseFloat(manualAmount));
+      if (!Number.isFinite(amt) || amt <= 0) return;
+      const entry = makeOwnerEntry(manualOwnerKind, { amount: amt, date: manualDate, note: manualDesc, bankName: manualBank, businessId: data.activeBusinessId });
+      onUpdateData({ ...data, transactions: [entry, ...transactions] });
+      setManualDesc(''); setManualAmount(''); setShowAddManual(false);
+      return;
+    }
+
     const numericAmount = Math.abs(parseFloat(manualAmount)) * (manualType === 'expense' ? -1 : 1);
     
     // Auto-calculate VAT components for Fiji (standard is 12.5% or profile default)
@@ -797,7 +822,15 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   // Change how VAT applies to a hand-entered line (e.g. a zero-rated sale entered at 12.5%)
   const handleChangeVatTreatment = (id: string, treatment: VatTreatment) => {
     const rate = data.userProfile.defaultVatRate ?? 12.5;
-    onUpdateData({ ...data, transactions: transactions.map(t => t.id === id ? withVatTreatment(t, treatment, rate) : t) });
+    onUpdateData({ ...data, transactions: transactions.map(t => {
+      if (t.id !== id) return t;
+      // A payment received on an invoice: its VAT is its share of the invoice's VAT, whatever is chosen.
+      if (isInvoicePaymentLine(t)) {
+        const inv = data.documents.find(d => d.id === t.documentId);
+        return inv ? withPaymentVatTreatment(t, inv, treatment) : t;
+      }
+      return withVatTreatment(t, treatment, rate);
+    }) });
   };
 
   // Toggle transaction reconciliation status
@@ -814,8 +847,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   };
 
   // Delete transaction
-  const handleDeleteTransaction = (id: string) => {
-    if (confirm('Delete this ledger entry?')) {
+  const handleDeleteTransaction = async (id: string) => {
+    if ((await appConfirm('Delete this ledger entry?'))) {
       const txToDelete = transactions.find(t => t.id === id);
       const updated = transactions.filter(t => t.id !== id);
       const point = saveLedgerRestorePoint(
@@ -839,6 +872,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   };
 
   // Filter Transactions logic
+  const [shownLedger, setShownLedger] = useState(PAGE_SIZE);
   const filteredLedger = transactions.filter(t => {
     const matchesSearch = t.description.toLowerCase().includes(ledgerSearch.toLowerCase()) || 
                           t.category.toLowerCase().includes(ledgerSearch.toLowerCase()) ||
@@ -932,7 +966,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     });
 
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0 && !tx.ownerEntry) {
+      if (tx.amount > 0 && !isOwnerLine(tx)) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc) {
@@ -970,85 +1004,29 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const activeVentureConfig = getVentureConfig(activeBiz?.type || 'studio');
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto pb-24 font-sans select-none">
+    <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-[1200px] mr-auto pb-24 font-sans select-none">
       
-      {/* Header Banner with AI Advisor & AI Expense Categorizer Trigger */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-medium block">Bookkeeping</span>
-            <span className={`text-[8.5px] font-extrabold px-2 py-0.5 rounded-full uppercase flex items-center gap-1 ${activeVentureConfig.badgeBg} ${activeVentureConfig.badgeText} border ${activeVentureConfig.badgeBorder}`}>
-              <Briefcase className="w-2.5 h-2.5" />
-              <span>{activeVentureConfig.shortLabel} ({activeBiz?.name || 'Current business'})</span>
-            </span>
-          </div>
-          <h2 className="text-xl md:text-2xl font-display font-semibold text-zinc-900 tracking-tight flex items-center gap-1.5 mt-0.5">
-            <Landmark className="w-5 h-5 text-sky-600" /> Bookkeeping
-          </h2>
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-            <span className="text-[10.5px] text-zinc-400 font-medium">Typical expenses:</span>
-            {activeVentureConfig.expenseFocus.map((focusTag) => (
-              <span key={focusTag} className="text-[10px] bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md border border-zinc-200/60 font-medium">
-                {focusTag}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          {/* Scan Receipt Action Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setEditingExpense(null);
-              setExpenseModalMode('camera_ocr');
-              setShowExpenseModal(true);
-            }}
-            className="bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Scan a receipt to fill in the vendor, amount and date"
-          >
-            <Camera className="w-3.5 h-3.5 text-rose-600" />
-            <span>Scan receipt</span>
-          </button>
-
-          {/* AI Expense Categorizer Call-up Button */}
-          <button
-            type="button"
-            onClick={() => setShowAiCategorizerModal(true)}
-            className="bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-sky-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Suggest expense categories with AI"
-          >
-            <Tag className="w-3.5 h-3.5 text-sky-600" />
-            <span>AI categories</span>
-          </button>
-
-          {/* AI Advisor Call-up Icon */}
-          <button
-            type="button"
-            onClick={() => setShowAiFinancialAdvisor(true)}
-            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Ask the AI advisor"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-            <span>AI advisor</span>
-          </button>
-
-          {/* International FX & Currency Converter Button */}
-          <button
-            type="button"
-            onClick={() => setShowFxCalcModal(true)}
-            className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-700 text-xs font-black px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-            title="Convert between currencies"
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Currency converter</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Finance"
+        subtitle={`${activeBiz?.name || 'Your business'}: expenses, VAT, accounts and reports`}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setShowFxCalcModal(true)} title="Convert between currencies">
+              <ArrowRightLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Currency converter</span>
+            </Button>
+            <Button variant="quiet" onClick={() => setShowAiCategorizerModal(true)} title="Suggest expense categories with AI">
+              <Tag className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Sort categories</span>
+            </Button>
+            <Button variant="quiet" onClick={() => setShowAiFinancialAdvisor(true)} title="Ask the AI advisor">
+              <Sparkles className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">AI advisor</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Finance navigation: three groups, then the screens in the chosen group */}
-      <div className="space-y-1.5">
-        <div className="flex bg-zinc-100 p-0.5 rounded-xl border border-zinc-200" role="tablist" aria-label="Finance sections">
+      <div className="space-y-3">
+        <div className="flex gap-6 border-b border-slate-200" role="tablist" aria-label="Finance sections">
           {FINANCE_GROUPS.map(g => {
             const on = g.id === activeGroup.id;
             return (
@@ -1058,14 +1036,14 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                 role="tab"
                 aria-selected={on}
                 onClick={() => { if (!on) setActiveSubTab(tabForGroup(g.id, lastInGroup)); }}
-                className={`flex-1 py-2 px-2 text-[11px] font-extrabold tracking-tight rounded-lg transition-all whitespace-nowrap ${on ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/40' : 'text-zinc-500 hover:text-zinc-900'}`}
+                className={`-mb-px pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${on ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
               >
                 {g.label}
               </button>
             );
           })}
         </div>
-        <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label={`${activeGroup.label} screens`}>
+        <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label={`${activeGroup.label} screens`}>
           {activeGroup.tabs.map(t => {
             const on = t.id === activeSubTab;
             return (
@@ -1075,7 +1053,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                 role="tab"
                 aria-selected={on}
                 onClick={() => setActiveSubTab(t.id)}
-                className={`shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full border transition-all whitespace-nowrap ${on ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-white text-zinc-500 border-zinc-200 hover:text-zinc-900'}`}
+                className={`shrink-0 h-9 px-3 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${on ? 'bg-sky-50 text-sky-800' : 'text-slate-600 hover:bg-slate-100'}`}
               >
                 {t.label}
               </button>
@@ -1093,7 +1071,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             exit={{ opacity: 0, y: -5 }}
             transition={{ duration: 0.15 }}
           >
-            <VatReturnView data={data} />
+            <VatReturnView data={data} onUpdateData={onUpdateData} />
           </motion.div>
         ) : activeSubTab === 'pnl' ? (
           <motion.div
@@ -1561,48 +1539,34 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             transition={{ duration: 0.15 }}
             className="space-y-4"
           >
-            {/* Financial Bento Matrix Cards */}
+            <LedgerGapsCard data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} />
+            <PeriodPicker state={ledgerPeriod} />
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-emerald-50 text-emerald-600 p-1.5 rounded-xl">
-                  <ArrowUpRight className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Income</span>
-                <p className="text-base font-black text-zinc-900 mt-1 font-mono">FJD ${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] bg-emerald-100 text-emerald-800 px-1 py-0.5 rounded font-bold uppercase">All accounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Money in</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.moneyIn} className="text-xl font-semibold text-slate-900 num" /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-rose-50 text-rose-600 p-1.5 rounded-xl">
-                  <ArrowDownLeft className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Expenses</span>
-                <p className="text-base font-black text-rose-600 mt-1 font-mono">FJD ${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] bg-rose-100 text-rose-800 px-1 py-0.5 rounded font-bold uppercase">All accounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Money out</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.moneyOut} className="text-xl font-semibold text-slate-900 num" /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-sky-50 text-sky-600 p-1.5 rounded-xl">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Net profit</span>
-                <p className="text-base font-black text-zinc-900 mt-1 font-mono">FJD ${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Net</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.net} className="text-xl font-semibold text-slate-900 num" bracketsForNegative /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-indigo-50 text-indigo-600 p-1.5 rounded-xl">
-                  <Percent className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">VAT</span>
-                <p className="text-base font-black text-indigo-600 mt-1 font-mono">FJD ${totalVatLiability.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] text-zinc-500 font-bold">VAT at {data.userProfile.defaultVatRate ?? 12.5}%, included in amounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">VAT in the ledger</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.vat} className="text-xl font-semibold text-slate-900 num" bracketsForNegative /></div>
               </div>
+            </div>
+            <div className={`rounded-xl border p-3 text-sm ${vatCmp.agrees ? 'border-slate-200 bg-white text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+              <p className="font-medium text-slate-900">VAT: ledger and VAT return</p>
+              <ul className="mt-1 space-y-0.5 num">
+                <li>Ledger: {formatMoney(vatCmp.ledger.value, vatCmp.ledger.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.ledger.caption}</span></li>
+                <li>VAT return, payments basis: {formatMoney(vatCmp.returnPayments.value, vatCmp.returnPayments.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.returnPayments.caption}</span></li>
+                <li>VAT return, invoice basis: {formatMoney(vatCmp.returnInvoice.value, vatCmp.returnInvoice.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.returnInvoice.caption}</span></li>
+              </ul>
+              {vatCmp.agrees ? <p className="mt-1 text-xs text-slate-600">The ledger agrees with the VAT return on the payments basis.</p> : <p className="mt-1 text-xs">{vatCmp.note}</p>}
             </div>
 
             {/* Live Bank Statement Reconciliation & Receipt OCR */}
@@ -1882,7 +1846,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                       />
                       <div className="space-y-1 min-w-0">
                         <label className="text-[8px] font-extrabold text-zinc-500 uppercase block">Type</label>
-                        <div className="grid grid-cols-2 gap-1 bg-zinc-200 p-0.5 rounded-lg text-center font-bold">
+                        <div className="grid grid-cols-3 gap-1 bg-zinc-200 p-0.5 rounded-lg text-center font-bold">
                           <button
                             type="button"
                             onClick={() => setManualType('income')}
@@ -1897,9 +1861,26 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           >
                             Expense
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setManualType('owner')}
+                            title="Drawings, money you put in, or money repaid to you. Not income or a cost."
+                            className={`py-1 text-[9px] rounded-md transition-all ${manualType === 'owner' ? 'bg-white text-sky-700 shadow-xs' : 'text-zinc-500'}`}
+                          >
+                            Owner
+                          </button>
                         </div>
                       </div>
                     </div>
+                    {manualType === 'owner' && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold text-zinc-600 block">What happened</label>
+                        <select value={manualOwnerKind} onChange={e => setManualOwnerKind(e.target.value as OwnerEntryKind)} className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[11px]">
+                          {(['drawing', 'funding', 'repayment'] as OwnerEntryKind[]).map(k => <option key={k} value={k}>{OWNER_ENTRY_LABEL[k]}</option>)}
+                        </select>
+                        <p className="text-[10px] text-zinc-500">This only moves money between you and the business. It is not income or a cost, and it stays off your profit and your VAT return.</p>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-3 gap-2">
                       <div className="col-span-2 space-y-1">
@@ -1946,7 +1927,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           onChange={(e) => setManualCategory(e.target.value)}
                           className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px]"
                         >
-                          {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                          {optionsWithCurrent(categoryOptions, manualCategory).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
                       <div className="space-y-1">
@@ -2058,7 +2039,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                     <p className="text-[8.5px] max-w-[200px] mx-auto leading-normal mt-0.5">Import a statement or tap Add entry above.</p>
                   </div>
                 ) : (
-                  filteredLedger.map((tx) => (
+                  <>{pageOf(filteredLedger, shownLedger).map((tx) => (
                     <div 
                       key={tx.id} 
                       className={`p-3.5 flex items-start gap-3 hover:bg-zinc-50 transition-all group ${
@@ -2102,9 +2083,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}
                             </span>
                           )}
-                          {isEditableVatLine(tx) && (
+                          {(isEditableVatLine(tx) || isInvoicePaymentLine(tx)) && (
                             <select
-                              value={treatmentOf(tx)}
+                              value={isInvoicePaymentLine(tx) ? (tx.vatTreatment ?? invoiceTreatment(data.documents.find(d => d.id === tx.documentId) || { vatAmount: tx.vatAmount || 0 })) : treatmentOf(tx)}
                               onChange={(e) => handleChangeVatTreatment(tx.id, e.target.value as VatTreatment)}
                               className="text-[8px] bg-white border border-zinc-200 rounded px-0.5 py-0.5 text-zinc-600 font-bold cursor-pointer"
                               title="How VAT applies to this line"
@@ -2128,7 +2109,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
-                  ))
+                  ))}
+                  <ShowMore shown={shownLedger} total={filteredLedger.length} onMore={() => setShownLedger(n => n + PAGE_SIZE)} /></>
                 )}
               </div>
             </div>
@@ -2266,7 +2248,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
           triggerUndoToast(
             '',
             'Statement imported',
-            `${importedTransactions.length} rows are waiting for review.`
+            `${plural(importedTransactions.length, 'row')} ${importedTransactions.length === 1 ? 'is' : 'are'} waiting for review.`
           );
         }}
         defaultVatRate={data.userProfile.defaultVatRate ?? 12.5}

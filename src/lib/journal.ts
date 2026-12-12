@@ -177,6 +177,12 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     if (expenseIds.has(t.id) || (t.expenseId && expenseIds.has(t.expenseId))) continue;
     const ids = (t.documentId || '').split(',').map(s => s.trim()).filter(id => docTotal.has(id));
     const acct = t.category === 'Provisional Tax Withheld' ? 'tax_credit' : cash({ accountId: t.accountId, method: t.bankName || t.paymentMethod, businessId: t.businessId });
+    if (t.ownerEntry === 'drawing') {
+      // Money taken out or transferred to the owner: equity, not a cost.
+      const a = Math.abs(t.amount);
+      push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || OWNER_ENTRY_LABEL.drawing, source: { kind: 'transaction', id: t.id }, lines: [dr('drawings', a), cr(acct, a)] });
+      continue;
+    }
     if (t.ownerEntry === 'funding' || t.ownerEntry === 'repayment') {
       const a = Math.abs(t.amount);
       const lines = t.ownerEntry === 'funding' ? [dr(acct, a), cr('owner_account', a)] : [dr('owner_account', a), cr(acct, a)];

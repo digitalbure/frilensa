@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Webhook } from 'lucide-react';
+import { appConfirm } from '../lib/appConfirm';
 
 interface Hook { id: string; url: string; events: string[]; createdAt: string; active: boolean }
 interface Delivery { id: string; event: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; lastStatus: number | null; lastError: string; createdAt: string; test: boolean }
@@ -49,7 +50,7 @@ export default function WebhooksCard() {
     }
   };
   const remove = async (h: Hook) => {
-    if (!confirm(`Stop sending events to ${h.url}?`)) return;
+    if (!(await appConfirm(`Stop sending events to ${h.url}?`))) return;
     try { await json(await fetch(`/api/webhooks/${h.id}`, { method: 'DELETE' })); await load(); } catch (err: any) { flash(err.message, false); }
   };
   const showDeliveries = async (h: Hook) => {

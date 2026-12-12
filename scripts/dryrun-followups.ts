@@ -1,0 +1,72 @@
+// Dry run of the follow-up fixes on a real workspace. READ ONLY: it reads a "Download everything" file
+// (Settings → Your account), prints what each fix would change, and writes nothing, anywhere.
+//
+//   npx tsx scripts/dryrun-followups.ts path/to/frilensa-export.json [businessName]
+//
+// The export has secrets removed already; the report prints invoice numbers and amounts only (no emails or phone numbers).
+import fs from 'node:fs';
+import { findLedgerGaps, addMissingLedgerEntries, findPaymentVatMismatches } from '../src/lib/ledgerGaps';
+import { docHomeTotal, sumHomeTotals } from '../src/lib/currencies';
+import { isOwnerLine } from '../src/lib/expenseUse';
+import { buildJournal, balances } from '../src/lib/journal';
+import { computeVatReturn } from '../src/lib/vatReturn';
+
+const file = process.argv[2];
+if (!file) { console.error('Usage: npx tsx scripts/dryrun-followups.ts export.json [business name]'); process.exit(1); }
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+const ws = raw.workspace || raw;
+const data: any = { transactions: [], documents: [], expenses: [], clients: [], businesses: [], userProfile: { defaultCurrency: 'FJD' }, ...ws };
+const only = process.argv[3]?.toLowerCase();
+const biz = only ? data.businesses.find((b: any) => (b.name || '').toLowerCase().includes(only)) : undefined;
+if (only && !biz) { console.error(`No business matching "${process.argv[3]}". Businesses: ${data.businesses.map((b: any) => b.name).join(', ')}`); process.exit(1); }
+const bid: string | undefined = biz?.id;
+const home = data.userProfile.defaultCurrency || 'FJD';
+const m = (n: number) => `${home} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const inBiz = (x: any) => !bid || !x.businessId || x.businessId === bid;
+const docs = (data.documents || []).filter(inBiz);
+console.log(`DRY RUN: nothing is written. Business: ${biz ? biz.name : 'all businesses'}. ${docs.length} documents, ${(data.transactions || []).filter(inBiz).length} ledger lines.\n`);
+
+console.log('5. Paid invoices with no (or too little) Ledger entry');
+const gaps = findLedgerGaps(data, bid);
+if (!gaps.length) console.log('   none found');
+for (const g of gaps) console.log(`   ${g.number}${g.client ? ` (${g.client})` : ''}: paid ${g.currency} ${g.paid.toFixed(2)}, in Ledger ${g.inLedger.toFixed(2)}, missing ${g.missing.toFixed(2)}`);
+const added = addMissingLedgerEntries(data, gaps.map(g => g.docId));
+const newLines = added.data.transactions.filter((t: any) => !data.transactions.some((o: any) => o.id === t.id));
+console.log(`   Would add ${newLines.length} Ledger line(s): ${newLines.map((t: any) => `${t.date} ${m(t.amount)}`).join('; ') || 'none'}\n`);
+
+console.log('2. VAT on payment Ledger lines (each payment should carry its share, not the whole invoice VAT)');
+const vat = findPaymentVatMismatches({ ...data, transactions: data.transactions.filter(inBiz) });
+if (!vat.length) console.log('   all lines are correct');
+for (const v of vat.slice(0, 40)) console.log(`   ${v.number} on ${v.date}: payment ${v.amount.toFixed(2)} shows VAT ${v.recorded.toFixed(2)}, should be ${v.correct.toFixed(2)}`);
+if (vat.length > 40) console.log(`   …and ${vat.length - 40} more`);
+console.log(`   Total VAT shown on those lines now ${vat.reduce((s, v) => s + v.recorded, 0).toFixed(2)}, after the correction ${vat.reduce((s, v) => s + v.correct, 0).toFixed(2)}\n`);
+
+console.log('4. Foreign-currency totals (what the welcome popup and client totals add up)');
+const foreign = docs.filter((d: any) => d.type === 'invoice' && (d.currency || home) !== home);
+if (!foreign.length) console.log('   no foreign-currency invoices');
+for (const d of foreign) console.log(`   ${d.documentNumber}: ${d.currency} ${Number(d.total).toFixed(2)} (${d.status}) counted as ${home} ${Number(d.total).toFixed(2)} before, ${m(docHomeTotal(data, d))} after`);
+const paid = docs.filter((d: any) => d.type === 'invoice' && d.status === 'paid');
+const pending = docs.filter((d: any) => d.type === 'invoice' && (d.status === 'sent' || d.status === 'draft'));
+const naive = (l: any[]) => l.reduce((s, d) => s + (d.total || 0), 0);
+console.log(`   Collected: before ${m(naive(paid))}, after ${m(sumHomeTotals(data, paid))}`);
+console.log(`   Outstanding: before ${m(naive(pending))}, after ${m(sumHomeTotals(data, pending))}\n`);
+
+console.log('3. Owner / director lines now kept out of income and costs');
+const owner = (data.transactions || []).filter(inBiz).filter((t: any) => isOwnerLine(t) && !t.ownerEntry);
+if (!owner.length) console.log('   none (no hand-typed owner lines found)');
+for (const t of owner) console.log(`   ${t.date} ${t.category}: ${m(t.amount)} was counted as ${t.amount > 0 ? 'income' : 'a cost'}, will move balances only`);
+console.log('');
+
+console.log('Effect on the books after the changes');
+const before = balances(buildJournal(data, { businessId: bid }));
+const after = balances(buildJournal(addMissingLedgerEntries(data, gaps.map(g => g.docId)).data, { businessId: bid }));
+for (const code of new Set([...before.keys(), ...after.keys()])) {
+  const a = before.get(code)?.balance || 0, b = after.get(code)?.balance || 0;
+  if (Math.abs(a - b) > 0.005) console.log(`   ${code}: ${a.toFixed(2)} → ${b.toFixed(2)}`);
+}
+console.log('   (accounts not listed do not change)');
+const year = new Date().getFullYear();
+const vr = (d: any) => computeVatReturn(d, { from: `${year}-01-01`, to: `${year}-12-31`, basis: 'invoice', businessId: bid });
+const v1 = vr(data), v2 = vr(added.data);
+console.log(`   VAT return ${year} (invoice basis): net VAT ${v1.netVat.toFixed(2)} → ${v2.netVat.toFixed(2)}`);
+console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and "Correct VAT" buttons; press them once you have approved this report.');

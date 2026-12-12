@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
+import { appAlert } from '../lib/appConfirm';
 import { Download, FileBarChart, Printer } from 'lucide-react';
 import type { CRMData } from '../types';
 import { buildJournal } from '../lib/journal';
+import FigureValue from './FigureValue';
+import { financialYearStart, journalFigures } from '../lib/figures';
 import { AGE_BUCKETS, agedReceivables, balanceSheet, cashFlow, generalLedger, money, salesByClient, toCsv, trialBalance } from '../lib/reports';
 import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
@@ -44,9 +48,10 @@ export default function ReportsView({ data }: { data: CRMData }) {
   const business = data.businesses.find(b => b.id === businessId);
   const [report, setReport] = useState<ReportId>('balance');
   const [asOf, setAsOf] = useState(today());
-  const [from, setFrom] = useState(`${today().slice(0, 4)}-01-01`);
+  const [from, setFrom] = useState(financialYearStart(business, today()));
   const [to, setTo] = useState(today());
   const meta = REPORTS.find(r => r.id === report)!;
+  const jf = useMemo(() => journalFigures({ data, businessId, period: { from, to }, today: today() }), [data, businessId, from, to]);
   const journal = useMemo(() => buildJournal(data, { businessId }), [data, businessId]);
 
   const table: Table = useMemo(() => {
@@ -129,7 +134,7 @@ export default function ReportsView({ data }: { data: CRMData }) {
   };
   const print = () => {
     const win = window.open('', '_blank');
-    if (!win) return alert('Allow pop-ups to print the report.');
+    if (!win) return void appAlert('Allow pop-ups to print the report.');
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(table.title)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:24px;font-size:12px}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}
 th,td{padding:5px 6px;border-bottom:1px solid #e2e8f0;text-align:left}th{font-size:10px;text-transform:uppercase;color:#64748b}.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -144,6 +149,16 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
 
   return (
     <div className="space-y-4" data-testid="reports-view">
+      <div className="bg-white border border-slate-200 rounded-xl p-4" data-testid="reports-figures">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[jf.revenue, jf.costs, jf.receivables, jf.cash].map(f => (
+            <div key={f.key}>
+              <p className="text-sm text-slate-600">{f.label}</p>
+              <FigureValue figure={f} className="text-xl font-semibold text-slate-900 num" bracketsForNegative />
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-black text-zinc-900 flex items-center gap-2"><FileBarChart className="w-4 h-4 text-emerald-600" /> Reports</h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist">
@@ -158,13 +173,13 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
         <div className="flex items-end gap-2 flex-wrap">
           {meta.dates === 'asOf' ? (
             <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-asof">On</label>
-              <input id="rep-asof" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></div>
+              <TypedDateInput id="rep-asof" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></div>
           ) : (
             <>
               <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-from">From</label>
-                <input id="rep-from" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
+                <TypedDateInput id="rep-from" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
               <div><label className="block text-[10px] font-bold uppercase text-zinc-500" htmlFor="rep-to">To</label>
-                <input id="rep-to" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
+                <TypedDateInput id="rep-to" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
               <div className="flex gap-1 flex-wrap">{presets().map(p => <button key={p.label} onClick={() => { setFrom(p.from); setTo(p.to); }} className="text-[11px] font-bold border border-zinc-200 rounded-lg px-2 py-1">{p.label}</button>)}</div>
             </>
           )}

@@ -41,6 +41,7 @@ import BusinessListCard from './BusinessListCard';
 import TransferBusinessCard from './TransferBusinessCard';
 import ConciergeCard from './ConciergeCard';
 import { removeBusiness } from '../lib/removeBusiness';
+import { appConfirm, appPrompt } from '../lib/appConfirm';
 
 const CATEGORY_PRESETS: Record<string, { label: string; value: string; isPreset: boolean }[]> = {
   boutique: [
@@ -399,13 +400,13 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     ].filter(Boolean) as string[];
     if (counts.length) {
       const warning = `Delete "${biz.name}" and everything filed under it: ${counts.join(', ')}?${issued.length ? `\n\n${issued.length} of the documents have been issued. They may be tax records you need to keep. Download any you need first.` : ''}\n\nClients you also work with in another business are kept. This can't be undone.\n\nType the business name to confirm:`;
-      const typed = window.prompt(warning);
+      const typed = await appPrompt(warning, { title: `Delete ${biz.name}?`, label: 'Business name', confirmLabel: 'Delete' });
       if (typed === null) return;
       if (typed.trim().toLowerCase() !== biz.name.trim().toLowerCase()) {
         triggerStatus("The name didn't match, so nothing was deleted.", 'error');
         return;
       }
-    } else if (!window.confirm(`Delete "${biz.name}"? This can't be undone.`)) {
+    } else if (!(await appConfirm(`Delete "${biz.name}"? This can't be undone.`))) {
       return;
     }
     const next = removeBusiness(data, biz.id);
@@ -661,13 +662,13 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
     e.target.value = '';
   };
 
-  const handleRestoreAutoBackup = () => {
+  const handleRestoreAutoBackup = async () => {
     const backup = loadLocalBackup();
     if (!backup || !backup.businesses || backup.businesses.length === 0) {
       triggerStatus('No automatic backup found on this device.', 'error');
       return;
     }
-    if (confirm('Restore records (including transactions) from the automatic backup on this device? They\'ll be merged with your current data.')) {
+    if ((await appConfirm('Restore records (including transactions) from the automatic backup on this device? They\'ll be merged with your current data.'))) {
       const merged = mergeCRMData(data, backup);
       onUpdateData(merged);
       saveLocalBackup(merged);

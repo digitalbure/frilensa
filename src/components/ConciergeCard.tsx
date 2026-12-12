@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { ConciergeBell, ShieldCheck } from 'lucide-react';
 import { CONCIERGE_KINDS, CONCIERGE_KIND_IDS, STATUS_LABEL, canDo, isOpen, type ConciergeEvent, type ConciergeKind, type ConciergeStatus, type Quote } from '../lib/concierge';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Settings → Concierge: ask the Frilensa team to do a job for you. They quote it, you accept (that is your permission
 // for them to work in your books, for a limited time you can end), they deliver, you check it. Payment is arranged by hand.
@@ -76,8 +78,8 @@ function NewRequest({ onSent, onCancel }: { onSent: (r: MyRequest) => void; onCa
       <div><label className={label} htmlFor="cc-details">What do you need?</label>
         <textarea id="cc-details" rows={4} maxLength={2000} className={input} value={f.details} onChange={e => setF({ ...f, details: e.target.value })} placeholder={f.kind ? CONCIERGE_KINDS[f.kind].ask : 'Tell us what you need done'} /></div>
       <div className="grid grid-cols-2 gap-2">
-        <div className="min-w-0"><label className={label} htmlFor="cc-from">Period from (optional)</label><input id="cc-from" type="date" className={input} value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></div>
-        <div className="min-w-0"><label className={label} htmlFor="cc-to">to</label><input id="cc-to" type="date" className={input} value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></div>
+        <div className="min-w-0"><label className={label} htmlFor="cc-from">Period from (optional)</label><TypedDateInput id="cc-from" className={input} value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></div>
+        <div className="min-w-0"><label className={label} htmlFor="cc-to">to</label><TypedDateInput id="cc-to" className={input} value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></div>
       </div>
       <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={f.urgency === 'soon'} onChange={e => setF({ ...f, urgency: e.target.checked ? 'soon' : 'normal' })} /> I need it soon</label>
       {problem && <p className="text-xs text-rose-600" role="alert">{problem}</p>}
@@ -92,7 +94,7 @@ function Row({ r, accessDays, onChange }: { r: MyRequest; accessDays: number; on
   const [agree, setAgree] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (path: string, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+    if (confirmText && !(await appConfirm(confirmText))) return;
     setBusy(true); setProblem(null);
     try { onChange((await call<{ request: MyRequest }>(`/${r.id}/${path}`, { method: 'POST', body: '{}' })).request); trackAction(`concierge_${path.replace('-', '_')}`); }
     catch (e: any) { setProblem(e.message); } finally { setBusy(false); }

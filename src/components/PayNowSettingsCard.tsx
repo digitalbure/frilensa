@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import { DEFAULT_PAYPAL_CURRENCY, PAYPAL_CHARGE_CURRENCIES, currencyName, homeRate, manualPayMethods } from '../lib/payNow';
+import { appConfirm } from '../lib/appConfirm';
 
 interface PayNowSettingsCardProps {
   data: CRMData;
@@ -62,7 +63,7 @@ export default function PayNowSettingsCard({ data, onUpdateData }: PayNowSetting
   };
 
   const disconnect = async () => {
-    if (!confirm('Disconnect PayPal? Clients will no longer be able to pay by PayPal or card.')) return;
+    if (!(await appConfirm('Disconnect PayPal? Clients will no longer be able to pay by PayPal or card.'))) return;
     setBusy(true);
     try {
       await json(await fetch(`/api/payments/paypal?businessId=${encodeURIComponent(business.id)}`, { method: 'DELETE' }));

@@ -74,10 +74,10 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   const creditNotes = { net: 0, vat: 0, count: 0 };
   let foreign = 0, drafts = 0, partials = 0, skippedCreditNotes = 0;
 
-  const addSale = (d: CRMDocument, date: string, share = 1, note?: string) => {
+  const addSale = (d: CRMDocument, date: string, share = 1, note?: string, noVat = false) => {
     const c = conv(d);
     const gross = c.homeTotal * share;
-    const vat = c.vatHome * share;
+    const vat = noVat ? 0 : c.vatHome * share;
     // Costs passed on without VAT aren't sales; they're reported on their own line.
     const ratio = d.total > 0 ? c.homeTotal / d.total : 1;
     const passedOn = lineTotals(d.items || []).reimbursementsNoVat * ratio * share;
@@ -90,6 +90,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
     lines.push({ kind: 'sale', id: d.id, date, reference: d.documentNumber, party: clientName(d.clientId), currency: d.currency || home, gross: r2(gross), net: r2(net), vat: r2(vat), note: [note, passedOn > 0 ? `includes ${r2(passedOn).toFixed(2)} reimbursed without VAT` : ''].filter(Boolean).join('; ') || undefined });
   };
 
+  const txById = new Map((data.transactions || []).map(t => [t.id, t]));
   const docs = (data.documents || []).filter(d => inBusiness(d.businessId));
   const byId = new Map(docs.map(d => [d.id, d]));
 
@@ -110,8 +111,11 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
         for (const p of pays) {
           const paidOn = day(p.date) || issued;
           if (!inRange(paidOn, from, to) || d.total <= 0) continue;
+          // A payment whose ledger line was given a different VAT treatment (Ledger → VAT choice) follows it.
+          const choice = p.transactionId ? txById.get(p.transactionId)?.vatTreatment : undefined;
+          if (choice === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
           if (!whole) partials++;
-          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment');
+          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment', choice === 'exempt' || choice === 'zero_rated');
         }
       }
     } else if (d.type === 'receipt') {

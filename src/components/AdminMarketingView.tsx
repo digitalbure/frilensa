@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { Check, Copy, Download, Megaphone, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
@@ -9,6 +10,7 @@ import { briefFromIdea, type Idea } from '../lib/marketingIdeas';
 import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
 import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
 import { CampaignDetails, ConceptList } from './MarketingEditor';
+import { appConfirm } from '../lib/appConfirm';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -55,7 +57,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
     catch (e: any) { showToast(e.message); }
   };
   const remove = async (slug: string) => {
-    if (!confirm('Delete this campaign? Its links keep working, but its results disappear from here.')) return;
+    if (!(await appConfirm('Delete this campaign? Its links keep working, but its results disappear from here.'))) return;
     await call(`/campaigns/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => {});
     setSaved(list => (list || []).filter(c => c.slug !== slug)); if (open?.campaign.slug === slug) setOpen(null);
   };
@@ -156,7 +158,7 @@ function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Parti
               })}
             </div></div>
           <div><label className={label} htmlFor="mk-start">Starts</label>
-            <input id="mk-start" type="date" className={input} value={brief.startDate} onChange={e => set({ startDate: e.target.value })} /></div>
+            <TypedDateInput id="mk-start" className={input} value={brief.startDate} onChange={e => set({ startDate: e.target.value })} /></div>
           <div><label className={label} htmlFor="mk-weeks">Weeks</label>
             <input id="mk-weeks" type="number" min={1} max={12} className={input} value={brief.weeks} onChange={e => set({ weeks: Number(e.target.value) })} /></div>
           <div className="sm:col-span-2"><label className={label} htmlFor="mk-offer">Offer (only if it's real and approved)</label>

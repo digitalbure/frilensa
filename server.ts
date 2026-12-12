@@ -459,9 +459,10 @@ ${JSON.stringify(transactions)}`;
         const { transactions, textStatement, vatRate = 12.5 } = req.body;
         const rateNum = Number(vatRate) || 12.5;
         const fallback = fallbackCategorize(transactions || [], textStatement, rateNum);
-        return res.json({ categorized: fallback, isFallback: true });
-      } catch (fbErr) {
-        return res.status(500).json({ error: error.message || "Couldn't categorize these transactions. Please try again." });
+        return res.json({ categorized: fallback, isFallback: true, aiFailed: true });
+      } catch (fbErr: any) {
+        // Nothing is returned, so nothing is saved: say so rather than save something different from what was typed.
+        return res.status(503).json({ error: fbErr?.message || "Couldn't categorize these transactions, so nothing was added. Please try again." });
       }
     }
   });
@@ -1443,40 +1444,8 @@ For each section, provide:
         }));
       }
 
-      const lines = textStatement.split("\n").filter(l => l.trim().length > 0);
-      lines.forEach((line, index) => {
-        const amtMatch = line.match(/(-?\d+[\d,]*\.\d{2})|(-?\d+[\d,]*)/);
-        const amount = amtMatch ? parseFloat(amtMatch[0].replace(/,/g, '')) : -75.00;
-        
-        let matchedCategory = "Other Expense";
-        if (amount > 0) matchedCategory = "Consulting Revenue";
-        
-        const lowercaseLine = line.toLowerCase();
-        for (const c of categories) {
-          if (c.keywords.some(kw => lowercaseLine.includes(kw))) {
-            matchedCategory = c.cat;
-            break;
-          }
-        }
-
-        const dateMatch = line.match(/(\d{4}-\d{2}-\d{2})|(\d{1,2}\/\d{1,2}\/\d{2,4})|(\d{1,2}\s+[A-Za-z]{3})/);
-        const date = dateMatch ? dateMatch[0] : new Date().toISOString().split('T')[0];
-
-        const vat = matchedCategory === "Software SaaS" 
-          ? 0 
-          : Number((amount - (amount / divisor)).toFixed(2));
-
-        list.push({
-          id: `tx-f-${Date.now()}-${index}`,
-          date,
-          description: line.substring(0, 60),
-          amount,
-          category: matchedCategory,
-          vatAmount: vat,
-          confidence: 85,
-          bankName: "BSP Fiji"
-        });
-      });
+      // Never guess at lines that don't parse: an invented amount or date would be saved as if it were typed.
+      throw new Error("We couldn't read that statement exactly, so nothing was added. Check that it has the columns Date, Description, Credit, Debit and Balance, or try again in a moment.");
     } else {
       transactionsList.forEach((tx) => {
         let matchedCategory = tx.category || "Other Expense";

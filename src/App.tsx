@@ -74,11 +74,13 @@ import { registerAccount, AccessDenied } from './lib/api';
 import LegalPage from './components/LegalPage';
 import MarketplaceView from './components/marketplace/MarketplaceView';
 import PublicMarketplace from './components/marketplace/PublicMarketplace';
+import { withDeletionMarkers } from './lib/removeBusiness';
 
 type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 const QUICK_TABS = ['billing', 'clients', 'services'];
 const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant', 'bookings'];
 const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
+export const INACTIVITY_WARNING_SECONDS = 120;
 const SAVE_DEBOUNCE_MS = 1200;
 
 function freshWorkspaceFor(user: User): CRMData {
@@ -145,6 +147,7 @@ export default function App() {
   const [cloudReady, setCloudReady] = useState(false);
   const cloudReadyRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'waiting' | 'saving'>('saved');
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeUidRef = useRef<string | null>(null);
   // Someone else's books opened by a team member (lib/team.ts); null for your own.
@@ -190,7 +193,7 @@ export default function App() {
   // Session Inactivity & Auto-Logout Security States
   const [logoutReason, setLogoutReason] = useState<string | null>(null);
   const [showInactivityWarning, setShowInactivityWarning] = useState<boolean>(false);
-  const [inactivityCountdown, setInactivityCountdown] = useState<number>(60);
+  const [inactivityCountdown, setInactivityCountdown] = useState<number>(INACTIVITY_WARNING_SECONDS);
   const lastActiveRef = useRef<number>(Date.now());
 
   const inactivityTimeoutMinutes =
@@ -239,10 +242,13 @@ export default function App() {
       saveTimerRef.current = null;
     }
     if (!cloudReadyRef.current || !auth.currentUser) return;
+    setSaveState('saving');
     try {
       await saveConsultantData(crmDataRef.current);
       setSyncError(null);
+      if (!saveTimerRef.current) setSaveState('saved');
     } catch (err: any) {
+      setSaveState('waiting');
       console.warn('Cloud save failed:', err);
       setSyncError(err?.message?.includes('offline') || err?.code === 'unavailable'
         ? 'You are offline. Changes are kept on this device and will sync when you reconnect.'
@@ -252,6 +258,7 @@ export default function App() {
 
   const scheduleCloudSave = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    setSaveState('waiting');
     saveTimerRef.current = setTimeout(() => { flushCloudSave(); }, SAVE_DEBOUNCE_MS);
   }, [flushCloudSave]);
 
@@ -451,7 +458,8 @@ export default function App() {
       setCrmData(newData);
       return;
     }
-    saveLocalBackup(applyData(newData));
+    // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
+    saveLocalBackup(applyData(withDeletionMarkers(crmDataRef.current, newData)));
     scheduleCloudSave();
   };
 
@@ -538,8 +546,8 @@ export default function App() {
           `You were automatically signed out after ${inactivityTimeoutMinutes} minute${inactivityTimeoutMinutes === 1 ? '' : 's'} of inactivity.`
         );
         setShowInactivityWarning(false);
-      } else if (remainingSec <= 60) {
-        // Show 60-second warning countdown modal
+      } else if (remainingSec <= INACTIVITY_WARNING_SECONDS) {
+        // Warn two minutes before signing out
         setShowInactivityWarning(true);
         setInactivityCountdown(remainingSec);
       } else {
@@ -846,6 +854,12 @@ export default function App() {
           </div>
         )}
 
+        {saveState !== 'saved' && !syncError && (
+          <div role="status" aria-live="polite" className="fixed bottom-20 md:bottom-4 left-4 z-30 rounded-full bg-slate-900/90 text-white text-xs font-medium px-3 py-1.5 shadow-lg" data-testid="save-state">
+            {saveState === 'saving' ? 'Saving…' : 'Changes not saved yet'}
+          </div>
+        )}
+
         {/* Content Screens Router */}
         <main className="flex-1 md:overflow-y-auto pb-20 md:pb-8 bg-slate-50/70 smooth-scroll">
           <ScreenErrorBoundary key={activeTab} screen={activeTab} onGoHome={() => setActiveTab('dashboard')}>
@@ -855,6 +869,7 @@ export default function App() {
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
               onManualCloudSync={handleManualCloudSync}
+              onQuickCreate={sharedBooks?.role === 'viewer' ? undefined : handleQuickCreate}
             />
           )}
 
@@ -999,11 +1014,11 @@ export default function App() {
               <div>
                 <h3 className="text-base font-black text-slate-900 tracking-tight">Are you still there?</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  You've been inactive for a while. You'll be signed out in:
+                  You've been inactive for a while. Anything you've typed is kept and comes back after you sign in. You'll be signed out in:
                 </p>
                 <div className="mt-3 flex items-center justify-center gap-1.5 font-mono text-3xl font-black text-amber-600">
-                  <span>{inactivityCountdown}</span>
-                  <span className="text-xs font-sans text-slate-400 font-semibold uppercase tracking-wider">seconds</span>
+                  <span>{Math.floor(inactivityCountdown / 60)}:{String(inactivityCountdown % 60).padStart(2, '0')}</span>
+                  <span className="text-xs font-sans text-slate-400 font-semibold uppercase tracking-wider">minutes</span>
                 </div>
               </div>
 
@@ -1011,7 +1026,7 @@ export default function App() {
               <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
                 <div 
                   className="bg-gradient-to-r from-amber-500 to-rose-500 h-full transition-all duration-1000 ease-linear rounded-full"
-                  style={{ width: `${Math.max(0, Math.min(100, (inactivityCountdown / 60) * 100))}%` }}
+                  style={{ width: `${Math.max(0, Math.min(100, (inactivityCountdown / INACTIVITY_WARNING_SECONDS) * 100))}%` }}
                 />
               </div>
 

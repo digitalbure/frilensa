@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarSync as SyncIcon, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import { engine, EngineApiError, type EngineState } from '../../lib/bookingEngineClient';
+import { appConfirm } from '../../lib/appConfirm';
 
 // Bookings → Places and hours: the private calendar feed for Google or Apple Calendar, and other calendars
 // (Airbnb, Booking.com, Google) read in so their bookings close the same dates here. Pro.
@@ -33,7 +34,7 @@ export default function CalendarSync({ state, onChanged }: { state: EngineState;
               <div className="flex flex-wrap items-center gap-2">
                 <input readOnly aria-label="Calendar feed address" className={`${input} flex-1 min-w-48`} value={feed} onFocus={e => e.currentTarget.select()} />
                 <button type="button" onClick={() => navigator.clipboard?.writeText(feed).then(() => setMsg('Feed address copied.'))} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy</button>
-                <button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Make a new address? Calendars using the old one stop updating.')) run('feed', () => engine.newFeed(), 'New address made. Update your calendar app.'); }} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">New address</button>
+                <button type="button" disabled={!!busy} onClick={async () => { if ((await appConfirm('Make a new address? Calendars using the old one stop updating.'))) run('feed', () => engine.newFeed(), 'New address made. Update your calendar app.'); }} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">New address</button>
                 <button type="button" disabled={!!busy} onClick={() => run('stop', () => engine.stopFeed(), 'Feed turned off.')} className="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer">Turn off</button>
               </div>
             ) : <button type="button" disabled={!!busy} onClick={() => run('feed', () => engine.newFeed())} className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold cursor-pointer">Make my calendar feed</button>}
@@ -49,7 +50,7 @@ export default function CalendarSync({ state, onChanged }: { state: EngineState;
                   <p className={i.lastError ? 'text-rose-600' : 'text-slate-500'}>{i.lastError ? i.lastError : i.lastSyncedAt ? `${i.count ?? 0} booked period${i.count === 1 ? '' : 's'}, synced ${new Date(i.lastSyncedAt).toLocaleString()}` : 'Not synced yet'}</p>
                 </div>
                 <button type="button" aria-label={`Sync ${i.name} now`} disabled={!!busy} onClick={() => run(`s${i.id}`, () => engine.syncImport(i.id), 'Synced.')} className="p-2 rounded-lg hover:bg-slate-200 cursor-pointer"><RefreshCw className={`w-4 h-4 ${busy === `s${i.id}` ? 'animate-spin' : ''}`} /></button>
-                <button type="button" aria-label={`Unlink ${i.name}`} disabled={!!busy} onClick={() => { if (window.confirm('Unlink this calendar? Its blocked days are removed.')) run(`r${i.id}`, () => engine.unlinkImport(i.id), 'Calendar unlinked.'); }} className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                <button type="button" aria-label={`Unlink ${i.name}`} disabled={!!busy} onClick={async () => { if ((await appConfirm('Unlink this calendar? Its blocked days are removed.'))) run(`r${i.id}`, () => engine.unlinkImport(i.id), 'Calendar unlinked.'); }} className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
               </div>
             ))}
             {state.resources.length > 0 && (

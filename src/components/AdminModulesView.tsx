@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Power } from 'lucide-react';
 import { MODULE_INFO, cleanModules, type ModuleId, type ModuleSettings } from '../lib/modules';
+import { appConfirm } from '../lib/appConfirm';
 
 type AdminTab = 'plans' | 'branding' | 'auth_access' | 'taxes_fees' | 'billing' | 'directory' | 'marketplace';
 
@@ -13,10 +14,10 @@ export default function AdminModulesView({ modules, onSave, onOpenTab }: { modul
   useEffect(() => { setDraft(modules); }, [modules]);
   const changed = JSON.stringify(cleanModules(draft)) !== JSON.stringify(cleanModules(modules));
   const set = (id: ModuleId, patch: Record<string, unknown>) => setDraft(d => ({ ...d, [id]: { ...d[id], ...patch } }));
-  const save = () => {
+  const save = async () => {
     const next = cleanModules(draft);
     const turningOff = (Object.keys(next) as ModuleId[]).filter(id => modules[id].enabled && !next[id].enabled);
-    if (turningOff.length && !confirm(`Switch off ${turningOff.map(id => MODULE_INFO[id].name).join(', ')} for everyone?\n\n${turningOff.map(id => `${MODULE_INFO[id].name}: ${MODULE_INFO[id].off}`).join('\n')}`)) return;
+    if (turningOff.length && !(await appConfirm(`Switch off ${turningOff.map(id => MODULE_INFO[id].name).join(', ')} for everyone?\n\n${turningOff.map(id => `${MODULE_INFO[id].name}: ${MODULE_INFO[id].off}`).join('\n')}`))) return;
     onSave(next);
   };
   const input = 'w-24 bg-slate-950 border border-slate-800 rounded-lg py-1 px-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500';

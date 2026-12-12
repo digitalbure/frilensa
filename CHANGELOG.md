@@ -12,11 +12,60 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 **How to release**
 1. Add changes under `## [Unreleased]` as you work, grouped as Added / Changed / Fixed / Removed / Security.
+
 2. When deploying, rename `[Unreleased]` to the new version and today's date, and add a fresh empty `[Unreleased]` above it.
 3. Set the same version in `package.json` (`npm version <major|minor|patch> --no-git-tag-version`).
 4. Commit as `Release vX.Y.Z`, tag it `vX.Y.Z`, and deploy. `GET /api/health` reports the live version.
 
 ## [Unreleased]
+
+### Added
+- Every headline number now says what it is: its basis (cash received, invoiced, ledger, VAT return, journal), its period and its currency. Tap a number on Home, Profit and loss, the Ledger, the VAT return or Reports to see the payments, invoices or entries behind it, adding up to the total.
+- Financial year start in Edit business. Home, Profit and loss, the Ledger and Reports open on your financial year to date (the calendar year if none is set), with a period picker on each screen.
+- **Needs review for exchange rates.** Home lists foreign payments whose rate was never saved. Enter what actually reached your account and the payment (with its ledger entry and receipt) is made final; until then totals use, and label, the estimate.
+- Foreign amounts show both values and the rate used. Where no rate was saved on the payment it is labelled as an estimated rate.
+- **Edit or remove a payment on an invoice.** Open an invoice, press "Payments", and change a payment's date, amount, method, reference or the account the money went into, or remove it. Removing a payment takes its entry out of your Ledger, voids its receipt (the receipt number stays in order) and works out the invoice's status, amount paid and balance due again from the payments left: part paid, sent, or overdue once the due date has passed, never back to draft. Every change is kept in a history on the invoice (who, when, what).
+- **VAT choice on payment Ledger lines.** A Ledger line made from a payment now has the same VAT choice as a typed line (Standard rate, Zero-rated, Exempt, Out of scope), starting from the invoice's own treatment. Its VAT is that payment's share of the invoice's VAT. The VAT return follows the choice.
+- **Owner entries in the Ledger form.** Add ledger entry now has an "Owner" type for drawings or a transfer to you, money you put in (a director loan) and money repaid to you. These only move balances: they are not income, not a cost and not on your VAT return.
+- **Paid invoices missing from your Ledger are flagged.** Finance → Ledger lists any paid or part-paid invoice that has no (or too little) Ledger entry and adds it when you press "Add entry". Nothing is added by itself.
+- **Books health on Home.** For the business you're working in, it lists what's missing in plain words (paid invoices not in the Ledger, payments showing too much VAT, incomplete business details, no money account, claimed VAT without a receipt, overdue invoices, an unfiled VAT period), each with one button. Fixes happen only after you confirm.
+- **The VAT return opens on the right period.** It starts on your current business and its latest VAT period not yet marked filed. Press "I've filed this period" once you have filed with FRCS (Frilensa doesn't file for you); it's only a note, and Undo reopens it.
+- **Quick add on your phone.** Home has three big buttons: Money in, Money out and Receipt photo. "Money in" and "Receipt photo" are also in the + New menu.
+- **Long lists show 50 at a time** (Ledger, expenses, invoices) with "Show more", so screens stay quick with thousands of records. Filters still search everything. Books health and the Ledger-gap check now run in milliseconds on thousands of invoices.
+- **A "Saving…" / "Changes not saved yet" note** appears while your changes are on their way to the cloud, so you can see when it's safe to close.
+- **Forms that respect what you typed.**
+  - Dates can be typed as dd/mm/yyyy (also d/m/yy, dd-mm-yyyy, ddmmyyyy) in every date field. The calendar is still there.
+  - Scanning a receipt now fills only empty fields. Where you already typed something, the scan's reading appears as a chip ("Use amount: 45.00") you can tap, or press "Keep mine".
+  - Category and payment-method lists are the same everywhere (expenses, bills, Profit and loss filters), and any value already on a record, from an import or an older version, can always be picked.
+  - Two minutes before an inactivity sign-out you get a warning with a countdown. What you had typed in a new expense is kept on this device and comes back after you sign in.
+  - Delete an invoice or expense and an Undo appears for a few seconds. The confirmation names the record and amount.
+  - Questions and notices use the app's own windows. No browser pop-ups remain.
+- **The app's own confirmation window** replaces the browser's pop-up when you delete or remove something. The safe choice is selected first, so Enter never deletes by accident.
+
+### Changed
+- **One Record payment dialog.** Part payments now use the same dialog as full payments (the amount starts at the balance due; type less for a part payment). Before you save it says "Paid 500.00 of 1,125.00, balance 625.00" and what saving will do: "Marks the invoice Part paid, creates receipt REC-2026-1004, adds a Ledger line. Nothing is emailed."
+- Marking a quote as paid now offers "Convert to invoice" instead of just refusing. Quotes already marked paid are listed in Needs review on Home.
+- A saved payment shows its VAT treatment and account, and an expense whose input VAT isn't claimed says "Not claimed" in the list.
+- Home, Profit and loss, the Ledger, the VAT return and Reports now take their totals from one place, so the same figure matches everywhere it appears. Unpaid invoices no longer count drafts; Collected for part-paid foreign invoices uses the home amount saved on each payment; the Ledger's VAT is VAT charged less VAT claimable for the chosen period and business; Profit and loss totals no longer change with the category or search filter (those only filter the list). The Ledger shows its VAT next to the VAT return on both bases, and says why when they differ.
+- A payment Ledger line no longer carries the whole invoice's VAT on every part payment. New lines carry their share, and a "Correct VAT" button on the Ledger tab fixes older ones (invoices and your VAT return were already right).
+- Money entered as owner drawings, funding or repayments (including older lines typed with an "Owner Drawings" category) is left out of income and costs in profit and loss and the Finance totals.
+- Finance now has the same look as the rest of the app: a plain page header, simple tabs, and cards for income, expenses, net profit and VAT. The expenses list is a table with amounts lined up on the right and a "Missing receipt" filter. The add-expense form puts the amount first and largest. The VAT return reads like a statement (Output VAT, Input VAT, Net VAT payable or refundable) with the same money and date format as every other screen. Nothing about how figures are worked out has changed.
+- **A cleaner, more consistent look (first part).** Billing is now a table with Number, Client, Issue date, Due date, Status and Amount, with amounts lined up on the right, dates written as "11 Dec 2026" and "3 days overdue" under the due date. Above it are three clickable totals (Outstanding, Overdue, Paid in the last 30 days), plain filters and a "Clear filters" link. Every status (Draft, Sent, Partially paid, Paid, Overdue, Void) now looks the same wherever it appears. The Home page uses plain cards with the amount in FJD, a flat row of quick actions and no gradients. Nothing about how your figures are worked out has changed.
+- **Record payment and the invoice editor now match.** Record payment shows the invoice total, what's already paid and the balance due at the top, puts the amount first and largest, and says in plain words when a payment is more than what's owed. The invoice form uses the same labels, fields, buttons and money format, with a clear totals box.
+
+### Fixed
+- **Ticking businesses to delete no longer moves the list.** The list keeps its order and the Delete button's place is reserved, so a tick can't land on a different business. The confirmation now names every business that will be deleted.
+- **Edit business can delete the business.** The window opened from the business switcher (and from Home) now has "Delete business", with the same confirmation (names the business, what goes with it, type DELETE).
+- **The Edit business window is no longer hidden behind the Home search bar.** Windows opened from the sidebar are drawn above everything else.
+- **"1 businesses" and similar:** counts now read "1 business", "2 businesses", "1 entry" in the sidebar, Settings, the Ledger history, Clients, reports and messages.
+- **Sample businesses from old versions can't come back.** Versions before 3.1.0 put eight sample businesses (dir-biz-1 to dir-biz-8) and two sample bookings in new workspaces. Nothing in the current app creates them, but an old copy on a phone or browser, or a restored file, could bring them back after you deleted them. They are now removed whenever a workspace loads or merges, and never if they would leave you with no business.
+- **What a form shows is what it saves.** "Suggest" on a category could save "Hardware & Equipment" while the box still showed "Consulting Revenue", because the suggestion wasn't in the list. A suggested or existing value is now always in the dropdown, in both the Ledger and expense forms.
+- **Deleted entries stay deleted.** Deleting a Ledger line, expense or invoice on its own could be undone by the next sync with the cloud copy, so it reappeared. Every deletion is now remembered (and forgotten again if you press Undo).
+- **The "payment recorded" message states what was saved.** It could show the balance left (or half the total) instead of the amount that went on the invoice. It now reads the payment that was saved, and says what is still owed and which receipt was made.
+- **Importing a statement never saves something different from what you ticked.** If the AI was slow or unavailable, the importer quietly added other rows (or guessed amounts such as 75.00 for lines it couldn't read). Now the AI only suggests categories and VAT: dates, descriptions and amounts are exactly the rows you ticked or edited. If it can't answer in 45 seconds, nothing is imported, you are told, and "Import" still adds the exact rows. A pasted statement that can't be read exactly is refused instead of guessed.
+- **Home's welcome popup uses the same figures as the dashboard** (money received counted once per payment, AUD and other currencies converted), instead of its own sums.
+- Foreign-currency invoices (for example AUD) were added up as if they were FJD in the welcome pop-up, the client totals and the overdue total. They are now converted to FJD, using the amount received once an invoice is settled.
+- The home page no longer shows an error if the settings it reads can't be loaded; it falls back to the built-in text and the app still opens.
 
 ## [4.63.0] - 2026-12-11
 

@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from '../TypedDateInput';
+import { appAlert } from '../../lib/appConfirm';
 import { MessageCircle, Printer, Smartphone } from 'lucide-react';
 import type { CRMData, Client } from '../../types';
 import { buildJournal } from '../../lib/journal';
@@ -27,7 +29,7 @@ export default function ClientStatementTab({ data, client }: { data: CRMData; cl
 
   const print = () => {
     const win = window.open('', '_blank');
-    if (!win) return alert('Allow pop-ups to print the statement.');
+    if (!win) return void appAlert('Allow pop-ups to print the statement.');
     const row = (cells: string[], cls = '') => `<tr class="${cls}">${cells.map((c, i) => `<td class="${i >= 4 ? 'n' : ''}">${c}</td>`).join('')}</tr>`;
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Statement – ${esc(client.name)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:28px;font-size:12px}h1{font-size:20px;margin:0}.top{display:flex;justify-content:space-between;gap:24px}
@@ -52,8 +54,8 @@ ${business?.bankDetails ? `<div class="box"><b>How to pay</b><div>${esc(business
   return (
     <div className="space-y-4" data-testid="client-statement">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-[10px] font-bold uppercase text-slate-500">From<input type="date" aria-label="Statement from" className={`${input} block mt-1`} value={from} onChange={e => setFrom(e.target.value || yearStart())} /></label>
-        <label className="text-[10px] font-bold uppercase text-slate-500">To<input type="date" aria-label="Statement to" className={`${input} block mt-1`} value={to} onChange={e => setTo(e.target.value || today())} /></label>
+        <label className="text-[10px] font-bold uppercase text-slate-500">From<TypedDateInput aria-label="Statement from" className={`${input} block mt-1`} value={from} onChange={e => setFrom(e.target.value || yearStart())} /></label>
+        <label className="text-[10px] font-bold uppercase text-slate-500">To<TypedDateInput aria-label="Statement to" className={`${input} block mt-1`} value={to} onChange={e => setTo(e.target.value || today())} /></label>
         <div className="flex gap-1.5 ml-auto">
           <button type="button" onClick={print} className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 flex items-center gap-1"><Printer className="w-3.5 h-3.5" /> Print / PDF</button>
           <a href={whatsappLink(phone, msg)} target="_blank" rel="noreferrer" onClick={() => trackAction('statement_whatsapp')} className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp</a>

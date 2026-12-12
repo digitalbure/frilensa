@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { CalendarClock, ExternalLink, Pause, Play, Send, X } from 'lucide-react';
 import type { DraftPost, PlannedPost } from '../lib/marketingBrain';
 import { POSTABLE, fijiParts, type ScheduledPost } from '../lib/marketingSchedule';
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';
+import { appConfirm } from '../lib/appConfirm';
 
 // The schedule for one approved post (Marketing Brain stage 3): a Fiji date and time, an optional picture
 // address, and the controls to pause, cancel or post it now. Only Facebook posts can be sent from Frilensa.
@@ -36,7 +38,7 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
   };
   const schedule = () => run(() => socialCall(base, { method: 'PUT', body: JSON.stringify({ date, time, imageUrl: image }) }), 'Scheduled.').then(() => trackAction('marketing_post_scheduled'));
   const action = (a: string, body: object = {}) => run(() => socialCall(`${base}/${a}`, { method: 'POST', body: JSON.stringify(body) }));
-  const postNow = () => { if (confirm('Post this to the Facebook Page right now?')) action('post-now', { confirm: true }).then(() => trackAction('marketing_post_now')); };
+  const postNow = async () => { if ((await appConfirm('Post this to the Facebook Page right now?'))) action('post-now', { confirm: true }).then(() => trackAction('marketing_post_now')); };
   const status = item ? LABEL[item.status] : null;
   const locked = item?.status === 'posted' || item?.status === 'posting';
 
@@ -49,7 +51,7 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
       {item && (item.lastError || item.heldReason) && item.status !== 'posted' && <p className="text-[11px] text-amber-200">{item.heldReason || item.lastError}</p>}
       {!locked && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-[10px] text-slate-400">Date (Fiji)<input aria-label={`Post ${planned.n} date`} type="date" className={`${input} block`} value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label className="text-[10px] text-slate-400">Date (Fiji)<TypedDateInput aria-label={`Post ${planned.n} date`} className={`${input} block`} value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="text-[10px] text-slate-400">Time<input aria-label={`Post ${planned.n} time`} type="time" className={`${input} block`} value={time} onChange={e => setTime(e.target.value)} /></label>
           <label className="text-[10px] text-slate-400 flex-1 min-w-[10rem]">Picture address (optional, https)<input aria-label={`Post ${planned.n} picture`} className={`${input} block w-full`} value={image} onChange={e => setImage(e.target.value)} placeholder="https://…" /></label>
         </div>

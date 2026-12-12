@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { appConfirm } from '../lib/appConfirm';
 
 // A customer's own booking link (/reserve/<slug>?manage=<token>), from their confirmation email: see the booking,
 // cancel it, or ask for new dates. A change is only a request until the business approves it.
@@ -44,13 +46,13 @@ export default function ManageBookingView({ slug, token }: { slug: string; token
       <form className="space-y-2" onSubmit={e => { e.preventDefault(); act(() => call(`${base}/change`, dates), 'Request sent. They will let you know.'); }}>
         <p className="text-xs font-semibold text-slate-500">Need different {slot ? 'time' : 'dates'}?</p>
         <div className="grid grid-cols-2 gap-2">
-          <input required type="date" aria-label={slot ? 'New day' : 'New first day'} className={field} value={dates.from} onChange={e => setDates({ ...dates, from: e.target.value })} />
-          {slot ? <input required type="time" aria-label="New start time" className={field} value={dates.startTime} onChange={e => setDates({ ...dates, startTime: e.target.value })} /> : <input type="date" aria-label="New last day" className={field} value={dates.to} onChange={e => setDates({ ...dates, to: e.target.value })} />}
+          <TypedDateInput required aria-label={slot ? 'New day' : 'New first day'} className={field} value={dates.from} onChange={e => setDates({ ...dates, from: e.target.value })} />
+          {slot ? <input required type="time" aria-label="New start time" className={field} value={dates.startTime} onChange={e => setDates({ ...dates, startTime: e.target.value })} /> : <TypedDateInput aria-label="New last day" className={field} value={dates.to} onChange={e => setDates({ ...dates, to: e.target.value })} />}
         </div>
         <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50">Ask for these</button>
       </form>
     ) : ['pending', 'confirmed'].includes(b.status) ? <p className="text-xs text-slate-500">Changes and cancellations online close {b.manageDays} day before the start. Please contact {data.name}.</p> : null}
-    {b.canChange && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Cancel this booking?')) act(() => call(`${base}/cancel`, {}), 'Your booking is cancelled.'); }} className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50">Cancel my booking</button>}
+    {b.canChange && <button type="button" disabled={busy} onClick={async () => { if ((await appConfirm('Cancel this booking?'))) act(() => call(`${base}/cancel`, {}), 'Your booking is cancelled.'); }} className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50">Cancel my booking</button>}
     {msg && <p className="text-sm text-emerald-700 flex gap-1.5"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />{msg}</p>}
     {error && <p className="text-sm text-rose-600 flex gap-1.5"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
   </>);

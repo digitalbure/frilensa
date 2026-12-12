@@ -1,4 +1,4 @@
-import type { Transaction } from '../types';
+import type { CRMDocument, Transaction } from '../types';
 
 /**
  * How VAT applies to a hand-entered ledger line (Bookkeeping → Ledger). Standard-rated lines carry the VAT
@@ -31,6 +31,39 @@ export function treatmentOf(t: Pick<Transaction, 'vatTreatment' | 'vatAmount'>):
 /** True when the line's VAT is worked out from its own amount (not from an invoice, payment or bill). */
 export function isEditableVatLine(t: Transaction): boolean {
   return !t.documentId && !t.expenseId && !t.accountId?.startsWith('__') && t.category !== 'Provisional Tax Withheld';
+}
+
+/** True for a ledger line made from a payment received on an invoice. Its VAT choice defaults to the invoice's. */
+export function isInvoicePaymentLine(t: Transaction): boolean {
+  return Boolean(t.documentId) && !t.documentId!.includes(',') && !t.expenseId && !t.ownerEntry && !t.accountId?.startsWith('__')
+    && t.category !== 'Provisional Tax Withheld' && t.amount !== 0;
+}
+
+/** How VAT applies to an invoice as a whole: standard when it carries VAT, exempt when marked tax exempt, otherwise zero-rated. */
+export function invoiceTreatment(doc: Pick<CRMDocument, 'vatAmount' | 'isTaxExempt'>): VatTreatment {
+  if ((doc.vatAmount || 0) > 0) return 'standard';
+  return doc.isTaxExempt ? 'exempt' : 'zero_rated';
+}
+
+/**
+ * The VAT in one payment: its share of the invoice's VAT (payment ÷ invoice total × invoice VAT), never the whole
+ * of it. `payment` and `total` are in the invoice's currency; the answer is in the same currency. Anything but
+ * the standard treatment carries none.
+ */
+export function paymentVatShare(doc: Pick<CRMDocument, 'vatAmount' | 'total'>, payment: number, treatment: VatTreatment = 'standard'): number {
+  if (treatment !== 'standard' || !(doc.total > 0) || !(doc.vatAmount > 0)) return 0;
+  const share = Math.max(-1, Math.min(1, payment / doc.total));
+  return r2(doc.vatAmount * share);
+}
+
+/**
+ * An invoice-payment line with a chosen VAT treatment. The VAT is the payment's share of the invoice's VAT, worked out
+ * from the line's own amount (so it is in the same currency as the line). Other lines are returned unchanged.
+ */
+export function withPaymentVatTreatment(t: Transaction, doc: Pick<CRMDocument, 'vatAmount' | 'total'>, treatment: VatTreatment): Transaction {
+  if (!isInvoicePaymentLine(t)) return t;
+  const vat = treatment === 'standard' && doc.total > 0 && doc.vatAmount > 0 ? r2(t.amount * (doc.vatAmount / doc.total)) : 0;
+  return { ...t, vatTreatment: treatment, vatAmount: vat };
 }
 
 /** The line with a new VAT treatment and the VAT worked out from it. Lines that follow a document are returned unchanged. */

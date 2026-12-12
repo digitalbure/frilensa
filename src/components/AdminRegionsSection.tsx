@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Globe, Download, Send } from 'lucide-react';
 import { COUNTRIES, countryName } from '../lib/regions';
+import { appConfirm } from '../lib/appConfirm';
 
 interface Summary {
   total: number; confirmed: number; pending: number; unsubscribed: number;
@@ -41,7 +42,7 @@ export default function AdminRegionsSection({ onNote }: { onNote: (m: string) =>
 
   const notify = async (code: string) => {
     const n = sum?.byCountry[code]?.confirmed || 0;
-    if (!window.confirm(`Email the ${n} people waiting for ${countryName(code)} that Frilensa is now open there? This can only be sent once to each person.`)) return;
+    if (!(await appConfirm(`Email the ${n} people waiting for ${countryName(code)} that Frilensa is now open there? This can only be sent once to each person.`))) return;
     setBusy(true); setProblem(null);
     try { const d = await json<{ sent: number; failed: number; more: boolean }>(await send('/api/admin/updates/notify', 'POST', { country: code })); onNote(`Sent ${d.sent}${d.failed ? `, ${d.failed} failed` : ''}${d.more ? '. Press again to send the next batch.' : '.'}`); load(); }
     catch (e: any) { setProblem(e.message); } finally { setBusy(false); }

@@ -1,3 +1,5 @@
+import ModalPortal from './ModalPortal';
+import { plural } from '../lib/plural';
 import { sidebarGroups } from '../lib/navGroups';
 import React, { useState, useRef, useEffect } from 'react';
 import { useModules } from './ModuleGuard';
@@ -209,7 +211,7 @@ export default function DesktopSidebar({
               <span>Edit profile</span>
             </button>
             <span className="text-[8.5px] font-semibold text-slate-500">
-              • {crmData.businesses?.length || 1} businesses
+              • {plural(crmData.businesses?.length || 1, 'business', 'businesses')}
             </span>
           </div>
         </div>
@@ -458,7 +460,7 @@ export default function DesktopSidebar({
       {/* Add New Business Modal */}
       <AnimatePresence>
         {showAddBizModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+          <ModalPortal><div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -600,7 +602,7 @@ export default function DesktopSidebar({
                 </div>
               </form>
             </motion.div>
-          </div>
+          </div></ModalPortal>
         )}
 
         {/* Edit Venture Profile & Entity Modal */}
@@ -616,6 +618,8 @@ export default function DesktopSidebar({
               setEditingBusiness(null);
             }}
             onClose={() => setEditingBusiness(null)}
+            workspace={crmData}
+            onWorkspaceChange={onUpdateData}
           />
         )}
       </AnimatePresence>

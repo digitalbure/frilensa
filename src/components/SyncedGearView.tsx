@@ -6,6 +6,7 @@ import { useModules } from './ModuleGuard';
 import ListingForm, { draftFrom, bodyFrom, type ListingDraft } from './marketplace/ListingForm';
 import { createListing, type MarketListing } from '../lib/marketplace';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Services → Synced gear: gear another app (such as Packer Tools) keeps in sync through the API. Turn items
 // into services for quotes, invoices and rate cards, or into marketplace listings, and update them when
@@ -101,7 +102,7 @@ export default function SyncedGearView({ data, onUpdateData }: { data: CRMData; 
   };
 
   const remove = async (g: SyncedGear) => {
-    if (!confirm(`Remove "${g.name}" from Frilensa? Services and listings you made from it stay. If ${g.sourceName} still has it, it comes back on the next sync.`)) return;
+    if (!(await appConfirm(`Remove "${g.name}" from Frilensa? Services and listings you made from it stay. If ${g.sourceName} still has it, it comes back on the next sync.`))) return;
     try { await removeGear(g.id); setGear(list => (list || []).filter(x => x.id !== g.id)); } catch (err: any) { setProblem(err.message); }
   };
 

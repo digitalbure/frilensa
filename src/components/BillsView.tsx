@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Ban, Pencil, Plus, Receipt, Trash2, Truck, Wallet, X } from 'lucide-react';
 import type { CRMData, ExpenseRecord } from '../types';
 import {
@@ -6,6 +7,8 @@ import {
   type BillDetails, type BillStatus, type Supplier
 } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
+import { appConfirm, appAlert, appPrompt } from '../lib/appConfirm';
+import { categoryChoices, paymentMethodChoices } from '../lib/choices';
 
 // Finance → Bills: bills from suppliers that you pay later (in full or in parts), and the supplier list.
 
@@ -16,9 +19,7 @@ interface Props {
 
 type Bill = ExpenseRecord & { bill: BillDetails };
 
-export const EXPENSE_CATEGORIES = ['Office Supplies', 'Internet & Utilities', 'Software SaaS', 'Travel & Transport', 'Meals & Entertainment', 'Electricity & Utilities',
-  'Hardware & Equipment', 'Tax & Licensing', 'Subcontractors', 'Wages & Salaries', 'Marketing & Ads', 'Rent', 'Materials', 'Other Expense'];
-const METHODS = ['Bank Transfer', 'BSP Fiji', 'ANZ Fiji', 'Westpac Fiji', 'HFC Bank', 'M-Paisa', 'MyCash', 'Cash', 'Cheque', 'Credit Card'];
+export { EXPENSE_CATEGORIES } from '../lib/choices';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -68,19 +69,19 @@ export default function BillsView({ data, onUpdateData }: Props) {
     setEditingSupplier(null);
     trackAction('supplier_saved');
   };
-  const removeSupplier = (s: Supplier) => {
-    if (!confirm(`Remove ${s.name}? Their bills stay, under the name "${s.name}".`)) return;
+  const removeSupplier = async (s: Supplier) => {
+    if (!(await appConfirm(`Remove ${s.name}? Their bills stay, under the name "${s.name}".`))) return;
     onUpdateData({ ...data, suppliers: (data.suppliers || []).filter(x => x.id !== s.id) });
   };
-  const voidBill = (b: Bill) => {
-    if (billPaid(b) > 0) { alert('This bill has payments. A paid or part-paid bill can\'t be voided; ask the supplier for a credit instead.'); return; }
-    const reason = prompt('Why is this bill void? (For example: entered twice, or cancelled by the supplier)');
+  const voidBill = async (b: Bill) => {
+    if (billPaid(b) > 0) { void appAlert('This bill has payments. A paid or part-paid bill can\'t be voided; ask the supplier for a credit instead.'); return; }
+    const reason = await appPrompt('Why is this bill void? (For example: entered twice, or cancelled by the supplier)', { title: 'Void this bill', required: true, confirmLabel: 'Void bill' });
     if (!reason?.trim()) return;
     onSaveExpense({ ...b, bill: { ...b.bill, voided: { date: now, reason: reason.trim().slice(0, 200) } } });
   };
-  const deleteBill = (b: Bill) => {
-    if (billPaid(b) > 0) { alert('This bill has payments recorded. Void it instead, or delete the payments first.'); return; }
-    if (!confirm('Delete this bill?')) return;
+  const deleteBill = async (b: Bill) => {
+    if (billPaid(b) > 0) { void appAlert('This bill has payments recorded. Void it instead, or delete the payments first.'); return; }
+    if (!(await appConfirm('Delete this bill?'))) return;
     onUpdateData({ ...data, expenses: (data.expenses || []).filter(e => e.id !== b.id), transactions: (data.transactions || []).filter(t => t.id !== b.id && t.expenseId !== b.id) });
   };
 
@@ -180,11 +181,11 @@ export default function BillsView({ data, onUpdateData }: Props) {
         </div>
       )}
 
-      {editingSupplier && <SupplierForm initial={editingSupplier} onCancel={() => setEditingSupplier(null)} onSave={saveSupplier} />}
+      {editingSupplier && <SupplierForm records={data.expenses} initial={editingSupplier} onCancel={() => setEditingSupplier(null)} onSave={saveSupplier} />}
       {editingBill && <BillForm data={data} businessId={businessId} suppliers={suppliers} existing={editingBill === 'new' ? null : editingBill}
         onCancel={() => setEditingBill(null)}
         onSave={(e, s) => { saveBill(e, s); trackAction(editingBill === 'new' ? 'bill_added' : 'bill_edited'); setEditingBill(null); }} />}
-      {paying && <PayForm bill={paying} accounts={(data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === businessId))} onCancel={() => setPaying(null)} onSave={e => { onSaveExpense(e); trackAction('bill_paid'); setPaying(null); }} />}
+      {paying && <PayForm records={data.expenses} bill={paying} accounts={(data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === businessId))} onCancel={() => setPaying(null)} onSave={e => { onSaveExpense(e); trackAction('bill_paid'); setPaying(null); }} />}
     </div>
   );
 }
@@ -203,7 +204,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function SupplierForm({ initial, onCancel, onSave }: { initial: Partial<Supplier>; onCancel: () => void; onSave: (s: Supplier) => void }) {
+function SupplierForm({ records, initial, onCancel, onSave }: { records?: ExpenseRecord[]; initial: Partial<Supplier>; onCancel: () => void; onSave: (s: Supplier) => void }) {
   const [s, setS] = useState<Partial<Supplier>>(initial);
   const [problem, setProblem] = useState('');
   const set = <K extends keyof Supplier>(k: K, v: Supplier[K]) => setS(prev => ({ ...prev, [k]: v }));
@@ -217,7 +218,7 @@ function SupplierForm({ initial, onCancel, onSave }: { initial: Partial<Supplier
           <div><label className={label} htmlFor="sup-email">Email</label><input id="sup-email" type="email" className={input} value={s.email || ''} onChange={e => set('email', e.target.value)} /></div>
           <div><label className={label} htmlFor="sup-phone">Phone</label><input id="sup-phone" className={input} value={s.phone || ''} onChange={e => set('phone', e.target.value)} /></div>
           <div className="col-span-2"><label className={label} htmlFor="sup-address">Address</label><input id="sup-address" className={input} value={s.address || ''} onChange={e => set('address', e.target.value)} /></div>
-          <div><label className={label} htmlFor="sup-cat">Usual category</label><select id="sup-cat" className={input} value={s.defaultCategory || ''} onChange={e => set('defaultCategory', e.target.value)}><option value="">None</option>{EXPENSE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
+          <div><label className={label} htmlFor="sup-cat">Usual category</label><select id="sup-cat" className={input} value={s.defaultCategory || ''} onChange={e => set('defaultCategory', e.target.value)}><option value="">None</option>{categoryChoices(records, s.defaultCategory).map(c => <option key={c}>{c}</option>)}</select></div>
           <div><label className={label} htmlFor="sup-contact">Contact person</label><input id="sup-contact" className={input} value={s.contactPerson || ''} onChange={e => set('contactPerson', e.target.value)} /></div>
           <div className="col-span-2"><label className={label} htmlFor="sup-bank">Their bank or M-PAiSA details</label><input id="sup-bank" className={input} value={s.bankDetails || ''} onChange={e => set('bankDetails', e.target.value)} /></div>
         </div>
@@ -303,9 +304,9 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
             {!supplierId && <input aria-label="New supplier name" className={`${input} mt-2`} value={newSupplier} onChange={e => setNewSupplier(e.target.value)} placeholder="Supplier name" />}
           </div>
           <div><label className={label} htmlFor="bill-number">Their invoice no.</label><input id="bill-number" className={input} value={number} onChange={e => setNumber(e.target.value)} /></div>
-          <div><label className={label} htmlFor="bill-cat">Category</label><select id="bill-cat" className={input} value={category} onChange={e => setCategory(e.target.value)}>{EXPENSE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
-          <div><label className={label} htmlFor="bill-date">Bill date *</label><input id="bill-date" type="date" required className={input} value={date} onChange={e => { setDate(e.target.value); if (!dueTouched) setDueDate(dueDateFor(e.target.value, supplier?.paymentTermsDays ?? 30)); }} /></div>
-          <div><label className={label} htmlFor="bill-due">Due *</label><input id="bill-due" type="date" required className={input} value={dueDate} onChange={e => { setDueDate(e.target.value); setDueTouched(true); }} /></div>
+          <div><label className={label} htmlFor="bill-cat">Category</label><select id="bill-cat" className={input} value={category} onChange={e => setCategory(e.target.value)}>{categoryChoices(data.expenses, category).map(c => <option key={c}>{c}</option>)}</select></div>
+          <div><label className={label} htmlFor="bill-date">Bill date *</label><TypedDateInput id="bill-date" required className={input} value={date} onChange={e => { setDate(e.target.value); if (!dueTouched) setDueDate(dueDateFor(e.target.value, supplier?.paymentTermsDays ?? 30)); }} /></div>
+          <div><label className={label} htmlFor="bill-due">Due *</label><TypedDateInput id="bill-due" required className={input} value={dueDate} onChange={e => { setDueDate(e.target.value); setDueTouched(true); }} /></div>
           <div className="col-span-2"><label className={label} htmlFor="bill-desc">What for</label><input id="bill-desc" className={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Lighting hire, October" /></div>
           <div><label className={label} htmlFor="bill-amount">Total incl. VAT (FJD) *</label><input id="bill-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>
           <div><label className={label} htmlFor="bill-vat">VAT in it</label><input id="bill-vat" type="number" min="0" step="0.01" className={input} disabled={!claimable} value={claimable ? vatShown : 0} onChange={e => setVat(e.target.value === '' ? null : Number(e.target.value))} /></div>
@@ -322,7 +323,7 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
   );
 }
 
-function PayForm({ bill, accounts, onCancel, onSave }: { bill: Bill; accounts: import('../lib/accounts').MoneyAccount[]; onCancel: () => void; onSave: (e: ExpenseRecord) => void }) {
+function PayForm({ records, bill, accounts, onCancel, onSave }: { bill: Bill; accounts: import('../lib/accounts').MoneyAccount[]; onCancel: () => void; onSave: (e: ExpenseRecord) => void; records?: ExpenseRecord[] }) {
   const [accountId, setAccountId] = useState(accounts.find(a => a.isDefault)?.id || '');
   const owing = billOwing(bill);
   const [amount, setAmount] = useState(owing);
@@ -336,8 +337,8 @@ function PayForm({ bill, accounts, onCancel, onSave }: { bill: Bill; accounts: i
         <p className="text-xs text-zinc-600">Owing <strong className="font-mono">{fjd(owing)}</strong> of {fjd(bill.amount)}. Pay less to record a part payment.</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="pay-amount">Amount (FJD)</label><input id="pay-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>
-          <div><label className={label} htmlFor="pay-date">Paid on</label><input id="pay-date" type="date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
-          <div><label className={label} htmlFor="pay-method">Paid by</label><select id="pay-method" className={input} value={method} onChange={e => setMethod(e.target.value)}>{METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
+          <div><label className={label} htmlFor="pay-date">Paid on</label><TypedDateInput id="pay-date" required className={input} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+          <div><label className={label} htmlFor="pay-method">Paid by</label><select id="pay-method" className={input} value={method} onChange={e => setMethod(e.target.value)}>{paymentMethodChoices(records, method).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></div>
           <div><label className={label} htmlFor="pay-ref">Reference</label><input id="pay-ref" className={input} value={reference} onChange={e => setReference(e.target.value)} /></div>
           {accounts.length > 0 && <div className="col-span-2"><label className={label} htmlFor="pay-account">From account</label>
             <select id="pay-account" className={input} value={accountId} onChange={e => setAccountId(e.target.value)}>

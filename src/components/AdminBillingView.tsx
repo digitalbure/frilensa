@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { Check, CreditCard, X } from 'lucide-react';
 import { cleanBilling, PAYPAL_BILLING_CURRENCIES, type BillingSettings, type PlanReceipt, type Subscription } from '../lib/billing';
 import { openPlanReceipt } from '../lib/billingClient';
+import { appConfirm, appPrompt } from '../lib/appConfirm';
 
 interface AdminPayment { id: string; uid: string; email: string; planName: string; plan: string; cycle: string; amount: number; method: string; reference: string; status: string; reason?: string; createdAt: string; charged?: number; chargedCurrency?: string; receipt?: PlanReceipt }
 type AdminSub = Subscription & { daysLeft: number | null; email: string };
@@ -28,14 +30,14 @@ export default function AdminBillingView({ billing, onSave, showToast }: { billi
   const changed = JSON.stringify(cleanBilling(draft)) !== JSON.stringify(cleanBilling(billing));
   const save = async () => {
     const next = cleanBilling(draft);
-    if (next.enabled && !billing.enabled && !confirm(`Turn on paid plans? Plan limits will apply to everyone, and early-access Pro and Premium plans ${next.earlyAccessUntil ? `end on ${next.earlyAccessUntil}` : 'end now'} unless they're paid for.`)) return;
+    if (next.enabled && !billing.enabled && !(await appConfirm(`Turn on paid plans? Plan limits will apply to everyone, and early-access Pro and Premium plans ${next.earlyAccessUntil ? `end on ${next.earlyAccessUntil}` : 'end now'} unless they're paid for.`))) return;
     await onSave(next);
   };
   const approve = async (p: AdminPayment) => {
     try { await json(await post(`/api/admin/billing/payments/${p.id}/approve`)); showToast(`${p.email} is on ${p.planName}.`); load(); } catch (err: any) { showToast(err.message); }
   };
   const reject = async (p: AdminPayment) => {
-    const reason = prompt('Why? The customer sees this.', "We couldn't find a payment with this reference.");
+    const reason = await appPrompt('Why? The customer sees this.', { title: 'Reject this payment', defaultValue: "We couldn't find a payment with this reference.", confirmLabel: 'Reject' });
     if (reason === null) return;
     try { await json(await post(`/api/admin/billing/payments/${p.id}/reject`, { reason })); showToast('Payment rejected.'); load(); } catch (err: any) { showToast(err.message); }
   };
@@ -63,7 +65,7 @@ export default function AdminBillingView({ billing, onSave, showToast }: { billi
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="block"><span className={label}>Early access ends</span>
-            <input type="date" className={input} value={draft.earlyAccessUntil} onChange={e => set({ earlyAccessUntil: e.target.value })} />
+            <TypedDateInput className={input} value={draft.earlyAccessUntil} onChange={e => set({ earlyAccessUntil: e.target.value })} />
             <span className="text-[10px] text-slate-500">Early-access Pro and Premium keep working until this date. Empty: they end when paid plans start.</span>
           </label>
           <label className="block"><span className={label}>Grace days after a plan runs out</span>

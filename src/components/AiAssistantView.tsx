@@ -1,6 +1,7 @@
 import MarkdownText from './MarkdownText';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 import { 
   Sparkles, Send, Bot, User, Trash2, HelpCircle, 
   ChevronRight, ArrowRight, ShieldCheck, Scale, FileText, Smartphone,
@@ -204,9 +205,9 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
   };
 
   // Delete session
-  const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
+  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("Delete this consultation?")) return;
+    if (!(await appConfirm("Delete this consultation?"))) return;
 
     const updated = (data.aiConversations || []).filter(s => s.id !== sessionId);
     if (onUpdateData) {
@@ -309,7 +310,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       if (file.size > 15 * 1024 * 1024) {
-        alert(`"${file.name}" is larger than 15MB. Choose a smaller file.`);
+        void appAlert(`"${file.name}" is larger than 15MB. Choose a smaller file.`);
         continue;
       }
 
@@ -616,7 +617,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
 
     } catch (err: any) {
       console.error('Email dispatch error:', err);
-      alert('Could not send the transcript: ' + (err.message || 'check your connection and try again.'));
+      void appAlert('Could not send the transcript: ' + (err.message || 'check your connection and try again.'));
     } finally {
       setIsSendingEmail(false);
     }

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Building2, Check, Pencil, Trash2, AlertTriangle } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Building2, Check, Pencil, Trash2 } from 'lucide-react';
 import type { CRMData } from '../types';
-import { businessFootprint, removeBusiness } from '../lib/removeBusiness';
+import DeleteBusinessPanel from './DeleteBusinessPanel';
+import { plural } from '../lib/plural';
 
 // Every business in the workspace, with a way to edit one or delete several at once (sample businesses
 // from older versions, ventures that closed). Deleting takes the business's documents, services,
@@ -16,57 +17,35 @@ interface Props {
   readOnly?: boolean;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default function BusinessListCard({ data, selectedId, onEdit, onUpdateData, onDone, readOnly }: Props) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  const [typed, setTyped] = useState('');
+  // The list keeps the order it was first shown in while anything is ticked (and after), so rows never
+  // jump under the pointer when the workspace re-renders or the "In use" business changes.
+  const orderRef = useRef<string[]>([]);
+  const rows = useMemo(() => {
+    const byId = new Map(data.businesses.map(b => [b.id, b]));
+    const kept = orderRef.current.filter(id => byId.has(id));
+    const added = data.businesses.map(b => b.id).filter(id => !kept.includes(id));
+    orderRef.current = [...kept, ...added];
+    return orderRef.current.map(id => byId.get(id)!);
+  }, [data.businesses]);
+  const nameOf = (id: string) => data.businesses.find(b => b.id === id)?.name || 'Unnamed business';
 
   const toggle = (id: string) => {
     setConfirming(false);
     setPicked(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   };
 
-  const summary = useMemo(() => {
-    const totals = { clients: 0, documents: 0, other: 0, issued: 0 };
-    picked.forEach(id => {
-      const f = businessFootprint(data, id);
-      totals.clients += f.clients; totals.documents += f.documents; totals.other += f.other; totals.issued += f.issued;
-    });
-    return totals;
-  }, [picked, data]);
-
   const leftOver = data.businesses.length - picked.size;
-  const word = 'DELETE';
-
-  const remove = () => {
-    if (leftOver < 1) { onDone('Keep at least one business.', 'error'); return; }
-    let next = data;
-    const names: string[] = [];
-    try {
-      for (const id of picked) {
-        names.push(next.businesses.find(b => b.id === id)?.name || 'Business');
-        next = removeBusiness(next, id);
-      }
-    } catch (err: any) {
-      onDone(err?.message || 'Could not delete.', 'error');
-      return;
-    }
-    onUpdateData(next);
-    // Take them out of the public directory too, if listed there.
-    picked.forEach(id => fetch(`/api/directory/listing?businessId=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {}));
-    setPicked(new Set()); setConfirming(false); setTyped('');
-    if (picked.has(selectedId)) onEdit(next.activeBusinessId);
-    onDone(names.length === 1 ? `${names[0]} deleted.` : `${names.length} businesses deleted.`, 'success');
-  };
 
   return (
     <div className="bg-white rounded-xl p-5 border border-zinc-100 shadow-xs space-y-3 text-xs text-zinc-600" data-testid="business-list">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Building2 className="w-4 h-4 text-zinc-500" />
-          <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Your businesses ({data.businesses.length})</span>
+          <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Your {data.businesses.length === 1 ? 'business' : 'businesses'} ({data.businesses.length})</span>
         </div>
         {!readOnly && data.businesses.length > 1 && (
           <span className="text-[10px] text-zinc-400">Tick any you don't need, then delete</span>
@@ -74,7 +53,7 @@ export default function BusinessListCard({ data, selectedId, onEdit, onUpdateDat
       </div>
 
       <ul className="divide-y divide-zinc-100 border border-zinc-100 rounded-lg overflow-hidden">
-        {data.businesses.map(b => {
+        {rows.map(b => {
           const on = picked.has(b.id);
           return (
             <li key={b.id} className={`flex items-center gap-3 px-3 py-2.5 ${on ? 'bg-rose-50' : b.id === selectedId ? 'bg-zinc-50' : ''}`}>
@@ -99,36 +78,32 @@ export default function BusinessListCard({ data, selectedId, onEdit, onUpdateDat
         })}
       </ul>
 
-      {picked.size > 0 && !confirming && (
-        <button type="button" onClick={() => setConfirming(true)} disabled={leftOver < 1}
-          className="w-full flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold py-2 rounded-lg cursor-pointer">
-          <Trash2 className="w-3.5 h-3.5" /> {leftOver < 1 ? 'Keep at least one business' : `Delete ${plural(picked.size, 'business', 'businesses')}`}
-        </button>
+      {/* The button's place is always reserved, so ticking a box never moves the list or what is below it. */}
+      {!confirming && (
+        <div className="h-9">
+          {picked.size > 0 && (
+            <button type="button" onClick={() => setConfirming(true)} disabled={leftOver < 1}
+              className="w-full h-9 flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold rounded-lg cursor-pointer">
+              <Trash2 className="w-3.5 h-3.5" /> {leftOver < 1 ? 'Keep at least one business' : `Delete ${plural(picked.size, 'business', 'businesses')}`}
+            </button>
+          )}
+        </div>
       )}
 
       {confirming && (
-        <div className="border border-rose-200 bg-rose-50 rounded-lg p-3 space-y-2" role="alertdialog" aria-label="Confirm delete">
-          <p className="font-semibold text-rose-800 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> This can't be undone</p>
-          <p className="text-rose-900">
-            Deletes {plural(picked.size, 'business', 'businesses')}
-            {summary.documents ? `, ${plural(summary.documents, 'quote, invoice or receipt', 'quotes, invoices and receipts')}` : ''}
-            {summary.other ? `, ${plural(summary.other, 'other record')} (services, expenses, payments and so on)` : ''}
-            {summary.clients ? ` and ${plural(summary.clients, 'client')} only ${picked.size === 1 ? 'it' : 'they'} worked with` : ''}.
-            {' '}Clients you also work with in another business are kept.
-          </p>
-          {summary.issued > 0 && (
-            <p className="text-rose-900 font-medium">{plural(summary.issued, 'document has', 'documents have')} been issued and may be tax records. Download any you need first.</p>
-          )}
-          <label className="block text-[11px] text-rose-900">Type <b>{word}</b> to confirm
-            <input value={typed} onChange={e => setTyped(e.target.value)} autoFocus aria-label={`Type ${word} to confirm`}
-              className="mt-1 w-full bg-white border border-rose-200 rounded-lg py-1.5 px-3 text-xs font-mono focus:outline-none focus:border-rose-500" />
-          </label>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => { setConfirming(false); setTyped(''); }} className="flex-1 border border-zinc-200 bg-white text-zinc-700 font-semibold py-2 rounded-lg cursor-pointer">Cancel</button>
-            <button type="button" onClick={remove} disabled={typed.trim().toUpperCase() !== word}
-              className="flex-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-semibold py-2 rounded-lg cursor-pointer">Delete for good</button>
-          </div>
-        </div>
+        <DeleteBusinessPanel
+          data={data}
+          ids={rows.filter(b => picked.has(b.id)).map(b => b.id)}
+          onCancel={() => setConfirming(false)}
+          onError={msg => onDone(msg, 'error')}
+          onDeleted={(next, names) => {
+            onUpdateData(next);
+            const wasSelected = picked.has(selectedId);
+            setPicked(new Set()); setConfirming(false);
+            if (wasSelected) onEdit(next.activeBusinessId);
+            onDone(names.length === 1 ? `${names[0]} deleted.` : `${names.join(', ')} deleted.`, 'success');
+          }}
+        />
       )}
     </div>
   );

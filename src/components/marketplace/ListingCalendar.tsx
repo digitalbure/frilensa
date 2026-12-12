@@ -3,6 +3,7 @@ import { CalendarCheck, Check, Lock, X } from 'lucide-react';
 import AvailabilityCalendar from './AvailabilityCalendar';
 import { calendarApi, fjd, type CalendarRequest, type Hold, type MarketListing } from '../../lib/marketplace';
 import { availableFor, hireLabels, usedByDay } from '../../lib/marketplaceRental';
+import { appConfirm } from '../../lib/appConfirm';
 
 const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Fiji', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const range = (from: string, to: string) => from === to ? from : `${from} to ${to}`;
@@ -39,8 +40,8 @@ export default function ListingCalendar({ listing, admin = false, dark = false, 
     setSel({ from: '', to: '' }); setNote(''); setBlockQty(0);
   });
   const confirm = (r: CalendarRequest) => run(() => api.confirm(listing.id, r.id));
-  const release = (h: Hold) => {
-    if (!window.confirm(h.kind === 'block' ? 'Unblock these dates?' : `Cancel ${h.name || 'this'} booking and free the dates? Let the renter know.`)) return;
+  const release = async (h: Hold) => {
+    if (!(await appConfirm(h.kind === 'block' ? 'Unblock these dates?' : `Cancel ${h.name || 'this'} booking and free the dates? Let the renter know.`))) return;
     run(() => api.release(listing.id, h.id));
   };
 

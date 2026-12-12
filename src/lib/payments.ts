@@ -3,6 +3,7 @@ import { balanceDueOf, round2, TOLERANCE, withPaymentTotals } from './documentPa
 import { suggestDocumentNumber } from './documentNumbers';
 import { generateShareToken } from './documentLinks';
 import { convertCurrency } from './currencies';
+import { invoiceTreatment } from './vatTreatment';
 
 export interface ConfirmedPaymentDetails {
   paymentMethod: string;
@@ -115,7 +116,9 @@ export function recordPayment(data: CRMData, docId: string, input: PaymentInput)
       businessId: doc.businessId || data.activeBusinessId,
       projectId: doc.projectId,
       clientId: doc.clientId,
-      vatAmount: doc.vatAmount,
+      // Its share of the invoice's VAT (in the home currency), not the whole invoice's.
+      vatAmount: doc.total > 0 && doc.vatAmount > 0 ? round2(round2(homeThis + unledgeredAmount * homeRate) * (doc.vatAmount / doc.total)) : 0,
+      vatTreatment: invoiceTreatment(doc),
       receiptImage: firstImgAtt?.dataUrl,
       receiptFileName: firstImgAtt?.name,
       paymentAttachments: attachments,

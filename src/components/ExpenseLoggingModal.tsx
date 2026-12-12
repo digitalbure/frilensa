@@ -13,6 +13,11 @@ import { uploadFile, openOwnFile } from '../lib/files';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
 import DateInput from './DateInput';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
+import { appConfirm, appAlert } from '../lib/appConfirm';
+import Button from './ui/Button';
+import { categoryChoices, paymentMethodChoices } from '../lib/choices';
+import { auth } from '../lib/firebase';
+import { saveDraft, loadDraft, clearDraft, isBlankDraft } from '../lib/formDraft';
 
 interface ExpenseLoggingModalProps {
   isOpen: boolean;
@@ -127,6 +132,21 @@ export default function ExpenseLoggingModal({
 
   // AI Expense Categorization Suggestions
   const [isSuggestingCategory, setIsSuggestingCategory] = useState<boolean>(false);
+  type ScanOffer = { field: 'vendor' | 'description' | 'amount' | 'date' | 'category'; label: string; value: string };
+  const [scanOffers, setScanOffers] = useState<ScanOffer[]>([]);
+  const [dateTouched, setDateTouched] = useState(!!initialExpense);
+  const [categoryTouched, setCategoryTouched] = useState(!!initialExpense);
+  const [paymentTouched, setPaymentTouched] = useState(!!initialExpense);
+  const currentValuesRef = useRef({ vendor: '', description: '', amount: '', date: '', category: '', dateTouched: false, categoryTouched: false, paymentTouched: false });
+  currentValuesRef.current = { vendor, description, amount, date, category, dateTouched, categoryTouched, paymentTouched };
+  const acceptScanOffer = (o: ScanOffer) => {
+    if (o.field === 'vendor') setVendor(o.value);
+    else if (o.field === 'description') setDescription(o.value);
+    else if (o.field === 'amount') setAmount(o.value);
+    else if (o.field === 'date') { setDate(o.value); setDateTouched(true); }
+    else if (o.field === 'category') { setCategory(o.value); setCategoryTouched(true); }
+    setScanOffers(prev => prev.filter(x => x.field !== o.field));
+  };
   const [aiSuggestion, setAiSuggestion] = useState<{
     category: string;
     confidence: number;
@@ -387,33 +407,27 @@ export default function ExpenseLoggingModal({
 
       const ext = dataRes.extracted;
       if (ext) {
-        // AI extraction mapping: vendor, amount, date
-        if (ext.vendor && ext.vendor !== 'Scanned Merchant Invoice') {
-          setVendor(ext.vendor);
-        } else if (ext.description) {
-          setVendor(ext.description);
-        }
-
-        if (ext.description) {
-          setDescription(ext.description);
-        } else if (ext.vendor) {
-          setDescription(`${ext.vendor} expense`);
-        }
-
+        // A scan only fills fields that are still empty. Where a field already
+        // has a value, the scan's reading is offered as a chip to accept.
+        const cur = currentValuesRef.current;
+        const offers: ScanOffer[] = [];
+        const offer = (field: ScanOffer['field'], label: string, value: string, current: string, empty: boolean, apply: (v: string) => void) => {
+          if (!value) return;
+          if (empty) apply(value);
+          else if (value !== current) offers.push({ field, label, value });
+        };
+        const scanVendor = ext.vendor && ext.vendor !== 'Scanned Merchant Invoice' ? String(ext.vendor) : ext.description ? String(ext.description) : '';
+        offer('vendor', 'Vendor', scanVendor, cur.vendor, !cur.vendor.trim(), setVendor);
+        const scanDesc = ext.description ? String(ext.description) : ext.vendor ? `${ext.vendor} expense` : '';
+        offer('description', 'Description', scanDesc, cur.description, !cur.description.trim(), setDescription);
         if (ext.amount !== undefined && ext.amount !== null && !isNaN(Number(ext.amount))) {
           const absAmt = Math.abs(Number(ext.amount));
-          setAmount(absAmt % 1 === 0 ? absAmt.toString() : absAmt.toFixed(2));
+          offer('amount', 'Amount', absAmt % 1 === 0 ? absAmt.toString() : absAmt.toFixed(2), cur.amount, !cur.amount.trim(), setAmount);
         }
-
-        if (ext.date) {
-          setDate(ext.date);
-        }
-
-        if (ext.category) {
-          setCategory(ext.category);
-        }
-
-        if (ext.bankName) {
+        if (ext.date) offer('date', 'Date', String(ext.date), cur.date, !cur.dateTouched, setDate);
+        if (ext.category) offer('category', 'Category', String(ext.category), cur.category, !cur.categoryTouched, setCategory);
+        setScanOffers(offers);
+        if (ext.bankName && !cur.paymentTouched) {
           setPaymentMethod(ext.bankName);
         }
 
@@ -541,7 +555,7 @@ export default function ExpenseLoggingModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vendor.trim() || !amount || parseFloat(amount) <= 0) {
-      alert('Enter a vendor and an amount above zero.');
+      void appAlert('Enter a vendor and an amount above zero.');
       return;
     }
 
@@ -555,7 +569,7 @@ export default function ExpenseLoggingModal({
         storedReceipt = await uploadFile(receiptImage, receiptFileName || 'receipt');
         inlineReceipt = null;
       } catch (err: any) {
-        if (billToClientId && !window.confirm(`The receipt couldn't be uploaded (${err?.message || 'unknown error'}), so your client won't be able to see it. Save the expense anyway?`)) {
+        if (billToClientId && !(await appConfirm(`The receipt couldn't be uploaded (${err?.message || 'unknown error'}), so your client won't be able to see it. Save the expense anyway?`))) {
           setSaving(false);
           return;
         }
@@ -605,40 +619,63 @@ export default function ExpenseLoggingModal({
     onClose();
   };
 
+  // Keep what was typed if the session ends (inactivity sign-out) before saving.
+  const draftUid = auth.currentUser?.uid;
+  const draftReadyRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || initialExpense) { draftReadyRef.current = false; return; }
+    const d = loadDraft<Record<string, any>>(draftUid, 'expense-new');
+    if (d) {
+      if (typeof d.vendor === 'string') setVendor(d.vendor);
+      if (typeof d.description === 'string') setDescription(d.description);
+      if (typeof d.amount === 'string') setAmount(d.amount);
+      if (typeof d.date === 'string' && d.date) setDate(d.date);
+      if (typeof d.category === 'string' && d.category) setCategory(d.category);
+      if (typeof d.notes === 'string') setNotes(d.notes);
+      if (d.vendor || d.description || d.amount) setOcrSuccessMessage('Restored what you had typed before you were signed out.');
+    }
+    draftReadyRef.current = true;
+  }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen || initialExpense || !draftReadyRef.current) return;
+    const values = { vendor, description, amount, notes };
+    if (isBlankDraft(values)) { clearDraft(draftUid, 'expense-new'); return; }
+    saveDraft(draftUid, 'expense-new', { ...values, date, category });
+  }, [isOpen, vendor, description, amount, notes, date, category]);
+  const discardAndClose = () => { clearDraft(draftUid, 'expense-new'); onClose(); };
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
       <motion.div 
+        role="dialog"
+        aria-modal="true"
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white w-full max-w-lg max-h-[85vh] sm:max-h-[88vh] rounded-3xl border border-slate-200 shadow-2xl overflow-hidden my-auto text-slate-800 flex flex-col"
+        className="bg-white w-full max-w-lg max-h-[85vh] sm:max-h-[88vh] rounded-lg border border-slate-200 shadow-xl overflow-hidden my-auto text-slate-800 flex flex-col"
       >
         {/* Header */}
-        <div className="bg-slate-900 text-white p-4 sm:p-5 flex justify-between items-center shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
-              <DollarSign className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
-                {initialExpense ? 'Edit expense' : 'Add expense'}
-              </h3>
-              <p className="text-[10px] text-slate-400">
-                Input VAT and tax deductions
-              </p>
-            </div>
+        <div className="p-5 pb-4 border-b border-slate-200 flex justify-between items-start shrink-0">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              {initialExpense ? 'Edit expense' : 'Add expense'}
+            </h2>
+            <p className="text-sm text-slate-600 mt-0.5">
+              Record what you spent and how much VAT you can claim back.
+            </p>
           </div>
-          <button 
+          <button
             type="button"
+            aria-label="Close"
             onClick={() => {
               stopCamera();
-              onClose();
-            }} 
-            className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              discardAndClose();
+            }}
+            className="p-2 -m-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -650,7 +687,7 @@ export default function ExpenseLoggingModal({
               setActiveMode('manual');
               stopCamera();
             }}
-            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeMode === 'manual'
                 ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                 : 'text-slate-500 hover:text-slate-900'
@@ -667,7 +704,7 @@ export default function ExpenseLoggingModal({
                 startCamera();
               }
             }}
-            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeMode === 'camera_ocr'
                 ? 'bg-white text-rose-600 shadow-xs border border-slate-200'
                 : 'text-slate-500 hover:text-slate-900'
@@ -683,7 +720,7 @@ export default function ExpenseLoggingModal({
           <div className="p-4 bg-slate-950 text-white space-y-3">
             {isCameraActive ? (
               <div className="space-y-3">
-                <div className="relative rounded-2xl overflow-hidden bg-black aspect-4/3 flex items-center justify-center border border-slate-800 shadow-inner">
+                <div className="relative rounded-xl overflow-hidden bg-black aspect-4/3 flex items-center justify-center border border-slate-800 shadow-inner">
                   <video 
                     ref={videoRef} 
                     autoPlay 
@@ -703,7 +740,7 @@ export default function ExpenseLoggingModal({
                     <div className="border border-white/10" />
                     <div className="border border-white/10" />
                   </div>
-                  <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[9px] font-mono text-emerald-400 flex items-center gap-1">
+                  <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-xs num text-emerald-400 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                     CAMERA
                   </div>
@@ -713,7 +750,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={toggleCameraFacing}
-                    className="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <FlipHorizontal className="w-3.5 h-3.5" />
                     Flip camera
@@ -722,7 +759,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={capturePhoto}
-                    className="flex-1 bg-rose-600 hover:bg-rose-500 text-white py-2.5 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer"
+                    className="flex-1 bg-rose-600 hover:bg-rose-500 text-white py-2.5 px-4 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
                     Take photo
@@ -731,7 +768,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={stopCamera}
-                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -739,15 +776,15 @@ export default function ExpenseLoggingModal({
               </div>
             ) : receiptImage ? (
               <div className="space-y-3">
-                <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 p-3">
+                <div className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 p-3">
                   {receiptFileName?.toLowerCase().endsWith('.pdf') || receiptImage.startsWith('data:application/pdf') ? (
                     <div className="flex items-center gap-3 py-2 px-1">
-                      <div className="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
                         <FileText className="w-6 h-6" />
                       </div>
                       <div className="flex-1 min-w-0 text-left">
                         <p className="text-xs font-bold text-white truncate">{receiptFileName || 'Receipt.pdf'}</p>
-                        <p className="text-[10px] text-slate-400">PDF attached</p>
+                        <p className="text-xs text-slate-400">PDF attached</p>
                       </div>
                       <a
                         href={receiptImage}
@@ -764,7 +801,7 @@ export default function ExpenseLoggingModal({
                       <img 
                         src={receiptImage} 
                         alt="Receipt" 
-                        className="max-h-44 rounded-xl object-contain"
+                        className="max-h-44 rounded-lg object-contain"
                       />
                     </div>
                   )}
@@ -788,7 +825,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={() => startCamera()}
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-white py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-white py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                     Camera
@@ -796,7 +833,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-white py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-white py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Replace file
@@ -809,7 +846,7 @@ export default function ExpenseLoggingModal({
                       }
                     }}
                     disabled={isProcessingOcr}
-                    className="bg-sky-600/80 hover:bg-sky-500 text-white py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="bg-sky-600/80 hover:bg-sky-500 text-white py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     title="Read the receipt again"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isProcessingOcr ? 'animate-spin' : ''}`} />
@@ -819,7 +856,7 @@ export default function ExpenseLoggingModal({
               </div>
             ) : (
               <div 
-                className={`space-y-3 text-center py-4 px-3 rounded-2xl border-2 border-dashed transition-all ${
+                className={`space-y-3 text-center py-4 px-3 rounded-xl border-2 border-dashed transition-all ${
                   isDraggingFile 
                     ? 'border-sky-500 bg-sky-950/20' 
                     : 'border-slate-800 hover:border-slate-700'
@@ -837,11 +874,11 @@ export default function ExpenseLoggingModal({
                 }}
               >
                 {cameraError && (
-                  <div className="bg-rose-950/80 border border-rose-800 text-rose-300 p-3 rounded-xl text-xs text-left">
+                  <div className="bg-rose-950/80 border border-rose-800 text-rose-300 p-3 rounded-lg text-xs text-left">
                     <p className="font-bold flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5" /> Camera unavailable
                     </p>
-                    <p className="text-[10px] mt-1">{cameraError}</p>
+                    <p className="text-xs mt-1">{cameraError}</p>
                   </div>
                 )}
 
@@ -856,28 +893,28 @@ export default function ExpenseLoggingModal({
                         startCamera();
                       }
                     }}
-                    className="bg-rose-600 hover:bg-rose-500 text-white p-4 rounded-2xl flex flex-col items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+                    className="bg-rose-600 hover:bg-rose-500 text-white p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
                   >
                     <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
                       <Camera className="w-5 h-5" />
                     </div>
-                    <span className="text-xs font-black">Take photo</span>
-                    <span className="text-[9px] text-rose-100">Photograph a paper receipt</span>
+                    <span className="text-xs font-semibold">Take photo</span>
+                    <span className="text-xs text-rose-100">Photograph a paper receipt</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="bg-slate-800 hover:bg-slate-700 text-white p-4 rounded-2xl flex flex-col items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+                    className="bg-slate-800 hover:bg-slate-700 text-white p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
                   >
                     <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center">
                       <Upload className="w-5 h-5 text-sky-400" />
                     </div>
-                    <span className="text-xs font-black">Upload file</span>
-                    <span className="text-[9px] text-slate-400">PDF, PNG, JPG or screenshot</span>
+                    <span className="text-xs font-semibold">Upload file</span>
+                    <span className="text-xs text-slate-400">PDF, PNG, JPG or screenshot</span>
                   </button>
                 </div>
-                <p className="text-[10px] text-slate-500">Or drop a file here</p>
+                <p className="text-xs text-slate-500">Or drop a file here</p>
               </div>
             )}
 
@@ -902,21 +939,21 @@ export default function ExpenseLoggingModal({
 
             {/* OCR Progress Notice */}
             {isProcessingOcr && (
-              <div className="bg-sky-950/80 border border-sky-800 p-2.5 rounded-xl flex items-center gap-2 text-sky-300 text-xs">
+              <div className="bg-sky-950/80 border border-sky-800 p-2.5 rounded-lg flex items-center gap-2 text-sky-300 text-xs">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400 shrink-0" />
                 <span>Reading the receipt…</span>
               </div>
             )}
 
             {ocrSuccessMessage && !isProcessingOcr && (
-              <div className="bg-emerald-950/80 border border-emerald-800 p-2.5 rounded-xl flex items-center gap-2 text-emerald-300 text-xs text-left">
+              <div className="bg-emerald-950/80 border border-emerald-800 p-2.5 rounded-lg flex items-center gap-2 text-emerald-300 text-xs text-left">
                 <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>{ocrSuccessMessage}</span>
               </div>
             )}
 
             {ocrErrorMessage && !isProcessingOcr && (
-              <div className="bg-amber-950/80 border border-amber-800 p-2.5 rounded-xl flex items-center gap-2 text-amber-300 text-xs text-left">
+              <div className="bg-amber-950/80 border border-amber-800 p-2.5 rounded-lg flex items-center gap-2 text-amber-300 text-xs text-left">
                 <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>{ocrErrorMessage}</span>
               </div>
@@ -930,10 +967,10 @@ export default function ExpenseLoggingModal({
           {/* Quick Fiji Merchant Presets */}
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
-              <label className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
+              <label className="text-sm font-medium text-slate-700">
                 Common vendors
               </label>
-              <span className="text-[9px] text-slate-400">Tap to fill in</span>
+              <span className="text-xs text-slate-400">Tap to fill in</span>
             </div>
             <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
               {commonFijiVendors.map((v) => (
@@ -941,7 +978,7 @@ export default function ExpenseLoggingModal({
                   key={v.name}
                   type="button"
                   onClick={() => handleSelectPresetVendor(v)}
-                  className={`text-[9.5px] px-2.5 py-1 rounded-lg border font-semibold shrink-0 transition-all cursor-pointer ${
+                  className={`text-xs px-2.5 py-1 rounded-lg border font-semibold shrink-0 transition-all cursor-pointer ${
                     vendor === v.name 
                       ? 'bg-slate-900 text-white border-slate-900 shadow-xs' 
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -956,7 +993,7 @@ export default function ExpenseLoggingModal({
           {/* Vendor & Date */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">
+              <label className="text-sm font-medium text-slate-700 block">
                 Vendor <span className="text-rose-500">*</span>
               </label>
               <input
@@ -965,7 +1002,7 @@ export default function ExpenseLoggingModal({
                 placeholder="e.g. Vodafone Fiji, MH Supermarket, AWS"
                 value={vendor}
                 onChange={(e) => setVendor(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900"
               />
             </div>
 
@@ -973,7 +1010,7 @@ export default function ExpenseLoggingModal({
               label="Date"
               required
               value={date}
-              onChange={setDate}
+              onChange={(v) => { setDate(v); setDateTouched(true); }}
               placeholder="Select date"
               inputClassName="bg-white"
               customPresets={[
@@ -985,11 +1022,11 @@ export default function ExpenseLoggingModal({
           </div>
 
           {/* Currency Conversion Calculator & Amount Header */}
-          <div className="bg-slate-50/80 p-3 rounded-2xl border border-slate-200/80 space-y-2.5">
+          <div className="bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-amber-500" />
-                <span className="text-[10px] font-black uppercase text-slate-600 tracking-wider">
+                <span className="text-xs font-semibold uppercase text-slate-600 tracking-wider">
                   Currency
                 </span>
               </div>
@@ -998,7 +1035,7 @@ export default function ExpenseLoggingModal({
                 <button
                   type="button"
                   onClick={() => setIsForeignCurrency(!isForeignCurrency)}
-                  className={`text-[9.5px] font-bold px-2 py-0.5 rounded-lg border transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`text-xs font-bold px-2 py-0.5 rounded-lg border transition-all flex items-center gap-1 cursor-pointer ${
                     isForeignCurrency
                       ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
                       : 'bg-white text-sky-700 border-sky-200 hover:bg-sky-50'
@@ -1012,7 +1049,7 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={() => setShowFxCalculatorModal(true)}
-                    className="text-[9px] font-bold text-slate-600 hover:text-sky-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded-lg flex items-center gap-0.5 cursor-pointer"
+                    className="text-xs font-bold text-slate-600 hover:text-sky-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded-lg flex items-center gap-0.5 cursor-pointer"
                     title="Open exchange rate calculator"
                   >
                     <Calculator className="w-2.5 h-2.5" /> Calculator
@@ -1023,13 +1060,13 @@ export default function ExpenseLoggingModal({
 
             {/* Foreign Currency Conversion Sub-Panel */}
             {isForeignCurrency && (
-              <div className="bg-sky-50/70 rounded-xl p-2.5 border border-sky-200 space-y-2 text-xs">
-                <div className="flex items-center justify-between text-[9px]">
+              <div className="bg-sky-50/70 rounded-lg p-2.5 border border-sky-200 space-y-2 text-xs">
+                <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-sky-900 uppercase tracking-wide flex items-center gap-1">
                     <ArrowRightLeft className="w-3 h-3 text-sky-600" />
                     Currency conversion
                   </span>
-                  <span className="text-sky-700 font-mono">
+                  <span className="text-sky-700 num">
                     Converts to {baseCurrency}
                   </span>
                 </div>
@@ -1037,7 +1074,7 @@ export default function ExpenseLoggingModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {/* Foreign Currency Picker */}
                   <div>
-                    <label className="text-[8.5px] font-black uppercase text-slate-500 block mb-0.5">
+                    <label className="text-sm font-medium text-slate-700 block mb-0.5">
                       Paid in
                     </label>
                     <select
@@ -1070,11 +1107,11 @@ export default function ExpenseLoggingModal({
 
                   {/* Foreign Amount Paid */}
                   <div>
-                    <label className="text-[8.5px] font-black uppercase text-slate-500 block mb-0.5">
+                    <label className="text-sm font-medium text-slate-700 block mb-0.5">
                       Amount paid ({getCurrencyConfig(expenseCurrency).symbol || '$'})
                     </label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1.5 text-xs font-mono font-bold text-slate-400">
+                      <span className="absolute left-2.5 top-1.5 text-xs num font-bold text-slate-400">
                         {getCurrencyConfig(expenseCurrency).symbol || '$'}
                       </span>
                       <input
@@ -1084,7 +1121,7 @@ export default function ExpenseLoggingModal({
                         placeholder="e.g. 150.00"
                         value={foreignAmount}
                         onChange={(e) => setForeignAmount(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-lg pl-6 pr-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-sky-500"
+                        className="w-full bg-white border border-slate-200 rounded-lg pl-6 pr-2 py-1 text-xs num font-bold text-slate-900 focus:outline-none focus:border-sky-500"
                       />
                     </div>
                   </div>
@@ -1092,7 +1129,7 @@ export default function ExpenseLoggingModal({
                   {/* Exchange Rate */}
                   <div>
                     <div className="flex items-center justify-between mb-0.5">
-                      <label className="text-[8.5px] font-black uppercase text-slate-500 block">
+                      <label className="text-sm font-medium text-slate-700 block">
                         Rate (1 {expenseCurrency} = X {baseCurrency})
                       </label>
                     </div>
@@ -1102,14 +1139,14 @@ export default function ExpenseLoggingModal({
                       min="0.0001"
                       value={fxExchangeRate}
                       onChange={(e) => setFxExchangeRate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-sky-500"
+                      className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs num font-bold text-slate-900 focus:outline-none focus:border-sky-500"
                     />
                   </div>
                 </div>
 
                 {/* Quick Switcher Chips from Venture Currencies */}
                 <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                  <span className="text-[8.5px] font-bold text-slate-400 uppercase mr-0.5">Currencies:</span>
+                  <span className="text-xs font-bold text-slate-400 uppercase mr-0.5">Currencies:</span>
                   {(workingCurrencies.filter(c => c !== baseCurrency).length > 0
                     ? workingCurrencies.filter(c => c !== baseCurrency)
                     : ['USD', 'AUD', 'NZD', 'EUR', 'GBP']
@@ -1118,7 +1155,7 @@ export default function ExpenseLoggingModal({
                       key={code}
                       type="button"
                       onClick={() => handleSelectExpenseCurrency(code)}
-                      className={`px-1.5 py-0.2 rounded text-[9px] font-bold transition-all cursor-pointer ${
+                      className={`px-1.5 py-0.2 rounded text-xs font-bold transition-all cursor-pointer ${
                         expenseCurrency === code
                           ? 'bg-sky-600 text-white shadow-2xs'
                           : 'bg-white text-slate-600 hover:bg-sky-100 border border-slate-200'
@@ -1131,11 +1168,11 @@ export default function ExpenseLoggingModal({
 
                 {/* Conversion Summary Callout */}
                 {foreignAmount && parseFloat(foreignAmount) > 0 && (
-                  <div className="bg-white/90 p-2 rounded-lg border border-sky-200/80 flex items-center justify-between text-[10px]">
+                  <div className="bg-white/90 p-2 rounded-lg border border-sky-200/80 flex items-center justify-between text-xs">
                     <span className="text-slate-600">
-                      Converted: <strong className="font-mono text-slate-900">{getCurrencyConfig(expenseCurrency).symbol}{parseFloat(foreignAmount).toFixed(2)} {expenseCurrency}</strong> × <span className="font-mono">{parseFloat(fxExchangeRate || '1').toFixed(4)}</span>
+                      Converted: <strong className="num text-slate-900">{getCurrencyConfig(expenseCurrency).symbol}{parseFloat(foreignAmount).toFixed(2)} {expenseCurrency}</strong> × <span className="num">{parseFloat(fxExchangeRate || '1').toFixed(4)}</span>
                     </span>
-                    <span className="font-mono font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                    <span className="num font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                       = {baseCurrency} ${amount || '0.00'}
                     </span>
                   </div>
@@ -1146,15 +1183,16 @@ export default function ExpenseLoggingModal({
 
           {/* Amount and Category */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="expense-amount" className="text-sm font-medium text-slate-700 block">
                 Amount ({baseCurrency}) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-2 text-xs font-mono font-bold text-slate-400">
-                  $
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-600">
+                  {baseCurrency}
                 </span>
                 <input
+                  id="expense-amount"
                   type="number"
                   step="0.01"
                   min="0.01"
@@ -1171,11 +1209,11 @@ export default function ExpenseLoggingModal({
                       }
                     }
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-xs font-mono font-black text-slate-900 focus:outline-none focus:border-slate-900"
+                  className="w-full bg-white border border-slate-300 rounded-lg pl-14 pr-3 h-12 text-2xl text-right num font-semibold text-slate-900"
                 />
               </div>
               {isForeignCurrency && (
-                <span className="text-[8.5px] text-slate-400 block">
+                <span className="text-xs text-slate-400 block">
                   Converted from {expenseCurrency}.
                 </span>
               )}
@@ -1183,14 +1221,14 @@ export default function ExpenseLoggingModal({
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="text-[9px] font-black uppercase text-slate-500 block">
+                <label className="text-sm font-medium text-slate-700 block">
                   Category <span className="text-rose-500">*</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => handleSuggestCategory()}
                   disabled={isSuggestingCategory || (!description.trim() && !vendor.trim())}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2 py-0.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2 py-0.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Sparkles className={`w-3 h-3 ${isSuggestingCategory ? 'animate-spin' : ''}`} />
                   {isSuggestingCategory ? 'Thinking…' : 'Suggest'}
@@ -1198,13 +1236,11 @@ export default function ExpenseLoggingModal({
               </div>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-900 cursor-pointer"
+                onChange={(e) => { setCategory(e.target.value); setCategoryTouched(true); }}
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-900 cursor-pointer"
               >
-                {expenseCategories.map(cat => (
-                  <option key={cat.name} value={cat.name}>
-                    {cat.label}
-                  </option>
+                {categoryChoices(data.expenses, category).map(name => (
+                  <option key={name} value={name}>{expenseCategories.find(c => c.name === name)?.label ?? name}</option>
                 ))}
               </select>
             </div>
@@ -1212,7 +1248,7 @@ export default function ExpenseLoggingModal({
 
           {/* Description */}
           <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-500 block">
+            <label className="text-sm font-medium text-slate-700 block">
               Description
             </label>
             <div className="relative">
@@ -1221,10 +1257,10 @@ export default function ExpenseLoggingModal({
                 placeholder="e.g. Camera hire for reef shoot, or Figma seat"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
               />
               {isSuggestingCategory && (
-                <div className="absolute right-3 top-2.5 flex items-center gap-1 text-[10px] font-bold text-amber-600 animate-pulse">
+                <div className="absolute right-3 top-2.5 flex items-center gap-1 text-xs font-bold text-amber-600 animate-pulse">
                   <Sparkles className="w-3 h-3 animate-spin" />
                   <span>Thinking…</span>
                 </div>
@@ -1232,9 +1268,24 @@ export default function ExpenseLoggingModal({
             </div>
           </div>
 
+          {scanOffers.length > 0 && (
+            <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg space-y-2" data-testid="scan-offers">
+              <p className="text-xs font-semibold text-sky-900">The scan read different details from what you have. Your entries were kept. Tap to use the scan's reading.</p>
+              <div className="flex flex-wrap gap-2">
+                {scanOffers.map(o => (
+                  <button key={o.field} type="button" onClick={() => acceptScanOffer(o)}
+                    className="px-2.5 py-1 rounded-full bg-white border border-sky-300 text-xs text-sky-800 hover:bg-sky-100 cursor-pointer">
+                    Use {o.label.toLowerCase()}: {o.value}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setScanOffers([])} className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer">Keep mine</button>
+              </div>
+            </div>
+          )}
+
           {/* AI Category Suggestion Recommendation Banner */}
           {aiSuggestion && (
-            <div className="p-3 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-slate-50 border border-amber-200/80 rounded-xl space-y-2 animate-fade-in">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-2 animate-fade-in">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <div className="w-6 h-6 rounded-lg bg-amber-500/10 border border-amber-300 text-amber-700 flex items-center justify-center text-xs">
@@ -1242,19 +1293,19 @@ export default function ExpenseLoggingModal({
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-black text-slate-900">
+                      <span className="text-sm font-semibold text-slate-900">
                         Suggested: <span className="text-amber-700">{aiSuggestion.category}</span>
                       </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                      <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                         {aiSuggestion.confidence}% match
                       </span>
                       {aiSuggestion.isFallback && (
-                        <span className="text-[9px] font-semibold text-slate-500">
+                        <span className="text-xs font-semibold text-slate-500">
                           (rule-based)
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-slate-600 mt-0.5 leading-snug">
+                    <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                       {aiSuggestion.reason}
                     </p>
                   </div>
@@ -1264,24 +1315,24 @@ export default function ExpenseLoggingModal({
                   <button
                     type="button"
                     onClick={() => applyAiCategorySuggestion()}
-                    className="shrink-0 text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg shadow-xs transition-colors"
+                    className="shrink-0 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg shadow-xs transition-colors"
                   >
                     Use this
                   </button>
                 ) : (
-                  <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
                     <Check className="w-3 h-3" /> Selected
                   </span>
                 )}
               </div>
 
               {/* Tags and Alternatives */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-200/40 text-[10px]">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-200/40 text-xs">
                 {aiSuggestion.suggestedTags && aiSuggestion.suggestedTags.length > 0 && (
                   <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Tags:</span>
+                    <span className="text-xs font-bold text-slate-400 uppercase">Tags:</span>
                     {aiSuggestion.suggestedTags.map(tag => (
-                      <span key={tag} className="bg-white/80 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200 text-[9px]">
+                      <span key={tag} className="bg-white/80 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200 text-xs">
                         {tag}
                       </span>
                     ))}
@@ -1290,13 +1341,13 @@ export default function ExpenseLoggingModal({
 
                 {aiSuggestion.alternativeCategories && aiSuggestion.alternativeCategories.length > 0 && (
                   <div className="flex items-center gap-1 ml-auto">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Or:</span>
+                    <span className="text-xs font-bold text-slate-400 uppercase">Or:</span>
                     {aiSuggestion.alternativeCategories.map(alt => (
                       <button
                         key={alt}
                         type="button"
                         onClick={() => applyAiCategorySuggestion(alt)}
-                        className={`text-[9px] font-medium px-1.5 py-0.5 rounded border transition-colors ${
+                        className={`text-xs font-medium px-1.5 py-0.5 rounded border transition-colors ${
                           category === alt 
                             ? 'bg-slate-900 text-white border-slate-900' 
                             : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -1314,36 +1365,30 @@ export default function ExpenseLoggingModal({
           {/* Payment Method & Project Allocation */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">
+              <label className="text-sm font-medium text-slate-700 block">
                 Payment method
               </label>
               <select
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                onChange={(e) => { setPaymentMethod(e.target.value); setPaymentTouched(true); }}
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
               >
-                <option value="Vodafone M-PAiSA">Vodafone M-PAiSA</option>
-                <option value="Digicel MyCash">Digicel MyCash</option>
-                <option value="Cash">Cash</option>
-                <option value="BSP Fiji">BSP Fiji</option>
-                <option value="ANZ Fiji">ANZ Fiji</option>
-                <option value="Westpac Fiji">Westpac Fiji</option>
-                <option value="HFC Bank">HFC Bank</option>
-                <option value="Credit Card">Credit or debit card</option>
-                <option value="Bank Transfer">Bank transfer</option>
+                {paymentMethodChoices(data.expenses, paymentMethod).map(m => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
               </select>
             </div>
 
             <AccountSelect data={data} businessId={data.activeBusinessId} method={paymentMethod} value={accountId} onChange={setAccountId} label="Paid from account" id="expense-account" />
 
             <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">
+              <label className="text-sm font-medium text-slate-700 block">
                 Project (optional)
               </label>
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
               >
                 <option value="">No project</option>
                 {(data.projects || []).map(p => (
@@ -1355,11 +1400,11 @@ export default function ExpenseLoggingModal({
             </div>
 
             <div className="space-y-1 sm:col-span-2">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">
+              <label className="text-sm font-medium text-slate-700 block">
                 Bill to a client (reimbursable)
               </label>
               {billedOn ? (
-                <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                   Billed on {billedOn.type === 'invoice' ? 'invoice' : billedOn.type} #{billedOn.documentNumber} to {data.clients.find(c => c.id === billToClientId)?.name || 'your client'}.
                   Remove it from that invoice to bill it elsewhere.
                 </p>
@@ -1367,7 +1412,7 @@ export default function ExpenseLoggingModal({
                 <select
                   value={billToClientId}
                   onChange={(e) => setBillToClientId(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
                 >
                   <option value="">Not billed to a client</option>
                   {data.clients.map(c => (
@@ -1376,25 +1421,25 @@ export default function ExpenseLoggingModal({
                 </select>
               )}
               {billToClientId && !billedOn && (
-                <p className="text-[10px] text-slate-500">Add it to an invoice for this client with "Add expenses" in the invoice editor. Attach the receipt so the client can see it.</p>
+                <p className="text-xs text-slate-500">Add it to an invoice for this client with "Add expenses" in the invoice editor. Attach the receipt so the client can see it.</p>
               )}
             </div>
           </div>
 
           {/* Fiji Tax Compliance & VAT Input Claims Box */}
-          <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2.5">
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[9.5px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+              <span className="text-xs font-semibold uppercase text-slate-700 flex items-center gap-1.5">
                 <Building className="w-3.5 h-3.5 text-sky-600" />
                 VAT and income tax
               </span>
-              <span className="text-[9px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+              <span className="text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
                 {currentVatRate}% VAT
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-slate-300">
+              <label className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-slate-300">
                 <input
                   type="checkbox"
                   checked={isVatClaimable}
@@ -1402,14 +1447,14 @@ export default function ExpenseLoggingModal({
                   className="rounded text-sky-600 focus:ring-0 cursor-pointer"
                 />
                 <div>
-                  <span className="font-bold text-slate-800 text-[11px] block">Claim input VAT</span>
-                  <span className="text-[9px] text-slate-500 block">
-                    VAT to claim: <strong className="font-mono text-emerald-600">${calculatedVat.toFixed(2)}</strong>
+                  <span className="font-bold text-slate-800 text-sm block">Claim input VAT</span>
+                  <span className="text-xs text-slate-500 block">
+                    VAT to claim: <strong className="num text-emerald-600">${calculatedVat.toFixed(2)}</strong>
                   </span>
                 </div>
               </label>
 
-              <label className="flex items-center gap-2 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-slate-300">
+              <label className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-slate-300">
                 <input
                   type="checkbox"
                   checked={isTaxDeductible}
@@ -1417,8 +1462,8 @@ export default function ExpenseLoggingModal({
                   className="rounded text-sky-600 focus:ring-0 cursor-pointer"
                 />
                 <div>
-                  <span className="font-bold text-slate-800 text-[11px] block">Tax deductible</span>
-                  <span className="text-[9px] text-slate-500 block">
+                  <span className="font-bold text-slate-800 text-sm block">Tax deductible</span>
+                  <span className="text-xs text-slate-500 block">
                     Reduces your taxable income
                   </span>
                 </div>
@@ -1428,13 +1473,13 @@ export default function ExpenseLoggingModal({
 
           {/* Receipt kept in file storage */}
           {!receiptImage && receiptFile && activeMode === 'manual' && (
-            <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+            <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
               <div className="truncate">
                 <span className="text-xs font-bold text-slate-800 block truncate">{receiptFile.name}</span>
-                <span className="text-[9px] text-emerald-600 font-bold block">Receipt saved</span>
+                <span className="text-xs text-emerald-600 font-bold block">Receipt saved</span>
               </div>
               <div className="flex gap-1 shrink-0">
-                <button type="button" onClick={() => openOwnFile(receiptFile.id).catch(err => alert(err.message))} className="text-sky-700 text-xs font-bold px-2 py-1 cursor-pointer">View</button>
+                <button type="button" onClick={() => openOwnFile(receiptFile.id).catch(err => void appAlert(err.message))} className="text-sky-700 text-xs font-bold px-2 py-1 cursor-pointer">View</button>
                 <button type="button" onClick={() => setReceiptFile(null)} className="text-rose-600 hover:text-rose-700 text-xs font-bold px-2 py-1 cursor-pointer">Remove</button>
               </div>
             </div>
@@ -1445,7 +1490,7 @@ export default function ExpenseLoggingModal({
               <button
                 type="button"
                 onClick={() => manualFileRef.current?.click()}
-                className="w-full text-xs font-bold text-slate-700 border border-dashed border-slate-300 rounded-xl py-2.5 hover:border-slate-400 cursor-pointer"
+                className="w-full text-xs font-bold text-slate-700 border border-dashed border-slate-300 rounded-lg py-2.5 hover:border-slate-400 cursor-pointer"
               >
                 Attach receipt (photo or PDF)
               </button>
@@ -1455,7 +1500,7 @@ export default function ExpenseLoggingModal({
 
           {/* Receipt Attachment Thumbnail (if attached) */}
           {receiptImage && activeMode === 'manual' && (
-            <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+            <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
               <div className="flex items-center gap-2 overflow-hidden">
                 <img 
                   src={receiptImage} 
@@ -1466,7 +1511,7 @@ export default function ExpenseLoggingModal({
                   <span className="text-xs font-bold text-slate-800 block truncate">
                     {receiptFileName || 'Receipt'}
                   </span>
-                  <span className="text-[9px] text-emerald-600 font-bold block">
+                  <span className="text-xs text-emerald-600 font-bold block">
                     ✓ Receipt attached
                   </span>
                 </div>
@@ -1487,23 +1532,23 @@ export default function ExpenseLoggingModal({
           {/* Who paid, and business use */}
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">Paid by</label>
+              <label className="text-sm font-medium text-slate-700 block">Paid by</label>
               <select
                 value={paidBy}
                 onChange={(e) => setPaidBy(e.target.value as PaidBy)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
               >
                 <option value="business">The business</option>
                 <option value="owner">Me, personally (the business owes me)</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-500 block">Business use %</label>
+              <label className="text-sm font-medium text-slate-700 block">Business use %</label>
               <input
                 type="number" min={0} max={100} step="1" inputMode="decimal"
                 value={usePercent}
                 onChange={(e) => { setUsePercent(e.target.value); setUseTouched(true); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
               />
             </div>
             {(() => {
@@ -1511,13 +1556,13 @@ export default function ExpenseLoggingModal({
               const pct = parseFloat(usePercent);
               if (!Number.isFinite(amt) || !Number.isFinite(pct) || pct >= 100) return null;
               return (
-                <p className="col-span-2 text-[10px] text-slate-500">
+                <p className="col-span-2 text-xs text-slate-500">
                   The full {amt.toFixed(2)} stays on the expense. Reports count {claimableOf({ amount: amt, businessUsePercent: pct }).toFixed(2)} ({businessUseOf({ businessUsePercent: pct })}%) as a business cost{isVatClaimable ? ' and claim that share of the VAT' : ''}.
                 </p>
               );
             })()}
             {vendor.trim() && (
-              <label className="col-span-2 flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+              <label className="col-span-2 flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                 <input type="checkbox" checked={rememberVendor} onChange={(e) => setRememberVendor(e.target.checked)} />
                 Use these for every {vendor.trim()} expense from now on
               </label>
@@ -1526,7 +1571,7 @@ export default function ExpenseLoggingModal({
 
           {/* Additional Notes */}
           <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-500 block">
+            <label className="text-sm font-medium text-slate-700 block">
               Notes
             </label>
             <textarea
@@ -1534,32 +1579,18 @@ export default function ExpenseLoggingModal({
               placeholder="e.g. Receipt #MP-98402, client meeting with Kalesi"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900 resize-none"
+              className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900 resize-none"
             />
           </div>
         </form>
 
         {/* Fixed Action Footer */}
-        <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 shrink-0 flex gap-2 z-10">
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
-            className="flex-1 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="expense-form"
-            disabled={saving}
-            className="flex-2 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white py-2.5 rounded-xl text-xs font-black transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <Check className="w-4 h-4" />
-            <span>{saving ? 'Saving receipt…' : initialExpense ? 'Save changes' : 'Save expense'}</span>
-          </button>
+        <div className="p-4 bg-white border-t border-slate-200 shrink-0 flex justify-end gap-2 z-10">
+          <Button onClick={() => { stopCamera(); discardAndClose(); }}>Cancel</Button>
+          <Button type="submit" form="expense-form" variant="primary" disabled={saving}>
+            <Check className="w-4 h-4" aria-hidden="true" />
+            {saving ? 'Saving receipt…' : initialExpense ? 'Save changes' : 'Save expense'}
+          </Button>
         </div>
       </motion.div>
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Download, FileText, Pencil, Plus, Printer, Trash2, Users, Wallet, X } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import {
@@ -8,6 +9,7 @@ import {
 } from '../lib/payroll';
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 
 // Finance → Payroll: employees, pay runs with PAYE and FNPF, payslips, the monthly PAYE and FNPF totals
 // with due dates, and each employee's tax withholding certificate for the year.
@@ -25,7 +27,7 @@ const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`)
 
 function openPrintable(title: string, body: string) {
   const win = window.open('', '_blank');
-  if (!win) { alert('Allow pop-ups to open the payslip.'); return; }
+  if (!win) { void appAlert('Allow pop-ups to open the payslip.'); return; }
   win.document.open();
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;max-width:680px;margin:32px auto;padding:0 16px;font-size:14px}
@@ -107,8 +109,8 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     onUpdateData({ ...data, employees: e.id ? list.map(x => x.id === e.id ? { ...e, updatedAt: now } : x) : [{ ...e, id: `emp-${Date.now()}`, createdAt: now, updatedAt: now }, ...list] });
     setEditingEmployee(null);
   };
-  const removeEmployee = (e: Employee) => {
-    if (!confirm(`Remove ${e.name}? Their past pay runs stay in your books. To keep them on record, set a finish date instead.`)) return;
+  const removeEmployee = async (e: Employee) => {
+    if (!(await appConfirm(`Remove ${e.name}? Their past pay runs stay in your books. To keep them on record, set a finish date instead.`))) return;
     onUpdateData({ ...data, employees: (data.employees || []).filter(x => x.id !== e.id) });
   };
 
@@ -138,15 +140,15 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     onUpdateData(next);
     setOpenRun(null);
   };
-  const reopenRun = (run: PayRun) => {
-    if (!confirm('Reopen this pay run? Its wages and FNPF expenses are taken out of your books until you mark it paid again.')) return;
+  const reopenRun = async (run: PayRun) => {
+    if (!(await appConfirm('Reopen this pay run? Its wages and FNPF expenses are taken out of your books until you mark it paid again.'))) return;
     const books = withoutRunBookkeeping(data, run);
     const reopened: PayRun = { ...run, status: 'draft', paidAt: undefined, expenseIds: [], updatedAt: new Date().toISOString() };
     onUpdateData({ ...data, ...books, payRuns: allRuns.map(r => r.id === run.id ? reopened : r) });
     setOpenRun(reopened);
   };
-  const deleteRun = (run: PayRun) => {
-    if (!confirm('Delete this draft pay run?')) return;
+  const deleteRun = async (run: PayRun) => {
+    if (!(await appConfirm('Delete this draft pay run?'))) return;
     onUpdateData({ ...data, payRuns: allRuns.filter(r => r.id !== run.id) });
     setOpenRun(null);
   };
@@ -157,8 +159,8 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     trackAction(paying === 'paye' ? 'payroll_paye_paid' : 'payroll_fnpf_paid');
     setPaying(null);
   };
-  const removePayment = (id: string) => {
-    if (!confirm('Remove this payment?')) return;
+  const removePayment = async (id: string) => {
+    if (!(await appConfirm('Remove this payment?'))) return;
     onUpdateData({ ...data, payrollPayments: (data.payrollPayments || []).filter(p => p.id !== id) });
   };
 
@@ -352,8 +354,8 @@ function EmployeeForm({ initial, onCancel, onSave }: { initial: Employee; onCanc
             </select></div>
           <div><label className={label} htmlFor="emp-rate">{e.payType === 'hourly' ? 'Rate an hour (FJD)' : 'Pay per period (FJD)'}</label><input id="emp-rate" type="number" min="0" step="0.01" required className={input} value={e.rate || ''} onChange={ev => set('rate', Number(ev.target.value) || 0)} /></div>
           {e.payType === 'hourly' && <div><label className={label} htmlFor="emp-hours">Usual hours a period</label><input id="emp-hours" type="number" min="0" step="0.25" className={input} value={e.hours ?? ''} onChange={ev => set('hours', Number(ev.target.value) || 0)} /></div>}
-          <div><label className={label} htmlFor="emp-start">Started</label><input id="emp-start" type="date" required className={input} value={e.startDate} onChange={ev => set('startDate', ev.target.value || today())} /></div>
-          <div><label className={label} htmlFor="emp-end">Finished</label><input id="emp-end" type="date" className={input} value={e.endDate || ''} onChange={ev => set('endDate', ev.target.value)} /></div>
+          <div><label className={label} htmlFor="emp-start">Started</label><TypedDateInput id="emp-start" required className={input} value={e.startDate} onChange={ev => set('startDate', ev.target.value || today())} /></div>
+          <div><label className={label} htmlFor="emp-end">Finished</label><TypedDateInput id="emp-end" className={input} value={e.endDate || ''} onChange={ev => set('endDate', ev.target.value)} /></div>
           <div><label className={label} htmlFor="emp-email">Email</label><input id="emp-email" type="email" className={input} value={e.email || ''} onChange={ev => set('email', ev.target.value)} /></div>
           <div><label className={label} htmlFor="emp-bank">Bank account</label><input id="emp-bank" className={input} value={e.bankAccount || ''} onChange={ev => set('bankAccount', ev.target.value)} /></div>
         </div>
@@ -399,9 +401,9 @@ function NewRunForm({ employees, onCancel, onCreate }: { employees: Employee[]; 
             <select id="run-freq" className={input} value={frequency} onChange={ev => changeFreq(ev.target.value as PayFrequency)}>
               {counts.map(([f, n]) => <option key={f} value={f}>{FREQUENCY_NAMES[f]} pay ({n} {n === 1 ? 'person' : 'people'})</option>)}
             </select></div>
-          <div><label className={label} htmlFor="run-start">Period from</label><input id="run-start" type="date" required className={input} value={start} onChange={ev => { setStart(ev.target.value); setEnd(endFor(frequency, ev.target.value)); setPayDate(endFor(frequency, ev.target.value)); }} /></div>
-          <div><label className={label} htmlFor="run-end">to</label><input id="run-end" type="date" required className={input} value={end} onChange={ev => setEnd(ev.target.value)} /></div>
-          <div><label className={label} htmlFor="run-pay">Pay date</label><input id="run-pay" type="date" required className={input} value={payDate} onChange={ev => setPayDate(ev.target.value)} /></div>
+          <div><label className={label} htmlFor="run-start">Period from</label><TypedDateInput id="run-start" required className={input} value={start} onChange={ev => { setStart(ev.target.value); setEnd(endFor(frequency, ev.target.value)); setPayDate(endFor(frequency, ev.target.value)); }} /></div>
+          <div><label className={label} htmlFor="run-end">to</label><TypedDateInput id="run-end" required className={input} value={end} onChange={ev => setEnd(ev.target.value)} /></div>
+          <div><label className={label} htmlFor="run-pay">Pay date</label><TypedDateInput id="run-pay" required className={input} value={payDate} onChange={ev => setPayDate(ev.target.value)} /></div>
         </div>
         <p className="text-[11px] text-zinc-500">{people} {people === 1 ? 'employee' : 'employees'} in this run. PAYE is worked out by the pay date.</p>
         <div className="flex justify-end gap-2">
@@ -504,7 +506,7 @@ function PaymentForm({ title, owed, onCancel, onSave }: { title: string; owed: n
       <form onSubmit={ev => { ev.preventDefault(); if (amount > 0) onSave({ amount: round2(amount), date, ...(reference.trim() ? { reference: reference.trim() } : {}) }); }} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="pp-amount">Amount (FJD)</label><input id="pp-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={ev => setAmount(Number(ev.target.value) || 0)} /></div>
-          <div><label className={label} htmlFor="pp-date">Paid on</label><input id="pp-date" type="date" required className={input} value={date} onChange={ev => setDate(ev.target.value || today())} /></div>
+          <div><label className={label} htmlFor="pp-date">Paid on</label><TypedDateInput id="pp-date" required className={input} value={date} onChange={ev => setDate(ev.target.value || today())} /></div>
           <div className="col-span-2"><label className={label} htmlFor="pp-ref">Receipt or reference</label><input id="pp-ref" className={input} value={reference} onChange={ev => setReference(ev.target.value)} /></div>
         </div>
         <div className="flex justify-end gap-2">

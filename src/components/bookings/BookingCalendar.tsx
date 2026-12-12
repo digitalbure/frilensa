@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from '../TypedDateInput';
 import { ChevronLeft, ChevronRight, Lock, Plus, X } from 'lucide-react';
 import { bookingSummary, dayCells, kindInfo, quoteBooking, slotsOn, type EngineBooking, type Resource } from '../../lib/bookingEngine';
 import { addDays } from '../../lib/marketplaceRental';
 import { engine, EngineApiError, type EngineState } from '../../lib/bookingEngineClient';
+import { appConfirm } from '../../lib/appConfirm';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -110,7 +112,7 @@ export default function BookingCalendar({ state, month, onMonth, onChanged, read
                           {b.quote.deposit.kind === 'upfront' && b.quote.deposit.amount > 0 && <button type="button" onClick={() => act(async () => { const r = await engine.invoice(b.id, 'deposit'); setNote(`Draft deposit invoice ${r.document.documentNumber || ''} made. Review and send it from Billing.`); })} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Deposit invoice</button>}
                         </>
                       )}
-                      {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={() => { if (window.confirm('Cancel this booking? The dates become free again.')) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
+                      {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={async () => { if ((await appConfirm('Cancel this booking? The dates become free again.'))) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
                     </>
                   )}
                 </div>}
@@ -164,8 +166,8 @@ function BookingForm({ state, date, block, resourceId, onClose, onSaved }: { sta
         <div className="flex items-center justify-between"><h3 className="text-sm font-black text-slate-800">{block ? 'Block dates' : 'New booking'}</h3><button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><X className="w-4 h-4" /></button></div>
         <label className="block"><span className={label}>What</span><select className={input} value={rid} onChange={e => pick(e.target.value)}>{state.resources.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <div className="grid grid-cols-2 gap-2.5">
-          <label className="block"><span className={label}>{block ? 'From' : info.start} date</span><input type="date" required className={input} value={from} onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
-          {r.mode !== 'slot' && <label className="block"><span className={label}>{block ? 'To (last day blocked)' : `${info.end} date`}</span><input type="date" required className={input} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>}
+          <label className="block"><span className={label}>{block ? 'From' : info.start} date</span><TypedDateInput required className={input} value={from} onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
+          {r.mode !== 'slot' && <label className="block"><span className={label}>{block ? 'To (last day blocked)' : `${info.end} date`}</span><TypedDateInput required className={input} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>}
         </div>
         {!block && r.mode === 'slot' && (
           <label className="block"><span className={label}>{info.start} at</span>

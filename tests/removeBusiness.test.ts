@@ -48,3 +48,21 @@ assert.deepEqual(cleaned.documents.map((d: any) => d.id), ["d1", "d4"]);
 assert.deepEqual(mergeDeletedIds({ businesses: ["a"] }, { businesses: ["a", "b"], clients: ["c"] }), { businesses: ["a", "b"], clients: ["c"] });
 
 console.log("removeBusiness tests passed");
+
+// A single deleted line (e.g. a Ledger entry) stays deleted when the cloud copy, which still holds it, is merged in.
+import { withDeletionMarkers } from "../src/lib/removeBusiness";
+import { mergeCRMData } from "../src/lib/db";
+{
+  const before: any = { transactions: [{ id: "t1" }, { id: "t2" }], expenses: [{ id: "e1" }] };
+  const after: any = { ...before, transactions: [{ id: "t2" }] };
+  const marked = withDeletionMarkers(before, after);
+  assert.deepEqual(marked.deletedIds!.transactions, ["t1"], "a deleted Ledger line leaves a marker");
+  assert.equal(withDeletionMarkers(before, before), before, "no deletion, nothing changes");
+  const cloud: any = { transactions: [{ id: "t1" }, { id: "t2" }], expenses: [{ id: "e1" }], businesses: [{ id: "b" }], clients: [] };
+  const merged = mergeCRMData({ ...marked, businesses: [{ id: "b" }], clients: [] } as any, cloud);
+  assert.deepEqual(merged.transactions!.map(t => t.id), ["t2"], "the cloud's older copy can't bring it back");
+  // Undo puts it back: the marker goes, so it is kept.
+  const undone = withDeletionMarkers(marked, { ...marked, transactions: [{ id: "t1" }, { id: "t2" }] } as any);
+  assert.deepEqual(undone.deletedIds?.transactions || [], [], "an undone delete loses its marker");
+  console.log("deletion marker tests passed");
+}

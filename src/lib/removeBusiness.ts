@@ -125,3 +125,31 @@ export function applyDeletedIds<T extends Partial<CRMData>>(data: T, deleted?: D
   }
   return next;
 }
+
+/**
+ * Records every deletion the person just made. `removeBusiness` was the only thing leaving a marker,
+ * so a line deleted on its own (a Ledger entry, an expense, an invoice) was brought back by the next
+ * merge with the cloud copy, which still held it for a moment. Compare the workspace before and after an
+ * edit: an id that was in a list and is gone gets a marker; an id that is back (an undo) loses its marker.
+ */
+export function withDeletionMarkers(before: Partial<CRMData> | null | undefined, after: CRMData): CRMData {
+  if (!before) return after;
+  let deleted: DeletedIds | null = null;
+  const ensure = () => (deleted ||= { ...((after as any).deletedIds || {}) });
+  for (const list of TOMBSTONE_LISTS) {
+    const was = items(before, list);
+    const now = items(after, list);
+    if (!was.length && !(((after as any).deletedIds?.[list] || []).length)) continue;
+    const nowIds = new Set(now.map(r => r?.id));
+    const gone = was.map(r => r?.id).filter(id => id && !nowIds.has(id));
+    if (gone.length) addIds(ensure(), list, gone);
+    const marked = ((after as any).deletedIds?.[list] || []) as string[];
+    const back = marked.filter(id => nowIds.has(id));
+    if (back.length) {
+      const d = ensure();
+      const undone = new Set(back);
+      d[list] = (d[list] || []).filter(id => !undone.has(id));
+    }
+  }
+  return deleted ? ({ ...after, deletedIds: deleted } as CRMData) : after;
+}

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { parseTypedDate, formatTypedDate } from '../lib/typedDate';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Check, X, Clock, Sparkles } from 'lucide-react';
 
 export interface DatePreset {
@@ -158,6 +159,11 @@ export default function DateInput({
     };
   }, [isOpen]);
 
+  // Typing: dd/mm/yyyy in the box at the top of the calendar. A digit pressed on the closed field opens it ready to type.
+  const [typed, setTyped] = useState('');
+  const [typedBad, setTypedBad] = useState(false);
+  useEffect(() => { if (isOpen) { setTyped(formatTypedDate(value)); setTypedBad(false); } }, [isOpen]);
+
   const viewYear = viewDate.getFullYear();
   const viewMonth = viewDate.getMonth();
 
@@ -289,7 +295,7 @@ export default function DateInput({
         <div className="flex items-center justify-between mb-1">
           <label 
             htmlFor={id} 
-            className="block text-[9.5px] font-bold text-slate-500 uppercase tracking-wider"
+            className="block text-sm font-medium text-slate-700"
           >
             {label} {required && <span className="text-rose-500 font-bold">*</span>}
           </label>
@@ -316,6 +322,10 @@ export default function DateInput({
           if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             handleToggleOpen();
+          } else if (!disabled && !isOpen && /^\d$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            handleToggleOpen();
+            setTimeout(() => { setTyped(e.key); }, 0);
           }
         }}
         className={`group w-full flex items-center justify-between gap-2 bg-slate-50 hover:bg-white focus:bg-white border rounded-xl py-2 px-3 text-xs transition-all cursor-pointer select-none outline-none ${
@@ -338,7 +348,7 @@ export default function DateInput({
                   {formatFriendlyDate(value)}
                 </span>
                 <span className="text-[10px] text-slate-400 font-mono hidden xs:inline">
-                  ({value})
+                  ({formatTypedDate(value)})
                 </span>
               </>
             ) : (
@@ -391,6 +401,23 @@ export default function DateInput({
       {/* Modern Popover Calendar UI */}
       {isOpen && (
         <div className={`absolute top-full mt-1.5 z-50 w-[290px] xs:w-[310px] sm:w-[320px] max-w-[calc(100vw-28px)] bg-white rounded-2xl border border-slate-200 shadow-2xl p-3 sm:p-3.5 animate-fade-in text-slate-800 ${alignClass}`}>
+          {/* Type a date */}
+          <div className="pb-2.5 mb-2.5 border-b border-slate-100">
+            <label htmlFor={`${id || 'date'}-typed`} className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Type a date (dd/mm/yyyy)</label>
+            <input
+              id={`${id || 'date'}-typed`} autoFocus inputMode="numeric" autoComplete="off" placeholder="25/12/2026" value={typed} aria-invalid={typedBad || undefined}
+              onChange={(e) => {
+                const raw = e.target.value; setTyped(raw);
+                const iso = parseTypedDate(raw);
+                if (iso && (!min || iso >= min) && (!max || iso <= max)) { setTypedBad(false); onChange(iso); const d = parseDateSafe(iso); if (d) setViewDate(new Date(d.getFullYear(), d.getMonth(), 1)); }
+                else setTypedBad(raw.length >= 8);
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const iso = parseTypedDate(typed); if (iso) { handleSelectDate(iso); } } if (e.key === 'Escape') { setIsOpen(false); } }}
+              className={`mt-1 w-full border rounded-lg px-2.5 py-1.5 text-xs font-mono ${typedBad ? 'border-red-500' : 'border-slate-200'}`}
+            />
+            {typedBad && <p role="alert" className="mt-1 text-[10px] text-red-700">That isn't a date in range. Try 25/12/2026.</p>}
+          </div>
+
           {/* Quick Presets Bar */}
           {showPresets && (
             <div className="flex items-center gap-1 pb-2.5 mb-2.5 border-b border-slate-100 overflow-x-auto no-scrollbar">

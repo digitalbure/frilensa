@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Download, RefreshCw } from 'lucide-react';
 import { categoriesFor } from '../lib/marketplaceTaxonomy';
+import { appConfirm } from '../lib/appConfirm';
 
 type Named = { name: string; count: number }[];
 interface Report {
@@ -68,7 +69,7 @@ export default function AdminAnalyticsView() {
   useEffect(() => { load(); }, [days]);
 
   const rebuild = async () => {
-    if (!window.confirm('Rebuild the daily totals and every person\'s history from stored usage? This can take a minute or two with many accounts. It changes no one\'s data.')) return;
+    if (!(await appConfirm('Rebuild the daily totals and every person\'s history from stored usage? This can take a minute or two with many accounts. It changes no one\'s data.'))) return;
     setRebuilding(true); setProblem(null); setRebuilt(null);
     try {
       const res = await fetch('/api/admin/analytics/rebuild?days=120', { method: 'POST' });

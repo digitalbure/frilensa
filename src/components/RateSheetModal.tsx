@@ -1,4 +1,5 @@
 import { partsLabel } from '../lib/rateConditions';
+import { appAlert } from '../lib/appConfirm';
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { FileText, X, Copy, Check, Printer } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     }).catch(() => {
-      window.alert("Couldn't copy to the clipboard. Select the text and copy it instead.");
+      void appAlert("Couldn't copy to the clipboard. Select the text and copy it instead.");
     });
   };
 

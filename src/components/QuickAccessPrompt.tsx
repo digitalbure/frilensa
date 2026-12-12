@@ -1,3 +1,4 @@
+import { calculateBusinessFinancialStats } from '../lib/currencies';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -38,8 +39,16 @@ export default function QuickAccessPrompt({
   
   const pendingInvoices = bizDocs.filter(d => d.type === 'invoice' && (d.status === 'sent' || d.status === 'draft'));
   const paidInvoices = bizDocs.filter(d => d.type === 'invoice' && d.status === 'paid');
-  const totalCollected = paidInvoices.reduce((acc, curr) => acc + (curr.total || 0), 0);
-  const totalOutstanding = pendingInvoices.reduce((acc, curr) => acc + (curr.total || 0), 0);
+  // The same figures as the Home dashboard, from the one shared service: money received counted once (each
+  // payment on an invoice; receipts are evidence, not extra money) and foreign amounts converted to the home
+  // currency. Nothing here is added up locally.
+  const activeBiz = data.businesses.find(b => b.id === data.activeBusinessId);
+  const shared = calculateBusinessFinancialStats(
+    data.documents, data.transactions, data.activeBusinessId,
+    activeBiz?.currency || data.userProfile.defaultCurrency || 'FJD', activeBiz?.customExchangeRates
+  );
+  const totalCollected = shared.totalPaid;
+  const totalOutstanding = shared.totalPending;
 
   const activeProjects = (data.projects || []).filter(p => !p.businessId || p.businessId === data.activeBusinessId);
   const ongoingProjectsCount = activeProjects.filter(p => p.status === 'in_progress' || p.status === 'not_started').length;
@@ -70,10 +79,10 @@ export default function QuickAccessPrompt({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 12 }}
           transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
-          className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[90vh]"
+          className="bg-white w-full max-w-lg rounded-xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
         >
           {/* Header Gradient */}
-          <div className="bg-gradient-to-r from-sky-700 via-sky-600 to-teal-600 p-5 text-white relative">
+          <div className="bg-sky-800 p-5 text-white relative">
             <button
               onClick={onClose}
               className="absolute top-4 right-4 text-white/80 hover:text-white p-1.5 rounded-full hover:bg-white/15 transition-all cursor-pointer"
@@ -175,7 +184,7 @@ export default function QuickAccessPrompt({
 
                         <div className="text-right shrink-0 flex items-center gap-2">
                           <span className="font-mono font-bold text-slate-800 text-[11px]">
-                            {userCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            {doc.currency || userCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
                           <span className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase ${
                             doc.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :

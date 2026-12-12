@@ -1,4 +1,5 @@
 import AdminDirectoryManager from './AdminDirectoryManager';
+import TypedDateInput from './TypedDateInput';
 import AdminErrorsView from './AdminErrorsView';
 import AdminBrandingView from './AdminBrandingView';
 import AdminAccessView from './AdminAccessView';
@@ -30,6 +31,7 @@ import AdminAiUsageView from './AdminAiUsageView';
 import { auth } from '../lib/firebase';
 import { refreshBilling, useBilling } from '../lib/billingClient';
 import { cleanPlatformConfig, savePlatformConfig, usePlatformConfig, type PlatformConfig } from '../lib/platformConfig';
+import { appConfirm } from '../lib/appConfirm';
 
 
 interface PendingSubscriptionPayment {
@@ -226,9 +228,9 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   };
 
   // Delete Platform Tax
-  const handleDeleteTax = (taxId: string) => {
+  const handleDeleteTax = async (taxId: string) => {
     const tax = platformTaxes.find(t => t.id === taxId);
-    if (tax && !confirm(`Remove "${tax.name}" for every account? Invoices already issued keep it.`)) return;
+    if (tax && !(await appConfirm(`Remove "${tax.name}" for every account? Invoices already issued keep it.`))) return;
     commitConfig({ ...config, platformTaxes: platformTaxes.filter(t => t.id !== taxId) }, { message: 'Tax removed.' });
   };
 
@@ -263,9 +265,9 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   };
 
   // Delete Platform Fee
-  const handleDeleteFee = (feeId: string) => {
+  const handleDeleteFee = async (feeId: string) => {
     const fee = platformFees.find(f => f.id === feeId);
-    if (fee && !confirm(`Remove "${fee.name}" for every account? Invoices already issued keep it.`)) return;
+    if (fee && !(await appConfirm(`Remove "${fee.name}" for every account? Invoices already issued keep it.`))) return;
     commitConfig({ ...config, platformFees: platformFees.filter(f => f.id !== feeId) }, { message: 'Fee removed.' });
   };
 
@@ -789,10 +791,10 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         <input type="number" step="0.5" min="0" max="50" aria-label="Temporary FNPF employer rate" value={config.payroll.fnpfEmployerTemporary.rate}
                           onChange={(e) => commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, rate: Math.min(50, Math.max(0, Number(e.target.value) || 0)) } } }, { wait: true })}
                           className="w-14 bg-slate-900 border border-slate-800 rounded-lg py-1 px-2 text-xs font-mono font-bold text-sky-400" />
-                        <input type="date" aria-label="Temporary rate from" value={config.payroll.fnpfEmployerTemporary.from}
+                        <TypedDateInput aria-label="Temporary rate from" value={config.payroll.fnpfEmployerTemporary.from}
                           onChange={(e) => e.target.value && commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, from: e.target.value } } }, { wait: true })}
                           className="bg-slate-900 border border-slate-800 rounded-lg py-1 px-1 text-[10px] font-mono text-sky-400" />
-                        <input type="date" aria-label="Temporary rate to" value={config.payroll.fnpfEmployerTemporary.to}
+                        <TypedDateInput aria-label="Temporary rate to" value={config.payroll.fnpfEmployerTemporary.to}
                           onChange={(e) => e.target.value && commitConfig({ ...config, payroll: { ...config.payroll, fnpfEmployerTemporary: { ...config.payroll.fnpfEmployerTemporary!, to: e.target.value } } }, { wait: true })}
                           className="bg-slate-900 border border-slate-800 rounded-lg py-1 px-1 text-[10px] font-mono text-sky-400" />
                       </div>

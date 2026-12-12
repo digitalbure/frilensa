@@ -4,6 +4,7 @@ import BrandMark from './BrandMark';
 import { DEFAULT_BRANDING, loadBranding, setBranding, useBranding, type AppBranding } from '../lib/branding';
 import { extractPaletteFromImage } from '../lib/colorExtractor';
 import type { BrandLogoType } from '../lib/brandingShared';
+import { appConfirm } from '../lib/appConfirm';
 
 const LOGO_TYPES: { id: BrandLogoType; label: string }[] = [
   { id: 'default', label: 'Built-in' },
@@ -183,7 +184,7 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
     } catch (err: any) { setProblem(err.message); } finally { setBusy(null); if (wordmarkRef.current) wordmarkRef.current.value = ''; }
   };
   const removeWordmark = async () => {
-    if (!confirm('Remove the wordmark? The name is shown as plain text instead.')) return;
+    if (!(await appConfirm('Remove the wordmark? The name is shown as plain text instead.'))) return;
     try {
       const r = await json<{ branding: AppBranding }>(await fetch('/api/admin/branding/wordmark', { method: 'DELETE' }));
       setBranding(r.branding); setDraft(d => ({ ...d, wordmarkUrl: '' }));
@@ -192,7 +193,7 @@ export default function AdminBrandingView({ showToast }: { showToast: (msg: stri
   };
 
   const removeLogo = async () => {
-    if (!confirm('Remove the uploaded logo? The built-in mark is used instead.')) return;
+    if (!(await appConfirm('Remove the uploaded logo? The built-in mark is used instead.'))) return;
     try {
       const r = await json<{ branding: AppBranding }>(await fetch('/api/admin/branding/logo', { method: 'DELETE' }));
       setBranding(r.branding); setDraft(d => ({ ...d, logoType: r.branding.logoType, logoUrl: '' }));

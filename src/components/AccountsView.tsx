@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
+import { appAlert } from '../lib/appConfirm';
 import { Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, Star, X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { ACCOUNT_KINDS, cleanAccount, suggestedMatchWords, type AccountKind, type MoneyAccount } from '../lib/accounts';
@@ -40,7 +42,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
     if (!entry || !accountId) return;
     const next = assignEntryAccount(data, entry, accountId);
     if (next) { onUpdateData(next); trackAction('money_entry_assigned'); }
-    else alert('This payment follows its payment method. Add the method\'s name (for example "M-PAiSA") to the account\'s payment methods instead.');
+    else void appAlert('This payment follows its payment method. Add the method\'s name (for example "M-PAiSA") to the account\'s payment methods instead.');
   };
 
   return (
@@ -54,7 +56,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
           </div>
           <div className="flex items-center gap-2">
             <label className="text-[10px] font-bold text-zinc-500" htmlFor="acct-asof">Balances on</label>
-            <input id="acct-asof" type="date" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} />
+            <TypedDateInput id="acct-asof" className="bg-white border border-zinc-300 rounded-xl py-1 px-2 text-xs font-mono" value={asOf} onChange={e => setAsOf(e.target.value || today())} />
             <button onClick={() => setEditing({ businessId, kind: 'bank', openingBalance: 0, openingDate: `${today().slice(0, 4)}-01-01`, matchWords: [], isDefault: !(data.bankAccounts || []).some(a => a.businessId === businessId) })}
               className="bg-zinc-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add account</button>
           </div>
@@ -156,7 +158,7 @@ function AccountForm({ initial, onCancel, onSave }: { initial: Partial<MoneyAcco
             </select></div>
           <div><label className={label} htmlFor="acct-inst">Bank or provider</label><input id="acct-inst" className={input} value={a.institution || ''} onChange={e => set('institution', e.target.value)} placeholder="e.g. BSP, Vodafone" /></div>
           <div><label className={label} htmlFor="acct-num">Last digits</label><input id="acct-num" className={input} value={a.number || ''} onChange={e => set('number', e.target.value)} /></div>
-          <div><label className={label} htmlFor="acct-date">Balance on</label><input id="acct-date" type="date" required className={input} value={a.openingDate || ''} onChange={e => set('openingDate', e.target.value)} /></div>
+          <div><label className={label} htmlFor="acct-date">Balance on</label><TypedDateInput id="acct-date" required className={input} value={a.openingDate || ''} onChange={e => set('openingDate', e.target.value)} /></div>
           <div className="col-span-2"><label className={label} htmlFor="acct-open">{isCard ? 'Amount owed on that date (FJD)' : 'Balance on that date (FJD)'}</label>
             <input id="acct-open" type="number" step="0.01" className={input} value={isCard ? -(a.openingBalance || 0) || '' : a.openingBalance ?? ''}
               onChange={e => set('openingBalance', (Number(e.target.value) || 0) * (isCard ? -1 : 1))} />

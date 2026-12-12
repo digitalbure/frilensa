@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import AdminRegionsSection from './AdminRegionsSection';
 import { Ban, Copy, KeyRound, Lock, Mail, Send, Sparkles, Trash2, Unlock, UserPlus } from 'lucide-react';
+import { appConfirm } from '../lib/appConfirm';
 
 type Mode = 'open' | 'invite_only' | 'disabled';
 interface Invite {
@@ -90,7 +91,7 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
     } catch (err: any) { showToast(err.message); } finally { setBusy(false); }
   };
   const remove = async (inv: Invite) => {
-    if (!confirm(`Delete invite ${inv.code}? It stops working; accounts already made with it are unaffected.`)) return;
+    if (!(await appConfirm(`Delete invite ${inv.code}? It stops working; accounts already made with it are unaffected.`))) return;
     try {
       await json(await fetch(`/api/admin/access/invites/${encodeURIComponent(inv.code)}`, { method: 'DELETE' }));
       setInvites(list => list.filter(x => x.code !== inv.code));

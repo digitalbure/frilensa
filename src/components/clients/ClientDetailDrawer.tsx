@@ -7,7 +7,7 @@ import {
   Clock, CreditCard, Sparkles, Building2
 } from 'lucide-react';
 import { CRMData, Client, ClientSubscription, SupportMessage } from '../../types';
-import { getCurrencyConfig } from '../../lib/currencies';
+import { getCurrencyConfig, sumHomeTotals } from '../../lib/currencies';
 import { 
   loadSupportMessagesForClient, 
   sendSupportMessage 
@@ -149,8 +149,10 @@ export default function ClientDetailDrawer({
   const currencyCode = client.currency || data.userProfile.defaultCurrency || 'FJD';
   const currencyConf = getCurrencyConfig(currencyCode);
   
-  const totalBilled = invoices.reduce((acc, d) => acc + d.total, 0);
-  const paidAmount = invoices.filter(d => d.status === 'paid').reduce((acc, d) => acc + d.total, 0);
+  const sameCurrency = invoices.every(d => (d.currency || currencyCode) === currencyCode);
+  const addUp = (docs: typeof invoices) => sameCurrency ? docs.reduce((acc, d) => acc + d.total, 0) : sumHomeTotals(data, docs);
+  const totalBilled = addUp(invoices);
+  const paidAmount = addUp(invoices.filter(d => d.status === 'paid'));
   const outstanding = Math.max(0, totalBilled - paidAmount);
 
   const directAccessUrl = client.accessToken

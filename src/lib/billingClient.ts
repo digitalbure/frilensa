@@ -3,6 +3,7 @@ import type { CRMData, PlanTier } from '../types';
 import { featureProblem, limitProblem, usageOf, type BillingCycle, type BillingSettings, type FeatureKey, type LimitKind, type Subscription } from './billing';
 import { DEFAULT_PLATFORM_CONFIG } from './platformConfigShared';
 import { publishedPlatformConfig } from './platformConfig';
+import { appAlert } from './appConfirm';
 
 export * from './billing';
 
@@ -119,6 +120,6 @@ ${r.seller.footer ? `<p class="muted">${esc(r.seller.footer)}</p>` : ''}
     if (win) { win.document.open(); win.document.write(html); win.document.close(); }
   } catch (err: any) {
     if (win) win.close();
-    alert(err?.message || 'The receipt could not be opened.');
+    void appAlert(err?.message || 'The receipt could not be opened.');
   }
 }

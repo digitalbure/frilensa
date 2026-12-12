@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, Copy, Trash2, Check } from 'lucide-react';
 import { listApiKeys, createApiKey, revokeApiKey, listOAuthConnections, removeOAuthConnection, type ApiKeyInfo, type OAuthConnection } from '../lib/api';
+import { appConfirm } from '../lib/appConfirm';
 
 /** Settings card: personal API keys for the Frilensa API and MCP server (AI assistants). */
 export default function ApiKeysCard() {
@@ -48,7 +49,7 @@ export default function ApiKeysCard() {
   };
 
   const handleRevoke = async (key: ApiKeyInfo) => {
-    if (!window.confirm(`Revoke "${key.name}"? Anything using this key stops working straight away.`)) return;
+    if (!(await appConfirm(`Revoke "${key.name}"? Anything using this key stops working straight away.`))) return;
     try {
       await revokeApiKey(key.id);
       await refresh();
@@ -58,7 +59,7 @@ export default function ApiKeysCard() {
   };
 
   const handleDisconnect = async (c: OAuthConnection) => {
-    if (!window.confirm(`Disconnect ${c.name}? It loses access straight away.`)) return;
+    if (!(await appConfirm(`Disconnect ${c.name}? It loses access straight away.`))) return;
     try {
       await removeOAuthConnection(c.id);
       refresh();

@@ -1,3 +1,5 @@
+import { applyAiCategories } from '../lib/statementImport';
+import { appAlert } from '../lib/appConfirm';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import {
@@ -167,7 +169,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     const rowsToImport = editableRows.filter((_, idx) => selectedIndices.has(idx));
     if (rowsToImport.length === 0) {
       if (duplicateCount > 0 && selectedIndices.size === 0) {
-        alert('Every row is already in your ledger, so none are ticked. Tick the rows you want, or click "Select all anyway" to import them all.');
+        void appAlert('Every row is already in your ledger, so none are ticked. Tick the rows you want, or click "Select all anyway" to import them all.');
       }
       return;
     }
@@ -194,59 +196,65 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     onClose();
   };
 
-  // 2. Refine with Gemini AI
+  // 2. Ask the AI for categories. It only suggests a category and VAT per row: the dates, descriptions and
+  // amounts imported are exactly the rows ticked above (as typed or edited), never what the AI read back.
+  // If it can't answer in time, nothing is imported and the person is told; "Import" still adds the exact rows.
+  const [importError, setImportError] = useState<string>('');
   const handleGeminiAnalyze = async () => {
-    if (!rawText.trim() && editableRows.length === 0) return;
+    const rowsToImport = editableRows.filter((_, idx) => selectedIndices.has(idx));
+    if (rowsToImport.length === 0) return;
 
+    setImportError('');
     setIsClassifying(true);
     setReassurance('Categorising transactions with AI…');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45_000);
 
     try {
       const res = await fetch('/api/bookkeeping/categorize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          textStatement: rawText,
+          transactions: rowsToImport.map(r => ({ date: r.date, description: r.description, amount: r.amount })),
           vatRate: defaultVatRate
         })
       });
 
       const data = await res.json();
       if (res.status === 402 && data.upgrade) { openUpgrade(data.error); throw new Error(data.error); }
-      if (data.categorized && Array.isArray(data.categorized)) {
-        let formatted: Transaction[] = data.categorized.map((item: any, i: number) => ({
-          id: `upload-${Date.now()}-${i}`,
-          date: item.date || new Date().toISOString().split('T')[0],
-          description: item.description,
-          amount: item.amount,
-          balance: item.balance,
-          category: item.category,
-          status: 'pending',
-          confidence: item.confidence || 95,
-          bankName: item.bankName || 'BSP Fiji',
-          vatAmount: item.vatAmount || 0,
-          notes: item.balance !== undefined ? `Statement balance: FJD $${item.balance.toFixed(2)}` : undefined
-        }));
-
-        // If skip duplicates is active, filter out duplicates automatically
-        if (skipDuplicates) {
-          formatted = formatted.filter(tx => {
-            const check = checkTransactionDuplicate(tx, existingTransactions);
-            return !check.isDuplicate;
-          });
-        }
-
-        onImport(formatted);
-        onClose();
-      } else {
-        // Fallback to local rows
-        handleInstantImport();
+      const withCategories = res.ok ? applyAiCategories(rowsToImport, data.categorized) : null;
+      if (!withCategories) {
+        throw new Error(data.error || 'The AI did not return every row, so nothing was imported.');
       }
-    } catch (err) {
-      console.error('Gemini statement parse error:', err);
-      // Fallback on network or API failure
-      handleInstantImport();
+      const formatted: Transaction[] = withCategories.map((item, idx) => ({
+        id: `bsp-${Date.now()}-${idx}`,
+        date: item.date,
+        description: item.description,
+        amount: item.amount,
+        balance: item.balance,
+        category: item.category,
+        status: 'pending',
+        confidence: item.confidence || 90,
+        bankName: item.bankName || 'BSP Fiji',
+        vatAmount: item.vatAmount || 0,
+        currency: item.foreignCurrency,
+        originalAmount: item.foreignAmount,
+        exchangeRate: item.exchangeRate,
+        netReceived: item.amount > 0 ? item.amount : undefined,
+        notes: item.balance !== undefined ? `Statement balance: FJD $${item.balance.toFixed(2)}` : undefined
+      } as Transaction));
+      onImport(formatted);
+      onClose();
+    } catch (err: any) {
+      console.error('Statement categorising failed:', err);
+      setImportError(
+        err?.name === 'AbortError'
+          ? 'The AI took too long, so nothing was imported. Try again, or use Import to add the rows exactly as shown.'
+          : `${err?.message || 'The AI could not be reached.'} Nothing was imported. Use Import to add the rows exactly as shown.`
+      );
     } finally {
+      clearTimeout(timer);
       setIsClassifying(false);
     }
   };
@@ -638,6 +646,12 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
             </button>
           </div>
         </div>
+
+        {importError && (
+          <div role="alert" className="bg-red-50 border-t border-red-200 px-4 py-2 text-xs font-semibold text-red-800">
+            {importError}
+          </div>
+        )}
 
         {/* Floating loading banner */}
         {isClassifying && reassurance && (

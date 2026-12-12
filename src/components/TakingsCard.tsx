@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import TypedDateInput from './TypedDateInput';
 import { Coins, Plus, Trash2, X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { TAKINGS_METHODS, takingsEntry, takingsSummary, vatIncluded } from '../lib/takings';
 import AccountSelect from './AccountSelect';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Home: takings, the cash, card and mobile money sales you didn't invoice (a market day, a canteen till).
 
@@ -15,8 +17,8 @@ export default function TakingsCard({ data, onUpdateData }: { data: CRMData; onU
   const now = today();
   const s = useMemo(() => takingsSummary(data, now), [data, now]);
   const cur = data.userProfile?.defaultCurrency || 'FJD';
-  const remove = (id: string) => {
-    if (!confirm('Delete these takings?')) return;
+  const remove = async (id: string) => {
+    if (!(await appConfirm('Delete these takings?'))) return;
     onUpdateData({ ...data, transactions: (data.transactions || []).filter(t => t.id !== id) });
   };
   return (
@@ -75,7 +77,7 @@ function TakingsForm({ data, onCancel, onSave }: { data: CRMData; onCancel: () =
           <div className="col-span-2"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-amount">How much you took</label>
             <input id="tk-amount" type="number" inputMode="decimal" min="0" step="0.01" required autoFocus className={`${input} text-lg font-mono font-bold`} value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" /></div>
           <div className="min-w-0"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-date">Day</label>
-            <input id="tk-date" type="date" required className={`${input} block min-w-0 appearance-none`} value={date} onChange={e => setDate(e.target.value || today())} /></div>
+            <TypedDateInput id="tk-date" required className={`${input} block min-w-0 appearance-none`} value={date} onChange={e => setDate(e.target.value || today())} /></div>
           <div className="min-w-0"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-method">Paid by</label>
             <select id="tk-method" className={input} value={method} onChange={e => setMethod(e.target.value)}>{TAKINGS_METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
           <div className="col-span-2"><label className="text-[10px] font-black uppercase text-slate-500 block mb-1" htmlFor="tk-note">What for (optional)</label>

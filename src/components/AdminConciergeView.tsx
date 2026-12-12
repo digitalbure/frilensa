@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CONCIERGE_KINDS, STATUS_LABEL, canDo, isOpen, type ConciergeEvent, type ConciergeKind, type ConciergeStatus, type Quote } from '../lib/concierge';
+import { appConfirm } from '../lib/appConfirm';
 
 // Admin → Concierge: the team's queue. Quote a request, start work (which gives you Team access to the customer's books
 // for a limited time: open them from Settings → Team and accountant → Books shared with you), deliver, record payment.
@@ -115,7 +116,7 @@ function Item({ r, onChange, showToast }: { r: Req; onChange: (r: Req) => void; 
           {problem && <p className="text-xs text-rose-300" role="alert">{problem}</p>}
           <details className="text-[11px] text-slate-500"><summary className="cursor-pointer font-bold">History</summary>
             <ul className="mt-1 space-y-0.5">{r.events.map((e, i) => <li key={i}><span className="font-mono">{e.at.slice(0, 16).replace('T', ' ')}</span> · {e.by === 'team' ? 'Team' : 'Customer'}: {e.text}</li>)}</ul></details>
-          {canDo('close', r.status, 'team') && <button type="button" className="text-[11px] font-bold text-rose-300 cursor-pointer" disabled={busy} onClick={() => confirm('Close this request? The customer is told and any access ends.') && post('close', {}, 'Closed.')}>Close request</button>}
+          {canDo('close', r.status, 'team') && <button type="button" className="text-[11px] font-bold text-rose-300 cursor-pointer" disabled={busy} onClick={async () => (await appConfirm('Close this request? The customer is told and any access ends.')) && post('close', {}, 'Closed.')}>Close request</button>}
         </div>
       )}
     </div>

@@ -5,7 +5,9 @@ import {
   CreditCard, Smartphone, ShieldCheck, Palette, Sparkles,
   Upload, Tag, ChevronDown, Award
 } from 'lucide-react';
-import { Business, VentureType } from '../types';
+import { Business, VentureType, CRMData } from '../types';
+import ModalPortal from './ModalPortal';
+import DeleteBusinessPanel from './DeleteBusinessPanel';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
 import { extractPaletteFromImage } from '../lib/colorExtractor';
 
@@ -13,13 +15,20 @@ interface EditVentureModalProps {
   business: Business;
   onSave: (updatedBusiness: Business) => void;
   onClose: () => void;
+  /** The whole workspace and a way to save it: when given (and there is more than one business), the window offers Delete. */
+  workspace?: CRMData;
+  onWorkspaceChange?: (next: CRMData) => void;
 }
 
 export default function EditVentureModal({
   business,
   onSave,
-  onClose
+  onClose,
+  workspace,
+  onWorkspaceChange
 }: EditVentureModalProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const canDelete = !!workspace && !!onWorkspaceChange && workspace.businesses.length > 1;
   const [name, setName] = useState(business.name || '');
   const [tin, setTin] = useState(business.tin || '');
   const [registrationNumber, setRegistrationNumber] = useState(business.registrationNumber || '');
@@ -35,6 +44,7 @@ export default function EditVentureModal({
   const [brandSlogan, setBrandSlogan] = useState(business.brandSlogan || '');
   const [category, setCategory] = useState(business.saasAppCategory || business.category || '');
   const [logoUrl, setLogoUrl] = useState(business.logoUrl || '');
+  const [fyMonth, setFyMonth] = useState<number>(business.financialYearStartMonth || 1);
   const [isExtractingColors, setIsExtractingColors] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
@@ -94,6 +104,7 @@ export default function EditVentureModal({
       mPaisaId: mPaisaId.trim() || undefined,
       myCashId: myCashId.trim() || undefined,
       colorTheme,
+      financialYearStartMonth: fyMonth >= 2 && fyMonth <= 12 ? fyMonth : undefined,
       type,
       saasAppCategory: category.trim() || ventureConfig.defaultCategories[0] || 'General',
       brandSlogan: brandSlogan.trim() || undefined,
@@ -105,7 +116,8 @@ export default function EditVentureModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -269,6 +281,15 @@ export default function EditVentureModal({
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
             />
             <p className="text-[10px] text-slate-400 mt-1">For a registered business name owned by a company or person. Documents show "{legalName.trim() || 'SLEDIEN Pte Ltd'} trading as {name.trim() || 'this name'}", with the owner's TIN.</p>
+          </div>
+
+          <div>
+            <label htmlFor="fy-start" className="text-[10.5px] uppercase tracking-wider font-bold text-slate-300 block mb-1">Financial year starts</label>
+            <select id="fy-start" value={fyMonth} onChange={(e) => setFyMonth(Number(e.target.value))}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-500 cursor-pointer">
+              {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+            <p className="text-[10px] text-slate-400 mt-1">Home, Profit and loss, the Ledger and Reports open on your financial year to date. January means the calendar year.</p>
           </div>
 
           {/* Contact Details (Email, Phone, Address) */}
@@ -471,15 +492,38 @@ export default function EditVentureModal({
           </div>
         </form>
 
+        {confirmingDelete && workspace && onWorkspaceChange && (
+          <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-900 shrink-0 overflow-y-auto max-h-[50vh]">
+            <DeleteBusinessPanel
+              data={workspace}
+              ids={[business.id]}
+              onCancel={() => setConfirmingDelete(false)}
+              onError={msg => setStatusError(msg)}
+              onDeleted={next => { onWorkspaceChange(next); onClose(); }}
+            />
+          </div>
+        )}
+
         {/* Footer Actions */}
         <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            {canDelete && !confirmingDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              >
+                Delete business
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -492,5 +536,6 @@ export default function EditVentureModal({
         </div>
       </motion.div>
     </div>
+    </ModalPortal>
   );
 }

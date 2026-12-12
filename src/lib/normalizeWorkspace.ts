@@ -1,3 +1,4 @@
+import { dropRetiredDemo } from './retiredDemo';
 import type { CRMData } from '../types';
 import { normalizeDocuments } from './normalizeDocuments';
 import { migrateDocumentPayments, migrateQuotePayments } from './documentPayments';
@@ -57,7 +58,7 @@ export function normalizeItem<T>(item: T, shape: Shape): T {
 /** Documents and every list above, repaired. */
 export function normalizeWorkspace(data: CRMData): CRMData {
   // Payments move off quotes onto invoices, and older invoices get their payments listed (both only add; see documentPayments).
-  let out: any = migrateDocumentPayments(migrateQuotePayments(normalizeDocuments(data)));
+  let out: any = migrateDocumentPayments(migrateQuotePayments(normalizeDocuments(dropRetiredDemo(data))));
   for (const [list, shape] of Object.entries(SHAPES) as [keyof CRMData, Shape][]) {
     const items = (out as any)[list];
     if (items == null) continue;
