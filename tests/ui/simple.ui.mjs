@@ -119,6 +119,31 @@ await check('A client can decline a quote: the reason is optional and nothing ha
   await page.getByTestId('declined-done').getByText('Declined: Over our budget').waitFor();
 });
 
+await check('Money screen: statement lines are matched to recorded entries, and only a confirm saves anything', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=statement');
+  await page.getByTestId('acct-BSP').locator('button[aria-expanded]').click();
+  await page.getByTestId('acct-activity').waitFor();
+  assert.equal(await page.getByTestId('acct-unmatched').count(), 2, 'both recorded entries start as not matched');
+  const before = JSON.stringify((await data(page)).transactions);
+  await page.getByTestId('statement-text').fill('Date,Description,Debit,Credit,Balance\n11/09/2026,TRANSFER INV-1,,500.00,1500.00\n13/09/2026,RENT SEPT,200.00,,1300.00\n20/09/2026,BANK FEE,15.00,,1285.00');
+  await page.getByTestId('statement-find').click();
+  await page.getByTestId('statement-found').waitFor();
+  assert.ok((await page.getByTestId('statement-summary').innerText()).includes('3 statement lines'));
+  await page.getByTestId('statement-bank-only').getByText('BANK FEE').waitFor();
+  assert.ok((await page.getByTestId('statement-balance').innerText()).includes('1,285.00'));
+  assert.equal(JSON.stringify((await data(page)).transactions), before);
+  assert.equal(((await data(page)).statementMatches || []).length, 0, 'nothing saved before Confirm');
+  await page.getByTestId('statement-confirm').click();
+  await page.getByTestId('acct-matched').first().waitFor();
+  assert.equal(await page.getByTestId('acct-matched').count(), 2);
+  const d = await data(page);
+  assert.equal(d.statementMatches.length, 2);
+  assert.equal(JSON.stringify(d.transactions), before, 'amounts untouched');
+  await page.getByText(/Matched before/).click();
+  await page.getByRole('button', { name: /Undo match TRANSFER INV-1/ }).click();
+  assert.equal((await data(page)).statementMatches.length, 1);
+});
+
 await browser.close(); await server.close();
 for (const r of results) console.log(r.join(' '));
 if (results.some(r => r[0] === 'FAIL')) process.exit(1);

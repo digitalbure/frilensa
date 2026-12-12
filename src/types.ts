@@ -729,6 +729,7 @@ export interface CRMData {
   contractors?: import('./lib/withholding').Contractor[]; // people the business pays for services (provisional tax)
   vatFilings?: import('./lib/vatFilings').VatFiling[]; // VAT periods the person marked as filed with FRCS
   ptRemittances?: import('./lib/withholding').PtRemittance[]; // provisional tax paid to FRCS, by month
+  statementMatches?: import('./lib/statementMatch').StatementMatch[]; // bank statement lines the person confirmed against a recorded entry (notes only, never amounts)
   employees?: import('./lib/payroll').Employee[]; // people on the payroll (PAYE and FNPF)
   payRuns?: import('./lib/payroll').PayRun[]; // pay runs with each employee's pay line
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month

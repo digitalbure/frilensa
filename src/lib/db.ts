@@ -174,6 +174,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
   const mergedBankAccounts = mergeEntityList(localData.bankAccounts, remoteData.bankAccounts);
   const mergedPayrollPayments = mergeEntityList(localData.payrollPayments, remoteData.payrollPayments);
   const mergedPtRemittances = mergeEntityList(localData.ptRemittances, remoteData.ptRemittances);
+  const mergedStatementMatches = mergeEntityList(localData.statementMatches, remoteData.statementMatches);
   const mergedVatFilings = mergeEntityList(localData.vatFilings, remoteData.vatFilings);
 
   // Determine activeBusinessId safely
@@ -223,6 +224,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
     bankAccounts: mergedBankAccounts,
     payrollPayments: mergedPayrollPayments,
     ptRemittances: mergedPtRemittances,
+    statementMatches: mergedStatementMatches,
     vatFilings: mergedVatFilings,
     activeBusinessId: activeBizId,
     onboardingCompleted: true
@@ -282,6 +284,7 @@ function toCRMData(raw: any): CRMData {
     bankAccounts: raw.bankAccounts || [],
     payrollPayments: raw.payrollPayments || [],
     ptRemittances: raw.ptRemittances || [],
+    statementMatches: raw.statementMatches || [],
     vatFilings: raw.vatFilings || [],
     deletedIds: raw.deletedIds || undefined,
     activityLogs: raw.activityLogs || [],
@@ -420,6 +423,7 @@ export async function saveConsultantData(data: CRMData) {
     payrollPayments: data.payrollPayments || [],
     bankAccounts: data.bankAccounts || [],
     ptRemittances: data.ptRemittances || [],
+    statementMatches: data.statementMatches || [],
     vatFilings: data.vatFilings || [],
     deletedIds: data.deletedIds || {},
     ...(recordsSaved ? { [ORDER_FIELD]: order } : lists),

@@ -72,3 +72,4 @@ Test on a test business, never SLEDIEN's real data.
 ## Phase 3 progress
 - [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`
 - [x] Client can decline a quote on the portal and the public link, with an optional reason (`declineClientQuote`, 215 e2e checks, UI test).
+- [x] Item 10 Money screen: per-account activity with Matched/Not matched, CSV or pasted statement import that suggests matches and saves only on Confirm (`statementMatches` head field, `src/lib/statementMatch.ts`), bank balance check. Lines only on the bank's side are listed, not created (use the existing Import statement or record them).

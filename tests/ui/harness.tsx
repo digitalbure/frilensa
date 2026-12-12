@@ -15,6 +15,7 @@ import CatalogueView from '../../src/components/CatalogueView';
 import ClientsView from '../../src/components/ClientsView';
 import { ViewModeContext } from '../../src/components/ViewModeContext';
 import ToastHost from '../../src/components/ToastHost';
+import AccountsView from '../../src/components/AccountsView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
@@ -120,4 +121,22 @@ if (scene === 'decline') {
     return <div className="p-6"><DeclineQuoteButton onDecline={async r => { (window as any).__declined = r; setDone(r || '(no reason)'); }} />{done !== null && <p data-testid="declined-done">Declined: {done}</p>}</div>;
   }
   root.render(<DeclineApp />);
+}
+
+if (scene === 'statement') {
+  function StatementApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base();
+      b.documents = [];
+      b.bankAccounts = [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 1000, openingDate: '2026-01-01', matchWords: ['bank'], isDefault: true }];
+      b.transactions = [
+        { id: 't1', date: '2026-09-10', description: 'Payment received for INVOICE #INV-1', amount: 500, category: 'Consulting Revenue', status: 'pending', bankName: 'BSP', businessId: 'b1', accountId: 'acct1' },
+        { id: 't2', date: '2026-09-12', description: 'Office rent', amount: -200, category: 'Rent', status: 'pending', bankName: 'BSP', businessId: 'b1', accountId: 'acct1' }
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <><AccountsView data={data} onUpdateData={setData} /><ToastHost /></>;
+  }
+  root.render(<StatementApp />);
 }

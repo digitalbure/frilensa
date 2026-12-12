@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.70.0] - 2026-12-12
+### Added
+- Check an account against your bank statement (Finance → Accounts → pick an account): load a CSV or paste the lines and Frilensa shows which statement lines are already in your books, suggests the match for each (same amount, nearest date), lists what is only on the bank's side, and compares the bank's closing balance with yours. Nothing is saved until you press Confirm, and confirming only notes the match; it never changes an amount. Each line of the account's activity now shows Matched or Not matched, and a match can be taken back.
+
 ## [4.69.0] - 2026-12-12
 
 ### Added

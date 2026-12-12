@@ -8,6 +8,7 @@ import { ACCOUNT_KINDS, cleanAccount, suggestedMatchWords, type AccountKind, typ
 import { accountActivity, accountBalances, assignEntryAccount } from '../lib/journal';
 import { trackAction } from '../lib/analytics';
 import OwnerAccountCard from './OwnerAccountCard';
+import StatementCheckPanel from './StatementCheckPanel';
 
 // Finance → Accounts: bank accounts, cash, cards and mobile money with their balances, worked out from
 // everything recorded (lib/journal.ts). Entries Frilensa can't place can be assigned here.
@@ -29,7 +30,9 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
   const live = accounts.filter(a => !a.account.archived);
   const total = live.reduce((s, a) => s + a.balance, 0) + unassigned;
   const code = selected === 'unassigned' ? 'cash:unassigned' : selected ? `cash:${selected}` : null;
-  const activity = useMemo(() => code ? accountActivity(journal, code).slice(0, 200) : [], [journal, code]);
+  const allActivity = useMemo(() => code ? accountActivity(journal, code) : [], [journal, code]);
+  const activity = useMemo(() => allActivity.slice(0, 200), [allActivity]);
+  const matchedIds = useMemo(() => new Set((data.statementMatches || []).filter(m => m.accountId === selected).map(m => m.entryId)), [data.statementMatches, selected]);
 
   const save = (a: MoneyAccount) => {
     let list = data.bankAccounts || [];
@@ -98,7 +101,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
           {activity.length === 0 ? <p className="text-xs text-zinc-500">Nothing yet.</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs" data-testid="acct-activity">
-                <thead><tr className="text-[10px] uppercase text-zinc-500 text-left"><th className="py-1">Date</th><th>What</th><th className="text-right">In / out</th><th className="text-right">Balance</th>{live.length > 0 && <th className="text-right">Account</th>}</tr></thead>
+                <thead><tr className="text-[10px] uppercase text-zinc-500 text-left"><th className="py-1">Date</th><th>What</th><th className="text-right">In / out</th><th className="text-right">Balance</th>{selected !== 'unassigned' && <th className="text-right pl-2">Statement</th>}{live.length > 0 && <th className="text-right">Account</th>}</tr></thead>
                 <tbody className="divide-y divide-zinc-100">
                   {activity.map(r => (
                     <tr key={r.entry.id}>
@@ -106,6 +109,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
                       <td className="pr-2">{r.entry.description}</td>
                       <td className={`text-right font-mono whitespace-nowrap ${r.amount < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{r.amount.toFixed(2)}</td>
                       <td className="text-right font-mono whitespace-nowrap pl-2">{r.balance.toFixed(2)}</td>
+                      {selected !== 'unassigned' && <td className="text-right pl-2 whitespace-nowrap">{r.entry.source.kind === 'opening' ? '' : matchedIds.has(r.entry.id) ? <span className="text-[10px] font-bold text-emerald-700" data-testid="acct-matched">Matched</span> : <span className="text-[10px] font-bold text-amber-800" data-testid="acct-unmatched">Not matched</span>}</td>}
                       {live.length > 0 && r.entry.source.kind !== 'opening' && (
                         <td className="text-right pl-2">
                           <select aria-label={`Account for ${r.entry.description}`} className="bg-white border border-zinc-200 rounded-lg py-0.5 px-1 text-[11px]" value=""
@@ -122,6 +126,10 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
             </div>
           )}
         </div>
+      )}
+
+      {selected && selected !== 'unassigned' && (
+        <StatementCheckPanel data={data} accountId={selected} accountName={live.find(a => a.account.id === selected)?.account.name || 'this account'} businessId={businessId} rows={allActivity} onUpdateData={onUpdateData} />
       )}
 
       {editing && <AccountForm initial={editing} onCancel={() => setEditing(null)} onSave={save} />}
