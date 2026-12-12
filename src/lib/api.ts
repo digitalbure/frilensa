@@ -477,3 +477,6 @@ export async function listAuditLog(limit = 50): Promise<AuditEntry[]> {
 export async function noteLockChange(locks: Record<string, string>): Promise<void> {
   await fetch('/api/pending-changes/locks/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locks }) }).catch(() => {});
 }
+export async function prepareForLocks(): Promise<{ moved: string[]; enforcedByRules: string[]; appAndServerOnly: string[] }> {
+  return readJson(await fetch('/api/pending-changes/locks/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
+}

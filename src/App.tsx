@@ -1,4 +1,6 @@
 import GlobalSearch from './components/GlobalSearch';
+import { showToast } from './lib/toast';
+import { cleanLocks, changeProblems } from './lib/periodLocks';
 import { openSection } from './components/SectionedLayout';
 import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
@@ -476,6 +478,12 @@ export default function App() {
       // Sandbox edits stay in memory only.
       setCrmData(newData);
       return;
+    }
+    // A locked period can't be changed (the cloud rules refuse it too, so stop it here with a plain message).
+    const locks = cleanLocks(crmDataRef.current?.periodLocks);
+    if (Object.keys(locks).length && JSON.stringify(locks) === JSON.stringify(cleanLocks(newData.periodLocks))) {
+      const problems = changeProblems(locks, crmDataRef.current, newData, { noHardDeletes: false });
+      if (problems.length) { showToast(problems[0]); return; }
     }
     // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
     saveLocalBackup(applyData(withDeletionMarkers(crmDataRef.current, newData)));

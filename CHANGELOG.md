@@ -20,6 +20,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Lock a finished period (Settings → Sync and backups): nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant. The Ledger, invoices, receipts, payments and expenses are protected in the cloud itself.
+- Assistants (API keys with bookkeeping access, and connected apps such as Claude) can now ask for changes to your books: change or reverse a Ledger line, link or change a payment, add owner's account entries, import bank statement lines. Nothing changes until you approve it on Home under "Waiting for your approval", with a before and after. Connected apps can ask but never approve.
+- A history of who changed what, when and through which key, readable by assistants (read-only).
+- Assistants can read your books health findings and match bank statement lines to your Ledger and invoices.
+
+### Added
 - Books health: "Split the difference" for an invoice whose Ledger line is more than what was received (for example a client who also refunded an airfare). You say what the extra is, see the line before and after, and the extra becomes its own line with no VAT.
 - Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
 - Saving a document whose total has changed (new client, tax or currency) now says "Total will change from X to Y" and asks first.

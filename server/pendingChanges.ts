@@ -158,6 +158,25 @@ export async function recordLockChange(uid: string, by: Actor, locks: Record<str
   await audit(uid, by, { action: "locks", summary: Object.keys(locks).length ? `Periods locked: ${Object.entries(locks).map(([k, v]) => `${k === "*" ? "all businesses" : k} through ${v}`).join(", ")}` : "All period locks removed" });
 }
 
+/** Lists the browser rules protect once a period is locked, and the ones only the app and server hold to it. */
+export const LOCK_ENFORCED_BY_RULES = ["transactions", "expenses", "documents"];
+export const LOCK_APP_AND_SERVER_ONLY = [
+  "payRuns", "payrollPayments (head)", "ptRemittances (head)", "vatFilings (head)", "contractors (head)", "employees (head)", "bankAccounts (head)",
+  "recurringInvoices (head)", "suppliers", "activityLogs"
+];
+
+/**
+ * Before a lock goes live, the three protected lists must be one document per record. Workspaces saved by older builds
+ * may still hold them as arrays in the head, which the rules can't check. Saving them once moves them.
+ */
+export async function prepareForLocks(uid: string) {
+  const moved = await updateWorkspace<string[]>(uid, (raw, data) => {
+    const legacy = LOCK_ENFORCED_BY_RULES.filter(l => Array.isArray(raw[l]));
+    return { set: Object.fromEntries(legacy.map(l => [l, (data as any)[l]])), result: legacy };
+  });
+  return { moved, enforcedByRules: LOCK_ENFORCED_BY_RULES, appAndServerOnly: LOCK_APP_AND_SERVER_ONLY };
+}
+
 export function createPendingChangesRouter() {
   const router = express.Router();
   router.use(requireUser, rateLimit({ name: "pending-changes", max: 120, windowMs: 60_000 }));
@@ -171,6 +190,7 @@ export function createPendingChangesRouter() {
   router.get("/audit", async (req: AuthedRequest, res, next) => { try { res.json({ entries: await listAudit(req.user!.uid, Number(req.query.limit) || 50) }); } catch (e) { fail(res, e, next); } });
   router.post("/:id/approve", async (req: AuthedRequest, res, next) => { try { res.json(await approveChange(req.user!.uid, String(req.params.id), me(req))); } catch (e) { fail(res, e, next); } });
   router.post("/:id/reject", async (req: AuthedRequest, res, next) => { try { res.json(await rejectChange(req.user!.uid, String(req.params.id), me(req))); } catch (e) { fail(res, e, next); } });
+  router.post("/locks/prepare", async (req: AuthedRequest, res, next) => { try { res.json(await prepareForLocks(req.user!.uid)); } catch (e) { fail(res, e, next); } });
   router.post("/locks/note", async (req: AuthedRequest, res, next) => { try { await recordLockChange(req.user!.uid, me(req), cleanLocks(req.body?.locks)); res.json({ ok: true }); } catch (e) { fail(res, e, next); } });
   return router;
 }

@@ -42,7 +42,7 @@ const dateOf = (list: 'transactions' | 'expenses' | 'documents', r: Rec): string
  * touch a locked period (added, changed or removed, in either its old or its new date), and for each posted
  * record that would be deleted outright (corrections are voids or reversing entries, never deletes).
  */
-export function changeProblems(locks: PeriodLocks | undefined, before: CRMData, after: CRMData): string[] {
+export function changeProblems(locks: PeriodLocks | undefined, before: CRMData, after: CRMData, opts: { noHardDeletes?: boolean } = { noHardDeletes: true }): string[] {
   const problems: string[] = [];
   for (const list of ['transactions', 'expenses', 'documents'] as const) {
     const was = new Map<string, Rec>(((before as any)[list] || []).map((r: Rec) => [r.id, r]));
@@ -54,7 +54,7 @@ export function changeProblems(locks: PeriodLocks | undefined, before: CRMData, 
       const label = list === 'documents' ? (a || b)!.documentNumber || id : (a || b)!.description || id;
       if (a && !b) {
         const draft = list === 'documents' && a.status === 'draft';
-        if (!draft) problems.push(`"${label}" can't be deleted once it is posted. Void it or add a reversing entry instead.`);
+        if (!draft && opts.noHardDeletes !== false) problems.push(`"${label}" can't be deleted once it is posted. Void it or add a reversing entry instead.`);
       }
       for (const r of [a, b]) {
         if (!r) continue;

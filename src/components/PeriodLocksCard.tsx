@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Lock } from 'lucide-react';
 import type { CRMData } from '../types';
 import { cleanLocks } from '../lib/periodLocks';
-import { noteLockChange } from '../lib/api';
+import { noteLockChange, prepareForLocks } from '../lib/api';
 import { appConfirm } from '../lib/appConfirm';
 import { showToast } from '../lib/toast';
 
@@ -21,6 +21,7 @@ export default function PeriodLocksCard({ data, onUpdateData, readOnly }: { data
   const lock = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the last day to lock.'); return; }
     if (!(await appConfirm(`Lock ${nameOf(scope)} through ${date}? Nothing dated on or before that day can be added, changed or removed until you unlock it.`, { confirmLabel: 'Lock it', danger: false, title: 'Lock a period' }))) return;
+    try { await prepareForLocks(); } catch (err: any) { showToast(err?.message || 'Could not get your books ready to lock. Try again.'); return; }
     await save({ ...locks, [scope]: date }, 'Period locked.');
     setDate('');
   };
@@ -33,7 +34,7 @@ export default function PeriodLocksCard({ data, onUpdateData, readOnly }: { data
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3" data-testid="period-locks">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Lock className="w-4 h-4" /> Lock a finished period</h3>
-      <p className="text-xs text-slate-500">Once a year is filed or closed, lock it. Nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant.</p>
+      <p className="text-xs text-slate-500">Once a year is filed or closed, lock it. The Ledger, invoices, receipts, payments and expenses are then protected in the cloud itself; payroll, VAT filings and a few other lists are protected by the app and server. Nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant.</p>
       {Object.keys(locks).length > 0 && (
         <ul className="space-y-1">
           {Object.entries(locks).map(([k, v]) => (
