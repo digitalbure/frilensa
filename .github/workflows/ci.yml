@@ -41,6 +41,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Install the browser for UI tests
+        run: npx playwright install --with-deps chromium
+
+      - name: UI tests (Playwright)
+        run: npm run test:ui
+
       - name: Unit tests
         run: npm run test:unit
 
