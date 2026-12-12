@@ -35,6 +35,10 @@ import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerStat
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
 import { optionsWithCurrent, matchOption } from '../lib/formOptions';
 import { appConfirm } from '../lib/appConfirm';
+import FigureValue from './FigureValue';
+import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { ledgerTotals, vatComparison } from '../lib/figures';
+import { formatMoney } from '../lib/format';
 import Button from './ui/Button';
 import PageHeader from './ui/PageHeader';
 
@@ -149,18 +153,12 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const transactions: Transaction[] = data.transactions || [];
   const rateRules: RateRule[] = data.rateRules || [];
 
-  const totalIncome = transactions
-    .filter(t => t.amount > 0 && !isOwnerLine(t))
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const totalExpense = transactions
-    .filter(t => t.amount < 0 && !isOwnerLine(t))
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-
-  const netProfit = totalIncome - totalExpense;
-
-  // Fiji Standard VAT Component liability: dynamic rate (e.g. 12.5% standard) is included in standard Fiji-based amounts
-  const totalVatLiability = transactions.reduce((sum, t) => sum + (t.vatAmount || 0), 0);
+  // Totals come from the shared figures service: the active business, the chosen period, owner entries left out.
+  const ledgerBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
+  const ledgerPeriod = usePeriod(ledgerBusiness);
+  const ledgerCtx = useMemo(() => ({ data, businessId: data.activeBusinessId, period: { from: ledgerPeriod.period.from, to: ledgerPeriod.period.to }, today: ledgerPeriod.today }), [data, ledgerPeriod.period.from, ledgerPeriod.period.to, ledgerPeriod.today]);
+  const ledgerFigs = useMemo(() => ledgerTotals(ledgerCtx), [ledgerCtx]);
+  const vatCmp = useMemo(() => vatComparison(ledgerCtx), [ledgerCtx]);
 
   const userEmail = data.userProfile?.email || 'user';
 
@@ -1537,48 +1535,33 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             className="space-y-4"
           >
             <LedgerGapsCard data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} />
-            {/* Financial Bento Matrix Cards */}
+            <PeriodPicker state={ledgerPeriod} />
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-emerald-50 text-emerald-600 p-1.5 rounded-xl">
-                  <ArrowUpRight className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Income</span>
-                <p className="text-base font-black text-zinc-900 mt-1 font-mono">FJD ${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] bg-emerald-100 text-emerald-800 px-1 py-0.5 rounded font-bold uppercase">All accounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Money in</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.moneyIn} className="text-xl font-semibold text-slate-900 num" /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-rose-50 text-rose-600 p-1.5 rounded-xl">
-                  <ArrowDownLeft className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Expenses</span>
-                <p className="text-base font-black text-rose-600 mt-1 font-mono">FJD ${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] bg-rose-100 text-rose-800 px-1 py-0.5 rounded font-bold uppercase">All accounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Money out</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.moneyOut} className="text-xl font-semibold text-slate-900 num" /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-sky-50 text-sky-600 p-1.5 rounded-xl">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">Net profit</span>
-                <p className="text-base font-black text-zinc-900 mt-1 font-mono">FJD ${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">Net</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.net} className="text-xl font-semibold text-slate-900 num" bracketsForNegative /></div>
               </div>
-
-              <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
-                <div className="absolute right-3 top-3 bg-indigo-50 text-indigo-600 p-1.5 rounded-xl">
-                  <Percent className="w-4 h-4" />
-                </div>
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">VAT</span>
-                <p className="text-base font-black text-indigo-600 mt-1 font-mono">FJD ${totalVatLiability.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-                <div className="flex items-center gap-1 mt-2">
-                  <span className="text-[8px] text-zinc-500 font-bold">VAT at {data.userProfile.defaultVatRate ?? 12.5}%, included in amounts</span>
-                </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-xl">
+                <span className="text-sm text-slate-600">VAT in the ledger</span>
+                <div className="mt-1"><FigureValue figure={ledgerFigs.vat} className="text-xl font-semibold text-slate-900 num" bracketsForNegative /></div>
               </div>
+            </div>
+            <div className={`rounded-xl border p-3 text-sm ${vatCmp.agrees ? 'border-slate-200 bg-white text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+              <p className="font-medium text-slate-900">VAT: ledger and VAT return</p>
+              <ul className="mt-1 space-y-0.5 num">
+                <li>Ledger: {formatMoney(vatCmp.ledger.value, vatCmp.ledger.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.ledger.caption}</span></li>
+                <li>VAT return, payments basis: {formatMoney(vatCmp.returnPayments.value, vatCmp.returnPayments.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.returnPayments.caption}</span></li>
+                <li>VAT return, invoice basis: {formatMoney(vatCmp.returnInvoice.value, vatCmp.returnInvoice.currency, { brackets: true })} <span className="text-slate-600">· {vatCmp.returnInvoice.caption}</span></li>
+              </ul>
+              {vatCmp.agrees ? <p className="mt-1 text-xs text-slate-600">The ledger agrees with the VAT return on the payments basis.</p> : <p className="mt-1 text-xs">{vatCmp.note}</p>}
             </div>
 
             {/* Live Bank Statement Reconciliation & Receipt OCR */}
