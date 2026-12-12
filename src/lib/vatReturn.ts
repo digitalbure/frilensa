@@ -1,3 +1,4 @@
+import { lineVat } from './vatTreatment';
 import type { CRMData, CRMDocument } from '../types';
 import { claimableOf, claimableVatOf } from './expenseUse';
 import { getDocumentHomeValues } from './currencies';
@@ -140,7 +141,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   for (const t of data.transactions || []) {
     if (!t.takings || t.amount <= 0 || !inBusiness(t.businessId) || !inRange(day(t.date), from, to)) continue;
     if (t.vatTreatment === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
-    const vat = Math.min(t.amount, t.vatAmount || 0);
+    const vat = Math.min(t.amount, lineVat(t));
     if (vat > 0) sales.standardRated += t.amount - vat; else sales.zeroRatedOrExempt += t.amount;
     sales.outputVat += vat;
     sales.count++;
@@ -185,13 +186,13 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   }
   for (const t of data.transactions || []) {
     if (t.amount >= 0 || expenseIds.has(t.id) || (t.expenseId && expenseIds.has(t.expenseId)) || !inBusiness(t.businessId) || !inRange(day(t.date), from, to)) continue;
-    if (t.isVatClaimable !== true || !(t.vatAmount && t.vatAmount > 0)) continue;
+    if (t.isVatClaimable !== true || !(lineVat(t) > 0)) continue;
     const gross = Math.abs(t.amount);
     purchases.gross += gross;
-    purchases.inputVat += t.vatAmount;
-    purchases.net += gross - t.vatAmount;
+    purchases.inputVat += lineVat(t);
+    purchases.net += gross - lineVat(t);
     purchases.count++;
-    lines.push({ kind: 'purchase', id: t.id, date: day(t.date), reference: t.description, party: t.vendor || t.bankName || '', currency: home, gross: r2(gross), net: r2(gross - t.vatAmount), vat: r2(t.vatAmount), note: 'Bank transaction' });
+    lines.push({ kind: 'purchase', id: t.id, date: day(t.date), reference: t.description, party: t.vendor || t.bankName || '', currency: home, gross: r2(gross), net: r2(gross - lineVat(t)), vat: r2(lineVat(t)), note: 'Bank transaction' });
   }
 
   const passedOnWithoutVat = new Set<string>();

@@ -1,0 +1,73 @@
+# Letting an agent keep the books: design (Part D)
+
+Status: design, approved to build in the order below. Nothing here is built yet. When it is, the security notes in `CLAUDE.md` and
+`docs/API.md` change with it (today the API and MCP only read and create drafts, plus the opt-in `payments` scope).
+
+## Principles
+
+1. An agent **proposes**, a person **approves**. Bookkeeping writes from the MCP never change the books by themselves.
+2. Nothing posted is ever deleted. Corrections are voids or reversing entries; the original stays visible.
+3. Closed years stay closed, for the app and for agents alike.
+4. Everything that changes is recorded: who, when, before, after.
+5. An agent can never email a client, pay money out or file with FRCS.
+
+## Pieces
+
+### 1. Scopes (rule 37)
+`ApiScope` becomes `read | draft | bookkeeping | payments`.
+
+| Scope | Personal key | OAuth token |
+| --- | --- | --- |
+| read | yes | yes |
+| draft | yes | yes |
+| bookkeeping | yes | **yes, but only to create pending changes** |
+| payments | yes | **never** |
+
+- The owner chooses scopes per key (Settings → API keys) and can revoke it. The OAuth consent screen offers "Read, drafts and propose bookkeeping changes".
+- `confirm_pending_change` (post a pending change by id) works for **personal keys with `bookkeeping` only**. OAuth tokens cannot call it for now; their changes wait in the app.
+
+### 2. Pending changes (rule 34)
+- Server-only collection `pending_changes/{id}`: `uid`, `businessId`, `tool`, `args` (cleaned), `before`, `after`, `effects` (the totals it will move: income, VAT, a payment's invoice, an account balance), `status` (`pending | approved | rejected | expired | failed`), `createdBy` (`{ kind: 'user' | 'key' | 'oauth', id, name }`), `idempotencyKey`, `createdAt`, `decidedAt`, `decidedBy`.
+- A write tool validates, **computes the result on a copy of the workspace** (with the same pure functions the app uses: `recordPayment`, `linkPaymentToLedger`, …), stores before/after and effects, and returns the pending change id. It never writes the workspace.
+- Approval: Home and Finance show "Waiting for your approval" (count badge) with each change's before/after and the totals it moves, with **Approve** and **Reject**. Approving re-runs the change on the live workspace inside a transaction (`updateWorkspace`) and fails cleanly if the books moved underneath it (the same invoice paid meanwhile, a period locked since).
+- Pending changes expire after 14 days. They are included in account deletion and kept out of the data export.
+
+### 3. Period locks (rule 35)
+- `workspace head.periodLocks: { businessId?: string; through: 'YYYY-MM-DD' | 'YYYY-MM' ; note?: string; lockedAt; lockedBy }[]`. Only the owner sets them (Settings → Books → Lock a period). A lock covers every date up to and including `through` for the business.
+- One pure `isLocked(data, businessId, date)` is used by every write tool, by the approval step, and by the app's own editors (they say why a date is refused).
+- **Firestore rules** (user decision): the owner's writes to `consultants/{uid}` and its item records are refused when the write adds, changes or removes a record dated in a locked period. Rules can compare the old and new record's date against the locks on the head, so a stale browser or a modified client cannot edit locked years. Limits to build around: rules cannot loop over lists, so the check runs per record (each record is its own document: `transactions`, `documents`, …); `expenses` and other head-array lists are enforced per write on the head by comparing array diffs is not possible in rules, so those lists are moved behind the same per-record rule or kept read-only in locked years by the server (`readWorkspace`/`updateWorkspace`) and the app (`db.ts`). The build starts with the split lists (`SPLIT_LISTS`) and reports exactly which head lists remain app/server-enforced before turning the lock on. `npm run test:rules` gets a test per list.
+- Locking 2025 for SLEDIEN is a setting the owner switches on in the app after the release; it is **not** done in code or data from here.
+
+### 4. Audit log (rule 36)
+- Server-only `audit_log/{uid}/{id}` (or a split list): `at`, `actor` (`user` with name/email, or `key`/`oauth` with the key's name), `tool`, `pendingChangeId`, `entity` (`document | payment | transaction | …` and id), `before`, `after`, `reason`.
+- Written by the approval step (never by the agent directly) and by the app's own edits that already keep history. Shown in History; readable read-only over the MCP (`list_audit_log`). Included in account deletion.
+
+### 5. Idempotency (rule 38)
+Every write tool takes `idempotencyKey` (required). The first call stores `{ uid, key } → pendingChangeId` on the pending change; a retry returns the same pending change and, once posted, the same result. Posting uses the key again so a retried confirm never records a payment or line twice.
+
+### 6. Never through the MCP (rule 39)
+No tool sends email or messages, pays out money, or files with FRCS. `record_invoice_payment` keeps its current rules and personal-key-only `payments` scope; the new payment tools are *proposals* (bookkeeping scope) except that recording a payment itself still needs `payments`.
+
+### 7. Voids, not deletes (rule 33)
+`void_document`, `void_payment` and `reverse_ledger_line` create the opposite entry or mark the record voided, keep the original visible, and link the two. Drafts can still be deleted. Hard delete tools are not added.
+
+## Tools, in build order
+
+| # | Tool(s) | Scope | Notes |
+| --- | --- | --- | --- |
+| 0 | `list_pending_changes`, `get_pending_change`, `reject_pending_change`, `confirm_pending_change` (personal keys only), `list_audit_log`, `get_period_locks` | read / bookkeeping | the plumbing everything else uses |
+| 40 | `import_bank_statement` (BSP CSV), `list_statement_lines`, `suggest_matches`, `propose_match`, `get_reconciliation` | bookkeeping | reuses `bankStatementParser`; per-account reconciliation status |
+| 41 | `propose_payment`, `propose_payment_split`, `propose_payment_edit`, `propose_link_payment_to_ledger`, `propose_receipt_from_payment` | bookkeeping (recording itself stays `payments`) | receipts are generated from the payment so they match |
+| 42 | `propose_quote_status`, `propose_convert_quote` | bookkeeping | needs the new quote statuses (Phase 2) |
+| 43 | `propose_ledger_edit`, `propose_ledger_reversal` | bookkeeping | date, amount, category, account, VAT, description |
+| 44 | `propose_owner_entry` | bookkeeping | money put in, repayments, drawings, costs paid personally |
+| 45 | `get_books_health` | read | each finding with the tool call that would fix it |
+
+## Order of work
+1. Plumbing: scopes, `pending_changes`, approval list in the app, audit log, idempotency, voids.
+2. Period locks (server + app + rules + `test:rules`).
+3. Tools 40 to 45 in order, each with tests and `docs/API.md` entries.
+4. Update `CLAUDE.md` security notes, `docs/API.md`, due-diligence docs (new collections: `pending_changes`, `audit_log`).
+
+## Tests
+Unit tests per pure function; server tests per tool for: scope refusal, OAuth cannot confirm, idempotent retry, locked period refusal, before/after contents, "books moved underneath" failure; rules tests for locked periods.

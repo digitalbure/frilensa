@@ -1,3 +1,4 @@
+import { EXTRA_KINDS, type ExtraKind } from '../lib/extraMoney';
 import React, { useState, useEffect } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { motion, AnimatePresence } from 'motion/react';
@@ -153,7 +154,12 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   };
 
   const preview = previewPayment(data, document, foreignAmount, { logToLedger: autoLogTx });
-  const overBalance = foreignAmount > balanceDue + 0.005;
+  const overAmount = foreignAmount - balanceDue;
+  // Money above the invoice is allowed on a home-currency invoice, once you say what the extra is.
+  const canTakeExtra = !isForeignCurrency;
+  const [extraKind, setExtraKind] = useState<ExtraKind>('expense_refund');
+  const hasExtra = canTakeExtra && overAmount > 0.005;
+  const overBalance = foreignAmount > balanceDue + 0.005 && !hasExtra;
   const isPartial = foreignAmount > 0 && foreignAmount < balanceDue - 0.005;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -169,6 +175,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
         bankFeesDeduction: fxResult.bankFeesDeduction,
         netReceivedHome: fxResult.netReceivedHome,
         paymentExchangeNotes: referenceNotes.trim() || `Paid ${docCurrency} ${foreignAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} @ ${fxResult.exchangeRate} ${homeCurrency}/${docCurrency}. Fee: ${homeCurrency} $${fxResult.bankFeesDeduction}. Net: ${homeCurrency} $${fxResult.netReceivedHome.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
+        reference: referenceNotes.trim() || undefined,
         notes: notes.trim(),
         paymentDate,
         autoLogTransaction: autoLogTx,
@@ -177,7 +184,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
       });
     } else {
       // Local currency payment
-      const gross = foreignAmount;
+      const gross = hasExtra ? balanceDue : foreignAmount;
       const deduction = bankDeduction;
       const tax = Math.min(gross, Math.max(0, withheld));
       const net = Math.max(0, Math.round((gross - deduction - tax) * 100) / 100);
@@ -192,10 +199,12 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
         bankFeesDeduction: deduction,
         netReceivedHome: net,
         paymentExchangeNotes: referenceNotes.trim() || (feeNote || taxNote ? [feeNote, taxNote, `Net banked: ${homeCurrency} $${net.toFixed(2)}.`].filter(Boolean).join(' ') : undefined),
+        reference: referenceNotes.trim() || undefined,
         notes: notes.trim(),
         paymentDate,
         autoLogTransaction: autoLogTx,
         paymentAttachments: attachments,
+        ...(hasExtra ? { extra: { amount: Math.round(overAmount * 100) / 100, kind: extraKind } } : {}),
         ...(accountId ? { accountId } : {}),
         ...(tax > 0 ? { withholdingTax: tax, withholdingRate: ptRate, withholdingCertificate: certificateReceived } : {})
       });
@@ -603,6 +612,15 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
             <div role="status" className={`text-sm rounded-lg px-3 py-2 border space-y-1 ${overBalance ? 'bg-red-50 text-red-800 border-red-200' : isPartial ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-emerald-50 text-emerald-900 border-emerald-200'}`}>
               {overBalance ? (
                 <p>{`That is more than the ${formatMoney(balanceDue, docCurrency)} still owed. Lower the amount.`}</p>
+              ) : hasExtra ? (
+                <div className="space-y-2" data-testid="extra-money">
+                  <p className="font-medium">{`${formatMoney(overAmount, docCurrency)} more than the invoice. The invoice is paid in full and the extra gets its own Ledger line.`}</p>
+                  <label className="block text-sm">What is the extra?
+                    <select value={extraKind} onChange={e => setExtraKind(e.target.value as ExtraKind)} className="mt-1 w-full h-10 border border-slate-300 rounded-lg px-3 bg-white text-slate-900">
+                      {EXTRA_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    </select>
+                  </label>
+                </div>
               ) : (
                 <>
                   <p className="font-medium">{isPartial ? 'Part payment. ' : ''}{preview.summary} ({docCurrency})</p>

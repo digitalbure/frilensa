@@ -74,3 +74,12 @@ export function withVatTreatment(t: Transaction, treatment: VatTreatment, ratePe
   if (treatment !== 'standard' && next.isVatClaimable) next.isVatClaimable = false;
   return next;
 }
+
+/**
+ * The VAT a Ledger line really carries. A line the user set to Exempt, Zero-rated or Out of scope carries none, whatever amount
+ * an earlier edit left on it, so every report reads VAT through this and a stale amount can never be counted.
+ */
+export function lineVat(t: Pick<Transaction, 'vatTreatment' | 'vatAmount'>): number {
+  if (t.vatTreatment && t.vatTreatment !== 'standard') return 0;
+  return t.vatAmount || 0;
+}

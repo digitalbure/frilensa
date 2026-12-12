@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { feeNote } from '../lib/paymentFee';
 import TypedDateInput from './TypedDateInput';
 import { X, Pencil, Trash2 } from 'lucide-react';
 import type { CRMData, DocumentPayment } from '../types';
@@ -95,6 +96,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
                       <p className="text-slate-500">{p.method || 'No method'} · {accountName(tx?.accountId)}{p.reference ? ` · Ref ${p.reference}` : ''}</p>
                       <p className="text-slate-500">{tx ? `VAT: ${VAT_TREATMENTS.find(t => t.id === ((tx.vatTreatment as VatTreatment) || invoiceTreatment(doc)))?.label || 'Standard rate'}` : 'No ledger line, so no VAT recorded'}</p>
                       <p className="text-slate-500" data-testid="payment-ledger-state">{tx ? `In your ledger: ${(tx.date || '').slice(0, 10)} · ${home} ${tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${tx.description ? ` · ${tx.description}` : ''}` : 'Not in your ledger'}{receipt ? ` · Receipt ${receipt.documentNumber}${receipt.status === 'cancelled' ? ' (voided)' : ''}` : ''}</p>
+                      {tx && feeNote(tx, home) && <p className="text-slate-500" data-testid="payment-fee-note">Received: {feeNote(tx, home)} (for reference; reports are unchanged)</p>}
                       {tx ? (
                         <button type="button" onClick={() => { setError(''); onUpdateData(unlinkPaymentFromLedger(data, doc.id, p.id)); }} className="text-xs text-slate-500 underline cursor-pointer">Unlink from this ledger line</button>
                       ) : linking === p.id ? (() => {

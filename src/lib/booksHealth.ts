@@ -1,3 +1,4 @@
+import { findPaymentLinkProposals } from './ledgerGaps';
 import type { CRMData } from '../types';
 import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
 import { latestUnfiledPeriod } from './vatFilings';
@@ -13,7 +14,7 @@ export interface HealthGap {
   detail: string;
   count: number;
   /** Specific records behind the gap, each with a way to open it. */
-  items?: { label: string; docId?: string }[];
+  items?: { label: string; docId?: string; canSplit?: boolean }[];
   action: { kind: 'fix'; label: string } | { kind: 'review'; label: string } | { kind: 'open'; label: string; tab: HealthTab };
 }
 
@@ -43,11 +44,18 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     detail: 'Part payments carry the whole invoice\'s VAT instead of their share. You see each line before anything changes.',
     action: { kind: 'review', label: 'Review the lines' } });
 
+  const unlinked = findPaymentLinkProposals(data, businessId);
+  if (unlinked.length) gaps.push({ id: 'paymentLinks', count: unlinked.length,
+    title: `${unlinked.length} payment${unlinked.length === 1 ? ' has' : 's have'} a Ledger line that isn't linked`,
+    detail: 'The Ledger line for the payment is there, but the payment window says there is none. Linking changes no amounts.',
+    items: unlinked.slice(0, 8).map(u => ({ label: `${u.number}: ${u.paymentDate} · ${u.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} → ${u.txDescription || 'Ledger line'}`, docId: u.docId })),
+    action: { kind: 'fix', label: 'Link them' } });
+
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,
     title: `${mismatch.length} invoice${mismatch.length === 1 ? '' : 's'} where the Ledger doesn't match what was received`,
     detail: 'The Ledger lines linked to the invoice add up to more or less than its payments. Check for a typo or a double entry.',
-    items: mismatch.map(m => ({ label: `${m.number}: Ledger ${m.currency} ${m.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs received ${m.currency} ${m.received.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: m.docId })),
+    items: mismatch.map(m => ({ label: `${m.number}: Ledger ${m.currency} ${m.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs received ${m.currency} ${m.received.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: m.docId, canSplit: m.kind === 'over' })),
     action: { kind: 'open', label: 'Open the first invoice', tab: 'billing' } });
 
   if (biz && (!biz.name?.trim() || !biz.address?.trim() || !(biz.tin?.trim() || data.userProfile?.tin?.trim()))) gaps.push({ id: 'details', count: 1,

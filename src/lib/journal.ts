@@ -1,3 +1,4 @@
+import { lineVat } from './vatTreatment';
 import type { CRMData, CRMDocument, ExpenseRecord, Transaction } from '../types';
 import { getDocumentHomeValues } from './currencies';
 import { resolveAccount, type MoneyAccount } from './accounts';
@@ -201,7 +202,7 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
       push({ id: `pay:${t.id}`, date: day(t.date), description: t.description || 'Payment received', source: { kind: 'payment', id: t.id, reference: t.referenceNumber }, lines });
       continue;
     }
-    const vat = t.vatAmount && t.vatAmount > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), t.vatAmount) : 0;
+    const vat = lineVat(t) > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), lineVat(t)) : 0;
     if (t.amount >= 0) push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || 'Money in', source: { kind: 'transaction', id: t.id },
       lines: [dr(acct, t.amount), cr(categoryAccount(t.category, true), t.amount - vat), cr('vat', vat)] });
     else push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || 'Money out', source: { kind: 'transaction', id: t.id },
@@ -231,6 +232,16 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     if (!linkedDocs.has(d.id)) {
       push({ id: `paid:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `Paid: invoice ${d.documentNumber}`, source: { kind: 'payment', id: d.id, reference: d.documentNumber },
         lines: [dr(cash({ method: d.paymentMethod, businessId: d.businessId }), left), cr('ar', left, d.id)] });
+      continue;
+    }
+    // A home-currency invoice has no exchange difference. If its payments are short of the invoice and no bank fee was
+    // recorded on them, the rest was paid but isn't in any account yet (for example received personally): it waits as
+    // "Money not assigned to an account" instead of being written off as a bank fee.
+    const homeCur = data.userProfile?.defaultCurrency || 'FJD';
+    const feeRecorded = txs.some(t => (t.documentId || '').split(',').map(x => x.trim()).includes(d.id) && (t.bankFee || 0) > 0);
+    if (left > 0 && (d.currency || homeCur) === homeCur && !feeRecorded) {
+      push({ id: `unassigned:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `Paid but not in an account: invoice ${d.documentNumber}`, source: { kind: 'adjustment', id: d.id, reference: d.documentNumber },
+        lines: [dr('cash:unassigned', left), cr('ar', left, d.id)] });
       continue;
     }
     push({ id: `settle:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `${left > 0 ? 'Fees or exchange difference' : 'Exchange gain'} on invoice ${d.documentNumber}`, source: { kind: 'adjustment', id: d.id, reference: d.documentNumber },

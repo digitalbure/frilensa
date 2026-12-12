@@ -125,3 +125,22 @@ export function chargeLabel(c: { name: string; rate: number; rateType?: 'percent
   const rate = c.rateType === 'flat' ? `$${c.rate}` : `${c.rate}%`;
   return c.name.includes(rate) ? c.name : `${c.name} (${rate})`;
 }
+
+/**
+ * How tax should be set when a saved document is opened for editing. A document saved without tax stays without tax:
+ * older ones carry no list of taxes, so "nothing listed" must not turn VAT back on. Only a document that really charged VAT
+ * (or listed its taxes) opens with tax on.
+ */
+export function taxStateForDoc(doc: Pick<CRMDocument, 'isTaxExempt' | 'appliedTaxes' | 'vatAmount' | 'total'>, taxSettingOn: boolean): { exempt: boolean; taxIds: string[] } {
+  if (!taxSettingOn || doc.isTaxExempt === true) return { exempt: true, taxIds: [] };
+  if (doc.appliedTaxes && doc.appliedTaxes.length > 0) return { exempt: false, taxIds: doc.appliedTaxes.map(t => t.id) };
+  if ((doc.vatAmount || 0) > 0) return { exempt: false, taxIds: ['ptax-1'] };
+  return { exempt: true, taxIds: [] };
+}
+
+/** The wording shown before a save that changes a document's total. Empty when the total is unchanged. */
+export function totalChangeMessage(oldTotal: number | undefined, newTotal: number, currency: string): string {
+  if (oldTotal === undefined || Math.abs(oldTotal - newTotal) < 0.005) return '';
+  const f = (n: number) => `${currency} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Total will change from ${f(oldTotal)} to ${f(newTotal)}.`;
+}

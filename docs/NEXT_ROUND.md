@@ -1,0 +1,22 @@
+# Unfinished from round 4 (for the next round)
+
+Phase 1 shipped in v4.66.0 (PR #5). Still open:
+
+1. **Item 1, matching:** match a Ledger line to a payment by *account*, and the checkbox list of candidate lines (today: amount, date window and the invoice number in the description).
+2. **Item 2, backfill:** backfill the *account* on older payments' Ledger lines (today "Link them" only joins the payment and the line).
+3. **Item 7, kept drafts:** only new invoices, quotes and receipts are kept. Not yet: other forms, the Ledger entry form, expense form, client form.
+4. **Item 11:** the exact "toggle the VAT setting" steps could not be reproduced; stale VAT on non-standard lines is fixed.
+5. **Phase 2, quotes (items 14 to 20)** and **Phase 3, UX (items 8, 21 to 26, 30; recheck 22; rest of 25)** not started.
+6. Item 29 is a read-only note only (by decision); no Ledger line for fees.
+7. Part D (own branch `claude/partd-bookkeeping`): quote tools (42) wait for the new quote statuses from phase 2.
+
+## Found while fixing SLEDIEN's data (Dec 12)
+
+1. **Books health "Add a Ledger line" saves immediately.** There is no confirm step; it added an unwanted FJD 8,167.50 line. It must show the line and ask first (the "Link them" fix already does).
+2. **Enter in a payment's date field saves the whole form.** Enter must not submit the payment editor from a single field.
+3. **Unlinking a payment, or deleting its linked Ledger line, resets the payment's account to "Not assigned".** The account should stay. The Unlink button also did nothing on #1003's old line.
+4. **INV-2026-1013 stayed flagged as missing although a linked 6,041.56 line existed.** (That line is tied to the invoice by `documentId` only, with no payment link; the missing-amount check and the payment link check disagree.)
+5. **The Owner's account summary shows FJD 0.00** because it doesn't read the "Paid or received by Jone personally" account.
+6. **Foreign-currency payments need an "FJD received" field** instead of the app's own rate (the new "One deposit, several invoices" screen does this; the single Record payment screen still uses the app's rate unless a net amount is typed).
+7. **Stale payment amounts.** After the data fix, INV #1002 and #1003's payments still hold the old estimated `amountHome` (8,167.50 and 7,425.00) while their Ledger lines hold the real 8,607.35 and 7,824.87. Client totals and "Collected" use the estimate; the journal shows the difference as an exchange gain. Editing a payment's Ledger line should update the payment's home amount, and client totals should prefer it.
+8. Seven payments still have an unlinked Ledger line (INV-2026-1013 Jul 3, -1012, -1011, -1010, -1009, -1005, -1006); "Link them" fixes these.

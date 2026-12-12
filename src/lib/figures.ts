@@ -1,3 +1,4 @@
+import { lineVat } from './vatTreatment';
 import type { CRMData, CRMDocument, ExpenseRecord, Business } from '../types';
 import { receivedIncome, getDocumentHomeValues } from './currencies';
 import { paymentsOf } from './documentPayments';
@@ -258,7 +259,7 @@ function incomeParts(c: Ctx) {
       const linked = tx.documentId && tx.documentId.split(',').some(id => paidDocIds.has(id.trim()));
       if (!linked && inRange(day(tx.date), c.period.from || '0000-00-00', c.period.to)) {
         records.push({ kind: 'ledger', id: tx.id, date: day(tx.date), label: `Ledger · ${tx.description}`, amount: r2(tx.netReceived ?? tx.amount) });
-        if (tx.vatAmount) outputVat += tx.vatAmount;
+        if (lineVat(tx)) outputVat += lineVat(tx);
       }
     }
   }
@@ -314,7 +315,7 @@ export function ledgerTotals(c: Ctx): LedgerTotals {
   // VAT as the journal reads it: VAT on money in is owed; VAT on money out counts only when it is marked claimable.
   const vatRecords: FigureRecord[] = [];
   for (const t of txs) {
-    const v = t.vatAmount && t.vatAmount > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), t.vatAmount) : 0;
+    const v = lineVat(t) > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), lineVat(t)) : 0;
     if (v > 0) vatRecords.push({ kind: 'ledger', id: t.id, date: day(t.date), label: `${t.amount > 0 ? 'VAT charged' : 'VAT claimable'} · ${t.description || ''}`.trim(), amount: t.amount > 0 ? v : -v });
   }
   const mi = make(c, 'ledger_in', 'Money in', 'ledger', moneyIn);
