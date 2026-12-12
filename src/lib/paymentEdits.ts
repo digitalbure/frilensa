@@ -11,6 +11,8 @@ export interface PaymentPatch {
   date?: string;
   /** This payment's new amount, in the invoice's currency. */
   amount?: number;
+  /** What actually reached the account in the home currency (foreign invoices): confirms the exchange rate for this payment. */
+  amountHome?: number;
   method?: string;
   reference?: string;
   /** The bank, cash or mobile money account the money went into ('' puts it back to "not assigned"). */
@@ -87,7 +89,9 @@ export function editPayment(data: CRMData, docId: string, paymentId: string, pat
   const docCur = doc.currency || home;
   const tx = ledgerEntryFor(data, doc, payment);
   const oldHome = payment.amountHome ?? (docCur === home ? payment.amount : tx ? tx.amount : payment.amount);
-  const newHome = docCur === home || payment.amount === 0 ? amount : round2(oldHome * (amount / payment.amount));
+  const newHome = docCur === home || payment.amount === 0 ? amount
+    : patch.amountHome !== undefined && Number.isFinite(Number(patch.amountHome)) && Number(patch.amountHome) > 0 ? round2(Number(patch.amountHome))
+    : round2(oldHome * (amount / payment.amount));
   const method = patch.method !== undefined ? patch.method : payment.method;
   const reference = patch.reference !== undefined ? patch.reference : payment.reference;
 
