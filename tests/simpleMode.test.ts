@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { effectiveViewMode, simpleTabVisible, plain, SIMPLE_TABS } from "../src/lib/simpleMode";
+import { effectiveViewMode, simpleTabVisible, plain, SIMPLE_TABS, viewModeForSetup } from "../src/lib/simpleMode";
 import { financeGroupsFor, financeTabFor } from "../src/lib/financeTabs";
 import { whoOwesMe, taxOwed, monthInOut } from "../src/lib/simpleHome";
 
@@ -53,4 +53,12 @@ assert.deepEqual([m.moneyIn, m.moneyOut], [400, 150], "this month only; owner fu
 const tax = taxOwed(data, "b1", "2026-12-10");
 assert.ok(tax && tax.amount === 125 && !tax.refund, JSON.stringify(tax));
 assert.equal(taxOwed({ ...data, userProfile: { enableTax: false } }, "b1", "2026-12-10"), null, "no VAT figure when VAT is off");
+// The setup wizard never chooses a mode for a business that already exists.
+assert.equal(viewModeForSetup({}), 'simple', 'a brand-new workspace starts in Simple mode');
+assert.equal(viewModeForSetup(null), 'simple');
+assert.equal(viewModeForSetup({ businesses: [{}] }), undefined, 'a workspace with a business keeps Accountant mode');
+assert.equal(viewModeForSetup({ onboardingCompleted: true }), undefined);
+assert.equal(viewModeForSetup({ userProfile: { onboardingCompleted: true } }), undefined);
+assert.equal(viewModeForSetup({ businesses: [{}], userProfile: { viewMode: 'accountant' } }), 'accountant', 'a chosen mode is kept');
+assert.equal(viewModeForSetup({ businesses: [{}], userProfile: { viewMode: 'simple' } }), 'simple');
 console.log("simpleMode ok");

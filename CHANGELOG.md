@@ -45,6 +45,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Check an account against your bank statement (Finance → Accounts → pick an account): load a CSV or paste the lines and Frilensa shows which statement lines are already in your books, suggests the match for each (same amount, nearest date), lists what is only on the bank's side, and compares the bank's closing balance with yours. Nothing is saved until you press Confirm, and confirming only notes the match; it never changes an amount. Each line of the account's activity now shows Matched or Not matched, and a match can be taken back.
 
+## [4.69.1] - 2026-12-12
+
+### Fixed
+- The setup wizard can no longer set Simple or Accountant mode on a business that already exists; only a brand-new workspace starts in Simple mode, and any mode already chosen is kept.
+- Fixes that change existing records in bulk (such as Home's "Link them" for payments) no longer disappear: every edit now marks the records it changed, so the next sync can't bring the older cloud copy back over them.
+- When the cloud refuses saves (for example when the database has reached its daily limit) the app now says so in a banner within about half a minute and keeps trying every minute, instead of showing "Saving…" forever. Your changes stay on your device and are sent when saves work again.
+- Fewer database writes: opening the app no longer re-saves every invoice and quote that is already up to date, switching tabs no longer saves when nothing changed, a save that changed nothing no longer rewrites your workspace, and saves can no longer pile up behind a slow one.
+- Fewer database writes from usage counting: a batch of usage events is one write instead of three, and the landing page counts visits in groups instead of one write per visit.
+
+### Added
+- `docs/FIRESTORE_MIGRATION.md`: step by step how to move to a database that is not free-tier, and how to find what is writing.
+
 ## [4.69.0] - 2026-12-12
 
 ### Added

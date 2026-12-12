@@ -165,6 +165,26 @@ await check('a payment keeps its account and home amount through save and reload
   assert.equal(p.amountHome, 10);
 });
 
+await check('opening the app and saving with nothing changed writes nothing', async () => {
+  // A fresh session (nothing remembered), as on every page load.
+  lib.setSharedWorkspace(null);
+  await lib.signInWithEmailAndPassword(lib.auth, email, 'secret123');
+  const loaded = (await lib.loadConsultantData()).data;
+  await lib.saveConsultantData(loaded); // settle: the first save after a load may tidy the head once
+  lib.setSharedWorkspace(null);
+  await wait(50);
+  const stamp = async () => ({
+    head: (await getRaw(`consultants/${uid}`)).updateTime,
+    docs: await records(uid, 'documents'), clients: await records(uid, 'clients'),
+    flat: Object.fromEntries(((await getRaw('documents')).documents || []).filter(d => d.name.includes(`/${uid}_`)).map(d => [d.name.split('/').pop(), d.updateTime]))
+  });
+  const before = await stamp();
+  const again = (await lib.loadConsultantData()).data;
+  await lib.saveConsultantData(again);
+  const after = await stamp();
+  assert.deepEqual(after, before, 'no record, flat copy or head was written');
+});
+
 for (const r of results) console.log(r.join('  '));
 const failed = results.filter(r => r[0] === 'FAIL').length;
 console.log(`\n${results.length - failed}/${results.length} sync checks passed`);
