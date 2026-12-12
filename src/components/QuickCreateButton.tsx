@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Plus, X, FileText, FileCheck2, UserPlus, Receipt } from 'lucide-react';
+import { Plus, X, FileText, FileCheck2, UserPlus, Receipt, ArrowDownToLine, Camera } from 'lucide-react';
 import { quickActions, quickCreateVisible, type QuickAction, type QuickId } from '../lib/quickCreate';
 
-const ICONS: Record<QuickId, typeof Plus> = { invoice: FileText, quote: FileCheck2, client: UserPlus, expense: Receipt };
+const ICONS: Record<QuickId, typeof Plus> = { invoice: FileText, quote: FileCheck2, client: UserPlus, expense: Receipt, 'money-in': ArrowDownToLine, receipt: Camera };
 
 interface Props {
   activeTab: string;

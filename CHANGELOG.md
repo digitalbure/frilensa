@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Paid invoices missing from your Ledger are flagged.** Finance → Ledger lists any paid or part-paid invoice that has no (or too little) Ledger entry and adds it when you press "Add entry". Nothing is added by itself.
 - **Books health on Home.** For the business you're working in, it lists what's missing in plain words (paid invoices not in the Ledger, payments showing too much VAT, incomplete business details, no money account, claimed VAT without a receipt, overdue invoices, an unfiled VAT period), each with one button. Fixes happen only after you confirm.
 - **The VAT return opens on the right period.** It starts on your current business and its latest VAT period not yet marked filed. Press "I've filed this period" once you have filed with FRCS (Frilensa doesn't file for you); it's only a note, and Undo reopens it.
+- **Quick add on your phone.** Home has three big buttons: Money in, Money out and Receipt photo. "Money in" and "Receipt photo" are also in the + New menu.
+- **Long lists show 50 at a time** (Ledger, expenses, invoices) with "Show more", so screens stay quick with thousands of records. Filters still search everything. Books health and the Ledger-gap check now run in milliseconds on thousands of invoices.
+- **A "Saving…" / "Changes not saved yet" note** appears while your changes are on their way to the cloud, so you can see when it's safe to close.
 - **Forms that respect what you typed.**
   - Dates can be typed as dd/mm/yyyy (also d/m/yy, dd-mm-yyyy, ddmmyyyy) in every date field. The calendar is still there.
   - Scanning a receipt now fills only empty fields. Where you already typed something, the scan's reading appears as a chip ("Use amount: 45.00") you can tap, or press "Keep mine".

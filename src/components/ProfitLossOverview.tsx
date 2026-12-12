@@ -1,6 +1,8 @@
 import { plural } from '../lib/plural';
 import FigureValue from './FigureValue';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { pageOf, PAGE_SIZE } from '../lib/paging';
+import ShowMore from './ShowMore';
 import { categoryChoices, paymentMethodChoices } from '../lib/choices';
 import { expenseRecords, income as incomeFigure, expenses as expensesFigure, profit as profitFigure, pnlVat, reimbursedCosts, periodLabel } from '../lib/figures';
 import React, { useState, useMemo, useRef } from 'react';
@@ -127,6 +129,7 @@ export default function ProfitLossOverview({
   const allCategories = useMemo(() => categoryChoices(allExpenses), [allExpenses]);
   const methodChoices = useMemo(() => paymentMethodChoices(allExpenses), [allExpenses]);
 
+  const [shownRows, setShownRows] = useState(PAGE_SIZE);
   const visibleExpenses = onlyMissingReceipt ? filteredExpenses.filter(e => !e.receiptImage) : filteredExpenses;
 
   return (
@@ -296,7 +299,7 @@ export default function ProfitLossOverview({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleExpenses.map((expense) => (
+                {pageOf<ExpenseRecord>(visibleExpenses, shownRows).map((expense) => (
                   <tr key={expense.id} className="h-14 hover:bg-slate-50">
                     <td className="px-4 py-2 text-slate-700 num whitespace-nowrap">{formatDate(expense.date)}</td>
                     <td className="px-4 py-2 max-w-[16rem]">
@@ -342,7 +345,8 @@ export default function ProfitLossOverview({
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              <ShowMore colSpan={9} shown={shownRows} total={visibleExpenses.length} onMore={() => setShownRows(n => n + PAGE_SIZE)} />
+</tbody>
             </table>
           </div>
         )}

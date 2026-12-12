@@ -147,6 +147,7 @@ export default function App() {
   const [cloudReady, setCloudReady] = useState(false);
   const cloudReadyRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'waiting' | 'saving'>('saved');
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeUidRef = useRef<string | null>(null);
   // Someone else's books opened by a team member (lib/team.ts); null for your own.
@@ -241,10 +242,13 @@ export default function App() {
       saveTimerRef.current = null;
     }
     if (!cloudReadyRef.current || !auth.currentUser) return;
+    setSaveState('saving');
     try {
       await saveConsultantData(crmDataRef.current);
       setSyncError(null);
+      if (!saveTimerRef.current) setSaveState('saved');
     } catch (err: any) {
+      setSaveState('waiting');
       console.warn('Cloud save failed:', err);
       setSyncError(err?.message?.includes('offline') || err?.code === 'unavailable'
         ? 'You are offline. Changes are kept on this device and will sync when you reconnect.'
@@ -254,6 +258,7 @@ export default function App() {
 
   const scheduleCloudSave = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    setSaveState('waiting');
     saveTimerRef.current = setTimeout(() => { flushCloudSave(); }, SAVE_DEBOUNCE_MS);
   }, [flushCloudSave]);
 
@@ -849,6 +854,12 @@ export default function App() {
           </div>
         )}
 
+        {saveState !== 'saved' && !syncError && (
+          <div role="status" aria-live="polite" className="fixed bottom-20 md:bottom-4 left-4 z-30 rounded-full bg-slate-900/90 text-white text-xs font-medium px-3 py-1.5 shadow-lg" data-testid="save-state">
+            {saveState === 'saving' ? 'Saving…' : 'Changes not saved yet'}
+          </div>
+        )}
+
         {/* Content Screens Router */}
         <main className="flex-1 md:overflow-y-auto pb-20 md:pb-8 bg-slate-50/70 smooth-scroll">
           <ScreenErrorBoundary key={activeTab} screen={activeTab} onGoHome={() => setActiveTab('dashboard')}>
@@ -858,6 +869,7 @@ export default function App() {
               onUpdateData={handleUpdateData}
               onNavigateToTab={handleNavigateWithAction}
               onManualCloudSync={handleManualCloudSync}
+              onQuickCreate={sharedBooks?.role === 'viewer' ? undefined : handleQuickCreate}
             />
           )}
 

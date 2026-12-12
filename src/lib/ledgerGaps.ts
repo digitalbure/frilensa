@@ -10,11 +10,11 @@ export interface LedgerGap { docId: string; number: string; client?: string; cur
 
 const ids = (t: Transaction) => (t.documentId || '').split(',').map(s => s.trim()).filter(Boolean);
 
-function gapFor(data: CRMData, d: CRMDocument): { missing: number; inLedger: number; paid: number } | null {
+function gapFor(data: CRMData, d: CRMDocument, byDoc?: Map<string, Transaction[]>): { missing: number; inLedger: number; paid: number } | null {
   if (d.type !== 'invoice' || (d.status !== 'paid' && d.status !== 'partial')) return null;
   const paid = round2(paymentsOf(d).reduce((s, p) => s + p.amount, 0));
   if (paid <= TOLERANCE) return null;
-  const linked = (data.transactions || []).filter(t => ids(t).includes(d.id) && t.category !== 'Provisional Tax Withheld');
+  const linked = (byDoc ? (byDoc.get(d.id) || []) : (data.transactions || []).filter(t => ids(t).includes(d.id))).filter(t => t.category !== 'Provisional Tax Withheld');
   // A ledger line that covers several invoices at once is left alone: how it is shared out is the owner's call.
   if (linked.some(t => ids(t).length > 1)) return null;
   const inLedger = round2(linked.reduce((s, t) => s + (t.originalAmount ?? t.amount), 0));
@@ -25,11 +25,15 @@ function gapFor(data: CRMData, d: CRMDocument): { missing: number; inLedger: num
 /** Paid or part-paid invoices whose payments are not (all) in the Ledger. */
 export function findLedgerGaps(data: CRMData, businessId?: string | null): LedgerGap[] {
   const out: LedgerGap[] = [];
+  // One pass over the Ledger, so thousands of invoices stay quick.
+  const byDoc = new Map<string, Transaction[]>();
+  for (const t of data.transactions || []) for (const id of ids(t)) { const l = byDoc.get(id); if (l) l.push(t); else byDoc.set(id, [t]); }
+  const clientName = new Map((data.clients || []).map(c => [c.id, c.name]));
   for (const d of data.documents || []) {
     if (businessId && d.businessId !== businessId) continue;
-    const g = gapFor(data, d);
+    const g = gapFor(data, d, byDoc);
     if (!g) continue;
-    out.push({ docId: d.id, number: d.documentNumber, client: data.clients.find(c => c.id === d.clientId)?.name, currency: d.currency || data.userProfile?.defaultCurrency || 'FJD',
+    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD',
       paid: g.paid, inLedger: g.inLedger, missing: g.missing, payments: paymentsOf(d).length });
   }
   return out;

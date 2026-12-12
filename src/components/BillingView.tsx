@@ -43,6 +43,8 @@ import { tradingAsLine } from '../lib/businessName';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { showToast } from '../lib/toast';
 import { restoreDocument, describeDocument } from '../lib/undoDelete';
+import { pageOf, PAGE_SIZE } from '../lib/paging';
+import ShowMore from './ShowMore';
 import { appConfirm, appAlert } from '../lib/appConfirm';
 import Card from './ui/Card';
 import Button from './ui/Button';
@@ -62,6 +64,7 @@ interface BillingViewProps {
 export default function BillingView({ data, onUpdateData, selectedDocId, onClearSelectedDocId }: BillingViewProps) {
   // The latest data, so an Undo a few seconds later restores on top of anything that changed since.
   const dataRef = useRef(data);
+  const [shownDocs, setShownDocs] = useState(PAGE_SIZE);
   dataRef.current = data;
   // Navigation & Filtering
   const [billingSubTab, setBillingSubTab] = useState<'documents' | 'retainers'>('documents');
@@ -1749,7 +1752,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-              {filteredDocuments.map((doc) => {
+              {pageOf(filteredDocuments, shownDocs).map((doc) => {
                 const client = data.clients.find(c => c.id === doc.clientId);
                 const todayStr = new Date().toISOString().split('T')[0];
                 const isOverdue = doc.type === 'invoice' && doc.status !== 'paid' && doc.status !== 'cancelled' && !!doc.dueDate && doc.dueDate < todayStr;
@@ -1868,7 +1871,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </tr>
                 );
               })}
-                </tbody>
+                <ShowMore colSpan={6} shown={shownDocs} total={filteredDocuments.length} onMore={() => setShownDocs(n => n + PAGE_SIZE)} />
+</tbody>
               </table>
               </div>
             </Card>

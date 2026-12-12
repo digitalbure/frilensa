@@ -2,6 +2,8 @@ import { plural } from '../lib/plural';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
+import { pageOf, PAGE_SIZE } from '../lib/paging';
+import ShowMore from './ShowMore';
 import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, withPaymentVatTreatment, isInvoicePaymentLine, treatmentOf, isEditableVatLine, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
 import React, { useState, useEffect, useMemo } from 'react';
 import { openUpgrade } from '../lib/billingClient';
@@ -71,6 +73,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [expenseModalMode, setExpenseModalMode] = useState<'manual' | 'camera_ocr'>('manual');
   useEffect(() => {
     if (launch === 'new-expense') { setEditingExpense(null); setExpenseModalMode('manual'); setShowExpenseModal(true); onLaunchHandled?.(); }
+    else if (launch === 'new-receipt') { setEditingExpense(null); setExpenseModalMode('camera_ocr'); setShowExpenseModal(true); onLaunchHandled?.(); }
+    else if (launch === 'money-in') { setActiveSubTab('ledger'); setManualType('income'); setShowAddManual(true); onLaunchHandled?.(); }
     else if (launch?.startsWith('finance:')) { setActiveSubTab(cleanFinanceTab(launch.slice(8))); onLaunchHandled?.(); }
   }, [launch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -868,6 +872,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   };
 
   // Filter Transactions logic
+  const [shownLedger, setShownLedger] = useState(PAGE_SIZE);
   const filteredLedger = transactions.filter(t => {
     const matchesSearch = t.description.toLowerCase().includes(ledgerSearch.toLowerCase()) || 
                           t.category.toLowerCase().includes(ledgerSearch.toLowerCase()) ||
@@ -2034,7 +2039,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                     <p className="text-[8.5px] max-w-[200px] mx-auto leading-normal mt-0.5">Import a statement or tap Add entry above.</p>
                   </div>
                 ) : (
-                  filteredLedger.map((tx) => (
+                  <>{pageOf(filteredLedger, shownLedger).map((tx) => (
                     <div 
                       key={tx.id} 
                       className={`p-3.5 flex items-start gap-3 hover:bg-zinc-50 transition-all group ${
@@ -2104,7 +2109,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
-                  ))
+                  ))}
+                  <ShowMore shown={shownLedger} total={filteredLedger.length} onMore={() => setShownLedger(n => n + PAGE_SIZE)} /></>
                 )}
               </div>
             </div>

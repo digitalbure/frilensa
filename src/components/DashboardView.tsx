@@ -3,6 +3,7 @@ import { allowAnother } from '../lib/billingClient';
 import FigureValue from './FigureValue';
 import RateReviewCard from './RateReviewCard';
 import BooksHealthCard from './BooksHealthCard';
+import { QUICK_ACTIONS, type QuickAction } from '../lib/quickCreate';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { collected as collectedFigure, outstanding as outstandingFigure, pnlVat, periodLabel } from '../lib/figures';
 import InboxPanel from './InboxPanel';
@@ -36,9 +37,11 @@ interface DashboardViewProps {
   onUpdateData: (newData: CRMData) => void;
   onNavigateToTab: (tab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings', selectedDocId?: string) => void;
   onManualCloudSync?: () => Promise<void>;
+  /** One-tap starts for the things people add most (money in, money out, receipt photo). */
+  onQuickCreate?: (a: QuickAction) => void;
 }
 
-export default function DashboardView({ data, onUpdateData, onNavigateToTab, onManualCloudSync }: DashboardViewProps) {
+export default function DashboardView({ data, onUpdateData, onNavigateToTab, onManualCloudSync, onQuickCreate }: DashboardViewProps) {
   const [isSyncing, setIsSyncing] = useState(false);
   const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget);
   const [syncSuccess, setSyncSuccess] = useState(false);
@@ -481,6 +484,19 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       <FirstWeekCard data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />
 
       {/* Client actions waiting on the consultant */}
+      {onQuickCreate && (
+        <div className="md:hidden grid grid-cols-3 gap-2" data-testid="home-quick-add">
+          {(['money-in', 'expense', 'receipt'] as const).map(id => {
+            const a = QUICK_ACTIONS.find(x => x.id === id)!;
+            return (
+              <button key={id} type="button" onClick={() => onQuickCreate(a)}
+                className="h-14 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-800 active:bg-slate-50 cursor-pointer">
+                {id === 'expense' ? 'Money out' : a.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={tab => onNavigateToTab(tab)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}
