@@ -9,7 +9,7 @@ import {
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 
 // Finance → Contractors: people a business pays for services, provisional tax (PT) withheld from them,
 // the monthly PT summary for FRCS, and certificates. Also the PT clients withheld from this business.
@@ -30,7 +30,7 @@ const label = 'block text-[10px] font-extrabold uppercase tracking-wider text-zi
 
 function openPrintable(title: string, body: string) {
   const win = window.open('', '_blank');
-  if (!win) { alert('Allow pop-ups to open the certificate.'); return; }
+  if (!win) { void appAlert('Allow pop-ups to open the certificate.'); return; }
   win.document.open();
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;max-width:680px;margin:32px auto;padding:0 16px;font-size:14px}

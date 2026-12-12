@@ -20,7 +20,7 @@ import { documentDefaults } from '../lib/documentTerms';
 import { recalcDocumentTotals } from '../lib/invoiceTotals';
 import { suggestDocumentNumber } from '../lib/documentNumbers';
 import { generateShareToken } from '../lib/documentLinks';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 
 interface ProjectsViewProps {
   data: CRMData;
@@ -473,7 +473,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     const sumCost = currentSections.reduce((sum, s) => sum + s.cost, 0);
 
     if (sumCost === 0) {
-      alert("Add scope sections with a cost first.");
+      void appAlert("Add scope sections with a cost first.");
       return;
     }
 
@@ -531,11 +531,11 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
         });
         setAiScopePrompt('');
       } else {
-        alert("The AI couldn't suggest scope sections for this. Try a more specific description.");
+        void appAlert("The AI couldn't suggest scope sections for this. Try a more specific description.");
       }
     } catch (e) {
       console.error("AI Scope Generation failed", e);
-      alert("Couldn't reach the AI to draft a scope. Check your connection and try again.");
+      void appAlert("Couldn't reach the AI to draft a scope. Check your connection and try again.");
     } finally {
       setIsAiGeneratingScope(false);
     }
@@ -545,7 +545,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     if (!selectedProject) return;
     const sections = selectedProject.scopeSections || [];
     if (sections.length === 0) {
-      alert("Add at least one scope section first.");
+      void appAlert("Add at least one scope section first.");
       return;
     }
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { appAlert } from '../../lib/appConfirm';
 import { MessageCircle, Printer, Smartphone } from 'lucide-react';
 import type { CRMData, Client } from '../../types';
 import { buildJournal } from '../../lib/journal';
@@ -27,7 +28,7 @@ export default function ClientStatementTab({ data, client }: { data: CRMData; cl
 
   const print = () => {
     const win = window.open('', '_blank');
-    if (!win) return alert('Allow pop-ups to print the statement.');
+    if (!win) return void appAlert('Allow pop-ups to print the statement.');
     const row = (cells: string[], cls = '') => `<tr class="${cls}">${cells.map((c, i) => `<td class="${i >= 4 ? 'n' : ''}">${c}</td>`).join('')}</tr>`;
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Statement – ${esc(client.name)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:28px;font-size:12px}h1{font-size:20px;margin:0}.top{display:flex;justify-content:space-between;gap:24px}

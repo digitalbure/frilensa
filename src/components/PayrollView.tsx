@@ -8,7 +8,7 @@ import {
 } from '../lib/payroll';
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 
 // Finance → Payroll: employees, pay runs with PAYE and FNPF, payslips, the monthly PAYE and FNPF totals
 // with due dates, and each employee's tax withholding certificate for the year.
@@ -26,7 +26,7 @@ const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`)
 
 function openPrintable(title: string, body: string) {
   const win = window.open('', '_blank');
-  if (!win) { alert('Allow pop-ups to open the payslip.'); return; }
+  if (!win) { void appAlert('Allow pop-ups to open the payslip.'); return; }
   win.document.open();
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;max-width:680px;margin:32px auto;padding:0 16px;font-size:14px}

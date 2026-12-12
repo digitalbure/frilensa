@@ -1,4 +1,5 @@
 import { applyAiCategories } from '../lib/statementImport';
+import { appAlert } from '../lib/appConfirm';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import {
@@ -168,7 +169,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     const rowsToImport = editableRows.filter((_, idx) => selectedIndices.has(idx));
     if (rowsToImport.length === 0) {
       if (duplicateCount > 0 && selectedIndices.size === 0) {
-        alert('Every row is already in your ledger, so none are ticked. Tick the rows you want, or click "Select all anyway" to import them all.');
+        void appAlert('Every row is already in your ledger, so none are ticked. Tick the rows you want, or click "Select all anyway" to import them all.');
       }
       return;
     }

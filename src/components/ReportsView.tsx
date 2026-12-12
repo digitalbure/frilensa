@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { appAlert } from '../lib/appConfirm';
 import { Download, FileBarChart, Printer } from 'lucide-react';
 import type { CRMData } from '../types';
 import { buildJournal } from '../lib/journal';
@@ -132,7 +133,7 @@ export default function ReportsView({ data }: { data: CRMData }) {
   };
   const print = () => {
     const win = window.open('', '_blank');
-    if (!win) return alert('Allow pop-ups to print the report.');
+    if (!win) return void appAlert('Allow pop-ups to print the report.');
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(table.title)}</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:24px;font-size:12px}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}
 th,td{padding:5px 6px;border-bottom:1px solid #e2e8f0;text-align:left}th{font-size:10px;text-transform:uppercase;color:#64748b}.n{text-align:right;font-variant-numeric:tabular-nums}

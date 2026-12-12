@@ -6,7 +6,7 @@ import {
   type BillDetails, type BillStatus, type Supplier
 } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert, appPrompt } from '../lib/appConfirm';
 
 // Finance → Bills: bills from suppliers that you pay later (in full or in parts), and the supplier list.
 
@@ -73,14 +73,14 @@ export default function BillsView({ data, onUpdateData }: Props) {
     if (!(await appConfirm(`Remove ${s.name}? Their bills stay, under the name "${s.name}".`))) return;
     onUpdateData({ ...data, suppliers: (data.suppliers || []).filter(x => x.id !== s.id) });
   };
-  const voidBill = (b: Bill) => {
-    if (billPaid(b) > 0) { alert('This bill has payments. A paid or part-paid bill can\'t be voided; ask the supplier for a credit instead.'); return; }
-    const reason = prompt('Why is this bill void? (For example: entered twice, or cancelled by the supplier)');
+  const voidBill = async (b: Bill) => {
+    if (billPaid(b) > 0) { void appAlert('This bill has payments. A paid or part-paid bill can\'t be voided; ask the supplier for a credit instead.'); return; }
+    const reason = await appPrompt('Why is this bill void? (For example: entered twice, or cancelled by the supplier)', { title: 'Void this bill', required: true, confirmLabel: 'Void bill' });
     if (!reason?.trim()) return;
     onSaveExpense({ ...b, bill: { ...b.bill, voided: { date: now, reason: reason.trim().slice(0, 200) } } });
   };
   const deleteBill = async (b: Bill) => {
-    if (billPaid(b) > 0) { alert('This bill has payments recorded. Void it instead, or delete the payments first.'); return; }
+    if (billPaid(b) > 0) { void appAlert('This bill has payments recorded. Void it instead, or delete the payments first.'); return; }
     if (!(await appConfirm('Delete this bill?'))) return;
     onUpdateData({ ...data, expenses: (data.expenses || []).filter(e => e.id !== b.id), transactions: (data.transactions || []).filter(t => t.id !== b.id && t.expenseId !== b.id) });
   };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
 import { allowAnother } from '../lib/billingClient';
@@ -41,7 +41,9 @@ import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
 import { depositFor } from '../lib/bookings';
 import { tradingAsLine } from '../lib/businessName';
 import DocAdjustmentRows from './DocAdjustmentRows';
-import { appConfirm } from '../lib/appConfirm';
+import { showToast } from '../lib/toast';
+import { restoreDocument, describeDocument } from '../lib/undoDelete';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 import Card from './ui/Card';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
@@ -58,6 +60,9 @@ interface BillingViewProps {
 }
 
 export default function BillingView({ data, onUpdateData, selectedDocId, onClearSelectedDocId }: BillingViewProps) {
+  // The latest data, so an Undo a few seconds later restores on top of anything that changed since.
+  const dataRef = useRef(data);
+  dataRef.current = data;
   // Navigation & Filtering
   const [billingSubTab, setBillingSubTab] = useState<'documents' | 'retainers'>('documents');
   const [filterType, setFilterType] = useState<'all' | 'quote' | 'invoice' | 'receipt' | 'credit_note'>('all');
@@ -686,7 +691,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Delete Document
   const handleDeleteDoc = async (id: string) => {
-    if ((await appConfirm('Delete this document? This can\'t be undone.'))) {
+    const doc = data.documents.find(d => d.id === id);
+    const label = doc ? describeDocument(doc, data.userProfile.defaultCurrency) : 'this document';
+    if ((await appConfirm(`Delete ${label}? You can undo it for a few seconds afterwards.`))) {
+      const before = data;
       const updatedDocs = data.documents.filter(d => d.id !== id);
       onUpdateData({
         ...data,
@@ -695,6 +703,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         expenses: linkBilledExpenses(data.expenses || [], id, null)
       });
       setSelectedDoc(null);
+      if (doc) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreDocument(dataRef.current, doc, before)) });
     }
   };
 
@@ -1001,7 +1010,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const items = liveItems;
     if (draftLine) { setItems(items); stopEditingLine(); }
     if (!clientId || items.length === 0) {
-      alert('Choose a client and add at least one line item.');
+      void appAlert('Choose a client and add at least one line item.');
       return;
     }
     // A new invoice counts towards the plan's invoices this month.
@@ -1372,7 +1381,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const retItems = liveRetItems;
     if (draftLine) { setRetItems(retItems); stopEditingLine(); }
     if (!retClientId || !retProjectName || retItems.length === 0) {
-      alert('Choose a client, enter a retainer name and add at least one line item.');
+      void appAlert('Choose a client, enter a retainer name and add at least one line item.');
       return;
     }
 
@@ -2697,7 +2706,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 VAT
                               </label>
                               {it.receiptFileId
-                                ? <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => alert(err.message))} className="text-xs font-bold text-sky-700 underline cursor-pointer">Receipt</button>
+                                ? <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => void appAlert(err.message))} className="text-xs font-bold text-sky-700 underline cursor-pointer">Receipt</button>
                                 : <span className="text-xs text-amber-700">No receipt</span>}
                             </span>
                           )}
@@ -3381,7 +3390,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                             <span className="text-[9.5px] text-slate-400 block">
                               <span className="font-bold text-amber-800">Reimbursable{it.taxable ? '' : ', no VAT'}</span>
                               {it.description ? ` · ${it.description}` : ''}
-                              {it.receiptFileId && <> · <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => alert(err.message))} className="underline text-sky-700 cursor-pointer">receipt</button></>}
+                              {it.receiptFileId && <> · <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => void appAlert(err.message))} className="underline text-sky-700 cursor-pointer">receipt</button></>}
                             </span>
                           ) : (
                             <span className="text-[9.5px] text-slate-400">{it.quantity} x {selectedDoc.currency || data.userProfile.defaultCurrency} ${it.rate}</span>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { appAlert } from '../lib/appConfirm';
 import { Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, Star, X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { ACCOUNT_KINDS, cleanAccount, suggestedMatchWords, type AccountKind, type MoneyAccount } from '../lib/accounts';
@@ -40,7 +41,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
     if (!entry || !accountId) return;
     const next = assignEntryAccount(data, entry, accountId);
     if (next) { onUpdateData(next); trackAction('money_entry_assigned'); }
-    else alert('This payment follows its payment method. Add the method\'s name (for example "M-PAiSA") to the account\'s payment methods instead.');
+    else void appAlert('This payment follows its payment method. Add the method\'s name (for example "M-PAiSA") to the account\'s payment methods instead.');
   };
 
   return (

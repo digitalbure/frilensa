@@ -5,7 +5,7 @@ import ListingForm, { bodyFrom, draftFrom, type ListingDraft } from './ListingFo
 import { brandAdmin, fetchBrands, fjd, money, prepareLogo, priceLabel, type Brand, type MarketListing } from '../../lib/marketplace';
 import { categoryName } from '../../lib/marketplaceTaxonomy';
 import { quoteDetails, type RentalQuote } from '../../lib/marketplaceRental';
-import { appConfirm } from '../../lib/appConfirm';
+import { appConfirm, appPrompt } from '../../lib/appConfirm';
 
 interface AgentRequest {
   id: string; listingId: string; listingTitle: string; providerName: string; mode: string;
@@ -43,7 +43,7 @@ export default function AdminMarketplaceView({ showToast }: { showToast: (msg: s
   const review = async (l: MarketListing, status: 'live' | 'hidden' | 'rejected') => {
     let rejectReason = '';
     if (status === 'rejected') {
-      const reason = prompt('Why isn’t it approved? The seller sees this.', 'Please add clear photos and a price.');
+      const reason = await appPrompt('Why isn’t it approved? The seller sees this.', { title: 'Not approved', defaultValue: 'Please add clear photos and a price.', confirmLabel: 'Send' });
       if (reason === null) return;
       rejectReason = reason;
     }

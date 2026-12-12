@@ -13,7 +13,7 @@ import { uploadFile, openOwnFile } from '../lib/files';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
 import DateInput from './DateInput';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 import Button from './ui/Button';
 
 interface ExpenseLoggingModalProps {
@@ -543,7 +543,7 @@ export default function ExpenseLoggingModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vendor.trim() || !amount || parseFloat(amount) <= 0) {
-      alert('Enter a vendor and an amount above zero.');
+      void appAlert('Enter a vendor and an amount above zero.');
       return;
     }
 
@@ -1436,7 +1436,7 @@ export default function ExpenseLoggingModal({
                 <span className="text-xs text-emerald-600 font-bold block">Receipt saved</span>
               </div>
               <div className="flex gap-1 shrink-0">
-                <button type="button" onClick={() => openOwnFile(receiptFile.id).catch(err => alert(err.message))} className="text-sky-700 text-xs font-bold px-2 py-1 cursor-pointer">View</button>
+                <button type="button" onClick={() => openOwnFile(receiptFile.id).catch(err => void appAlert(err.message))} className="text-sky-700 text-xs font-bold px-2 py-1 cursor-pointer">View</button>
                 <button type="button" onClick={() => setReceiptFile(null)} className="text-rose-600 hover:text-rose-700 text-xs font-bold px-2 py-1 cursor-pointer">Remove</button>
               </div>
             </div>

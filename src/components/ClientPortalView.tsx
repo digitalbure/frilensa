@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { appAlert } from '../lib/appConfirm';
 import PayNowPanel from './PayNowPanel';
 import { tradingAsLine } from '../lib/businessName';
 import { motion, AnimatePresence } from 'motion/react';
@@ -916,7 +917,7 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
                             {item.kind === 'reimbursement' && (
                               <span className="text-[9px] text-amber-800 font-semibold block">
                                 Reimbursable expense{item.taxable ? '' : ', no VAT'}
-                                {item.receiptFileId && <> · <button type="button" onClick={() => openPortalFile(session, selectedDoc.id, item.receiptFileId).catch((err: any) => alert(err.message))} className="underline text-sky-700 cursor-pointer">View receipt</button></>}
+                                {item.receiptFileId && <> · <button type="button" onClick={() => openPortalFile(session, selectedDoc.id, item.receiptFileId).catch((err: any) => void appAlert(err.message))} className="underline text-sky-700 cursor-pointer">View receipt</button></>}
                               </span>
                             )}
                             {item.description && <span className="text-[8.5px] text-zinc-400 block truncate">{item.description}</span>}

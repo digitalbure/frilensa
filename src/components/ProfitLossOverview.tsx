@@ -2,7 +2,9 @@ import { plural } from '../lib/plural';
 import FigureValue from './FigureValue';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { expenseRecords, income as incomeFigure, expenses as expensesFigure, profit as profitFigure, pnlVat, reimbursedCosts, periodLabel } from '../lib/figures';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { showToast } from '../lib/toast';
+import { restoreExpense, describeExpense } from '../lib/undoDelete';
 import { claimableOf, claimableVatOf, isOwnerLine } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -102,21 +104,23 @@ export default function ProfitLossOverview({
   }, [incomeFig, expensesFig, profitFig, vatFig, reimbursedAmt, inPeriodOnly, periodState.period]);
 
   // Handle Delete Expense
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const handleDeleteExpense = async (id: string) => {
     const target = (data.expenses || []).find(e => e.id === id);
-    if (!(await appConfirm(target?.bill?.payments?.length ? 'Delete this bill and the payments recorded against it?' : 'Delete this expense?'))) return;
+    const label = target ? describeExpense(target, data.userProfile?.defaultCurrency || 'FJD') : 'this expense';
+    const question = target?.bill?.payments?.length
+      ? `Delete the bill ${label} and the payments recorded against it? You can undo it for a few seconds afterwards.`
+      : `Delete ${label}? You can undo it for a few seconds afterwards.`;
+    if (!(await appConfirm(question))) return;
 
-    // Update data.expenses
-    const updatedExpenses = (data.expenses || []).filter(e => e.id !== id);
-
-    // Also clean from data.transactions if present
-    const updatedTransactions = (data.transactions || []).filter(t => t.id !== id && t.expenseId !== id);
-
+    const removedTx = (data.transactions || []).filter(t => t.id === id || t.expenseId === id);
     onUpdateData({
       ...data,
-      expenses: updatedExpenses,
-      transactions: updatedTransactions
+      expenses: (data.expenses || []).filter(e => e.id !== id),
+      transactions: (data.transactions || []).filter(t => t.id !== id && t.expenseId !== id)
     });
+    if (target) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreExpense(dataRef.current, target, removedTx)) });
   };
 
   const allCategories = [

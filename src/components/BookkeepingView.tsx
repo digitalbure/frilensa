@@ -34,7 +34,7 @@ import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } 
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
 import { optionsWithCurrent, matchOption } from '../lib/formOptions';
-import { appConfirm } from '../lib/appConfirm';
+import { appConfirm, appAlert } from '../lib/appConfirm';
 import FigureValue from './FigureValue';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { ledgerTotals, vatComparison } from '../lib/figures';
@@ -353,7 +353,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       setReviewQueue(prev => [ocrItem, ...prev]);
     } catch (e: any) {
       console.error('OCR failed:', e);
-      alert("Couldn't read this document: " + (e.message || 'check the file or enter the details yourself.'));
+      void appAlert("Couldn't read this document: " + (e.message || 'check the file or enter the details yourself.'));
     } finally {
       setIsClassifying(false);
     }

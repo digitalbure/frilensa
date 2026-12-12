@@ -9,7 +9,11 @@ export interface ConfirmRequest {
   confirmLabel: string;
   cancelLabel: string;
   danger: boolean;
-  resolve: (ok: boolean) => void;
+  /** A notice has one button (OK) and answers nothing. */
+  notice?: boolean;
+  /** A question with a text answer (replaces the browser's prompt box). */
+  prompt?: { label: string; defaultValue: string; required: boolean };
+  resolve: (ok: boolean, text?: string) => void;
 }
 export interface ConfirmOptions { title?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }
 
@@ -38,5 +42,25 @@ export function appConfirm(message: string, options: ConfirmOptions = {}): Promi
   return new Promise<boolean>(resolve => {
     if (!listener) { resolve(false); return; }
     listener({ id: nextId++, message, ...confirmWording(message, options), resolve });
+  });
+}
+
+/** The app's own notice, replacing the browser's alert(). Resolves when the person presses OK (or Escape). */
+export function appAlert(message: string, options: { title?: string; okLabel?: string } = {}): Promise<void> {
+  return new Promise<void>(resolve => {
+    if (!listener) { resolve(); return; }
+    listener({ id: nextId++, message, title: options.title ?? 'Please note', confirmLabel: options.okLabel ?? 'OK', cancelLabel: '', danger: false, notice: true, resolve: () => resolve() });
+  });
+}
+
+/** The app's own text question, replacing the browser's prompt(). Resolves the typed text, or null if cancelled. */
+export function appPrompt(message: string, options: { title?: string; defaultValue?: string; label?: string; confirmLabel?: string; required?: boolean } = {}): Promise<string | null> {
+  return new Promise<string | null>(resolve => {
+    if (!listener) { resolve(null); return; }
+    listener({
+      id: nextId++, message, title: options.title ?? 'Please answer', confirmLabel: options.confirmLabel ?? 'Continue', cancelLabel: 'Cancel', danger: false,
+      prompt: { label: options.label ?? 'Your answer', defaultValue: options.defaultValue ?? '', required: options.required ?? false },
+      resolve: (ok, text) => resolve(ok ? (text ?? '') : null)
+    });
   });
 }
