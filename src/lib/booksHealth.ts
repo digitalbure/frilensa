@@ -1,4 +1,4 @@
-import { findPaymentLinkProposals } from './ledgerGaps';
+import { findPaymentLinkProposals, findHomeAmountDifferences } from './ledgerGaps';
 import type { CRMData } from '../types';
 import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
 import { latestUnfiledPeriod } from './vatFilings';
@@ -30,7 +30,8 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
   const ledger = allGaps.filter(g => !g.matches.length);
   if (ledger.length) gaps.push({ id: 'ledger', count: ledger.length,
     title: `${ledger.length} paid invoice${ledger.length === 1 ? ' is' : 's are'} not in your Ledger`,
-    detail: 'The money is recorded as received but your balances and reports leave it out.',
+    detail: 'The money is recorded as received but your balances and reports leave it out. Each line below shows what the invoice\'s payments add up to and what the Ledger holds for it.',
+    items: ledger.slice(0, 8).map(g => ({ label: `${g.number}${g.client ? ` · ${g.client}` : ''}: paid ${g.currency} ${g.paid.toLocaleString('en-US', { minimumFractionDigits: 2 })}, in the Ledger ${g.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: g.docId })),
     action: { kind: 'fix', label: ledger.length === 1 ? 'Add it to the Ledger' : `Add all ${ledger.length} to the Ledger` } });
   if (withMatch.length) gaps.push({ id: 'ledgerMatch', count: withMatch.length,
     title: `${withMatch.length} paid invoice${withMatch.length === 1 ? ' may' : 's may'} already be in your Ledger`,
@@ -50,6 +51,13 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     detail: 'The Ledger line for the payment is there, but the payment window says there is none. Linking changes no amounts.',
     items: unlinked.slice(0, 8).map(u => ({ label: `${u.number}: ${u.paymentDate} · ${u.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} → ${u.txDescription || 'Ledger line'}`, docId: u.docId })),
     action: { kind: 'fix', label: 'Link them' } });
+
+  const homeDiff = findHomeAmountDifferences(data, businessId);
+  if (homeDiff.length) gaps.push({ id: 'homeAmounts', count: homeDiff.length,
+    title: `${homeDiff.length} payment${homeDiff.length === 1 ? ' shows' : 's show'} a different amount from ${homeDiff.length === 1 ? 'its' : 'their'} Ledger line`,
+    detail: 'The Ledger line is what reached the account. Client totals and Collected use it, so fix the payment to match. You see each one first.',
+    items: homeDiff.slice(0, 8).map(h => ({ label: `${h.number}: payment ${h.onPayment.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs Ledger ${h.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: h.docId })),
+    action: { kind: 'review', label: 'Review the amounts' } });
 
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,

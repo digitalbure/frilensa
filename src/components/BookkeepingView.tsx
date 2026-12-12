@@ -1,4 +1,5 @@
 import { plural } from '../lib/plural';
+import { noEnterSubmit } from '../lib/enterGuard';
 import { feeNote } from '../lib/paymentFee';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
@@ -35,6 +36,7 @@ import { BankStatementImportModal } from './BankStatementImportModal';
 import { DuplicateAuditModal } from './DuplicateAuditModal';
 import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
+import { keepPaymentAccounts } from '../lib/ledgerGaps';
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
 import { optionsWithCurrent, matchOption } from '../lib/formOptions';
@@ -863,8 +865,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         updated,
         `Removed entry of FJD $${Math.abs(txToDelete?.amount || 0).toFixed(2)}`
       );
+      // A payment keeps the account its Ledger line was in.
       onUpdateData({
-        ...data,
+        ...keepPaymentAccounts(data, [id]),
         transactions: updated
       });
       triggerUndoToast(
@@ -1832,7 +1835,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                 {/* Manual Log Inputs collapsible */}
                 {showAddManual && (
-                  <form onSubmit={handleAddManualTransaction} className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-3 text-zinc-800 animate-fade-in">
+                  <form onKeyDown={noEnterSubmit} onSubmit={handleAddManualTransaction} className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-3 text-zinc-800 animate-fade-in">
                     <span className="text-[9px] font-black uppercase text-zinc-400 tracking-wider block">Add ledger entry</span>
                     
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

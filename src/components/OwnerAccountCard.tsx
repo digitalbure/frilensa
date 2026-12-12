@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import type { CRMData } from '../types';
 import { OWNER_ENTRY_LABEL, makeOwnerEntry, ownerAccountOf, type OwnerEntryKind } from '../lib/expenseUse';
+import { appConfirm } from '../lib/appConfirm';
 import { trackAction } from '../lib/analytics';
 
 const money = (n: number, cur: string) => `${cur} ${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -17,6 +18,15 @@ export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData
   const [note, setNote] = useState('');
   const [accountId, setAccountId] = useState('');
   const accounts = (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === businessId));
+
+  // Accounts marked as the owner's own, and the unmarked ones that look like it (named "…personally") for the owner to mark.
+  const ownerAccounts = accounts.filter(a => a.personal);
+  const looksPersonal = accounts.filter(a => !a.personal && /\b(personal|personally|my own|owner)\b/i.test(a.name));
+  const perAccount = ownerAccounts.map(a => {
+    const lines = (data.transactions || []).filter(t => t.accountId === a.id);
+    return { id: a.id, name: a.name, received: lines.reduce((s, t) => s + (t.amount > 0 ? t.amount : 0), 0), paid: lines.reduce((s, t) => s + (t.amount < 0 ? -t.amount : 0), 0) };
+  });
+  const markOwn = async (id: string) => { if (!(await appConfirm('Mark this account as your own money? Costs paid from it count as money you put into the business, and money received into it counts as money you hold for the business. No Ledger line changes; you can undo this in Finance → Accounts.', { confirmLabel: 'Mark as mine', danger: false, title: 'Mark as your own account' }))) return; onUpdateData({ ...data, bankAccounts: (data.bankAccounts || []).map(a => a.id === id ? { ...a, personal: true, isDefault: false } : a) }); };
 
   const add = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +55,17 @@ export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Put in / repaid</div><div className="font-mono">{money(acct.funded, cur)} / {money(acct.repaid, cur)}</div></div>
         <div className="rounded-lg bg-zinc-50 p-2"><div className="text-zinc-500">Drawings</div><div className="font-mono">{money(acct.drawings, cur)}</div></div>
       </div>
+      {perAccount.length > 0 && (
+        <ul className="text-[11px] text-zinc-700 space-y-0.5" data-testid="owner-account-accounts">
+          {perAccount.map(a => <li key={a.id}><span className="font-semibold">{a.name}</span>: received {money(a.received, cur)}, paid {money(a.paid, cur)}</li>)}
+        </ul>
+      )}
+      {looksPersonal.map(a => (
+        <div key={a.id} className="text-[11px] rounded-lg border border-amber-200 bg-amber-50 p-2 flex items-center justify-between gap-2" data-testid="owner-account-suggest">
+          <span>“{a.name}” is not marked as your own money, so the Owner's account leaves it out.</span>
+          <button type="button" onClick={() => markOwn(a.id)} className="shrink-0 px-2 py-1 rounded-lg bg-zinc-900 text-white font-bold cursor-pointer">Mark as mine</button>
+        </div>
+      ))}
       <div className="flex flex-wrap gap-1.5">
         {(['funding', 'repayment', 'drawing'] as OwnerEntryKind[]).map(k => (
           <button key={k} type="button" onClick={() => setKind(kind === k ? null : k)}

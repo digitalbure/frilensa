@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { noEnterSubmit } from '../lib/enterGuard';
 import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Ban, Pencil, Plus, Receipt, Trash2, Truck, Wallet, X } from 'lucide-react';
 import type { CRMData, ExpenseRecord } from '../types';
@@ -294,7 +295,7 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
 
   return (
     <Modal title={existing ? 'Edit bill' : 'Add bill'} onClose={onCancel}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onKeyDown={noEnterSubmit} onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2"><label className={label} htmlFor="bill-supplier">Supplier *</label>
             <select id="bill-supplier" className={input} value={supplierId} onChange={e => pickSupplier(e.target.value)}>
@@ -333,7 +334,7 @@ function PayForm({ records, bill, accounts, onCancel, onSave }: { bill: Bill; ac
   const [problem, setProblem] = useState('');
   return (
     <Modal title={`Pay ${bill.vendor}${bill.bill.number ? ` (${bill.bill.number})` : ''}`} onClose={onCancel}>
-      <form onSubmit={e => { e.preventDefault(); const r = payBill(bill, { amount, date, method, ...(accountId ? { accountId } : {}), ...(reference.trim() ? { reference: reference.trim() } : {}) }); if (typeof r === 'string') setProblem(r); else onSave(r); }} className="space-y-3">
+      <form onKeyDown={noEnterSubmit} onSubmit={e => { e.preventDefault(); const r = payBill(bill, { amount, date, method, ...(accountId ? { accountId } : {}), ...(reference.trim() ? { reference: reference.trim() } : {}) }); if (typeof r === 'string') setProblem(r); else onSave(r); }} className="space-y-3">
         <p className="text-xs text-zinc-600">Owing <strong className="font-mono">{fjd(owing)}</strong> of {fjd(bill.amount)}. Pay less to record a part payment.</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={label} htmlFor="pay-amount">Amount (FJD)</label><input id="pay-amount" type="number" min="0" step="0.01" required className={input} value={amount || ''} onChange={e => setAmount(Number(e.target.value) || 0)} /></div>

@@ -505,6 +505,8 @@ export interface DocumentPayment {
   notes?: string;
   amountHome?: number; // what reached the account in the home currency (net of fees)
   transactionId?: string; // the ledger entry for this payment
+  /** The money account the payment went into. Kept on the payment so it survives unlinking or deleting its Ledger line. */
+  accountId?: string;
   receiptId?: string; // the receipt issued for this payment
   /** Made from the fields older versions kept on the invoice itself (see migrateDocumentPayments). */
   legacy?: boolean;

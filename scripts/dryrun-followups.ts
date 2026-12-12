@@ -89,3 +89,29 @@ console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and
   if (!stale.length) console.log('   none');
   for (const t of stale) console.log(`   ${t.date} ${(t.description || '').slice(0, 40)}: VAT ${t.vatAmount} on a ${t.vatTreatment} line (now counted as 0)`);
 }
+
+// ---- Round 5, phase 1 (read only): the screens' confirmed fixes, applied to a copy in memory ----
+{
+  const { findHomeAmountDifferences, fixHomeAmounts, applyPaymentLinks, findLedgerGaps: gapsNow, previewMissingLedgerLines } = await import('../src/lib/ledgerGaps');
+  const { ownerAccountOf } = await import('../src/lib/expenseUse');
+  const ledgerIn = (d: any) => (d.transactions || []).filter((t: any) => inBiz(t) && t.amount > 0 && !t.ownerEntry && t.category !== 'Provisional Tax Withheld').reduce((s: number, t: any) => s + t.amount, 0);
+  const ledgerVat = (d: any) => (d.transactions || []).filter((t: any) => inBiz(t) && t.amount > 0 && t.category !== 'Provisional Tax Withheld').reduce((s: number, t: any) => s + (t.vatAmount || 0), 0);
+  const personal = (d: any) => { const a = (d.bankAccounts || []).find((x: any) => /personally/i.test(x.name)); return a ? balances(buildJournal(d, { businessId: bid })).get(`cash:${a.id}`)?.balance ?? 0 : null; };
+  const homeDiffs = findHomeAmountDifferences(data, bid);
+  console.log('\nRound 5 phase 1: "Fix home amounts" (payment amount differs from its Ledger line)');
+  if (!homeDiffs.length) console.log('   none');
+  for (const h of homeDiffs) console.log(`   ${h.number}: payment ${m(h.onPayment)} vs Ledger ${m(h.inLedger)}`);
+  console.log('   "Add a Ledger line" would show:', previewMissingLedgerLines(data).length, 'line(s)');
+  const fixed = applyPaymentLinks(fixHomeAmounts(data).data).data;
+  const docsOf = (d: any) => (d.documents || []).filter(inBiz);
+  const collected = (d: any) => sumHomeTotals(d, docsOf(d).filter((x: any) => x.type === 'invoice' && x.status === 'paid'));
+  const row = (label: string, a: number | null, b: number | null) => console.log(`   ${label}: ${a === null ? 'n/a' : m(a)} → ${b === null ? 'n/a' : m(b)}${a === b ? ' (unchanged)' : ' (CHANGED)'}`);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  row('Ledger money in', r2(ledgerIn(data)), r2(ledgerIn(fixed)));
+  row('Ledger VAT', r2(ledgerVat(data)), r2(ledgerVat(fixed)));
+  row('Personal account balance', personal(data), personal(fixed));
+  row('Collected (client totals)', collected(data), collected(fixed));
+  console.log('   Owner account balance:', m(ownerAccountOf(data, bid).balance), '→', m(ownerAccountOf(fixed, bid).balance));
+  console.log('   Invoices flagged as missing Ledger amounts:', gapsNow(data, bid).length, '→', gapsNow(fixed, bid).length);
+  console.log('   (the personal account is not marked as the owner\'s own in this export; marking it is a button the owner presses)');
+}

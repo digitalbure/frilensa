@@ -19,6 +19,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.67.0] - 2026-12-12
+
+### Added
+- Books health: "Add a Ledger line" now shows each line first (invoice, date, amount, and a note when it uses the app's estimated rate), with a tick per line, and saves only when you press the button.
+- Books health: "Fix home amounts" lists payments whose amount in your home currency differs from their Ledger line (for example #1002 and #1003) and fixes the ones you confirm. The Ledger line is what reached the account, so the payment follows it.
+- Record payment for a foreign-currency invoice has an "FJD received" box: type what the bank paid in and the difference goes to bank fees and exchange differences.
+- Owner's account lists each account you marked as your own with what came in and went out, and offers to mark an account such as "Paid or received by Jone personally" as yours (you confirm first).
+- After a time-out or an expired sign-in, signing in again returns you to the screen, invoice and payment window you were on.
+
+### Changed
+- Client totals and "Collected" count a paid foreign-currency invoice at what its Ledger lines hold, not at an estimated rate.
+- The missing-Ledger check now agrees with the payment link check: a payment that points at its Ledger line counts as covered. Each flagged invoice shows what was paid and what the Ledger holds.
+- A payment now remembers the account its money went into.
+
+### Fixed
+- Pressing Enter in a single field of a payment, Ledger, bill or account form no longer saves the form half filled in.
+- Unlinking a payment from its Ledger line works on every linked line, including ones matched only by amount and date, and the payment keeps its account. Deleting a Ledger line also keeps the account on its payment.
+- A sign-out that nobody asked for is now recorded on this device with its reason (idle minutes or an ended session) so it can be traced.
+
 ## [4.66.0] - 2026-12-12
 
 ### Added

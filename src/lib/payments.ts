@@ -145,6 +145,7 @@ export function recordPayment(data: CRMData, docId: string, input: PaymentInput)
     ...(input.reference ? { reference: input.reference } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
     amountHome: homeThis,
+    ...(input.accountId ? { accountId: input.accountId } : {}),
     ...(transactionId ? { transactionId } : {}),
     ledgered: transactionId !== undefined,
     ...(input.correction ? { correction: true } : {})

@@ -701,7 +701,34 @@ export function docHomeTotal(
 ): number {
   const home = data.userProfile?.defaultCurrency || 'FJD';
   const rates = data.businesses?.find(b => b.id === doc.businessId)?.customExchangeRates;
+  // A paid foreign invoice counts at what its Ledger lines hold: that is the money that reached the account.
+  const fromLedger = ledgerHomeFor(data.transactions, doc, home);
+  if (fromLedger !== undefined) return fromLedger;
   return getDocumentHomeValues(doc, home, rates, data.transactions).homeTotal;
+}
+
+/**
+ * What a paid foreign-currency invoice brought in, in the home currency, from the Ledger lines linked to it
+ * (a line shared by several invoices counts its share by the foreign amounts). Undefined when it is not paid in full,
+ * not foreign, or no line is linked, so the usual estimate applies.
+ */
+export function ledgerHomeFor(
+  transactions: Array<{ documentId?: string; amount: number; originalAmount?: number; category?: string }> | undefined,
+  doc: { id?: string; status?: string; currency?: string; total: number },
+  home: string
+): number | undefined {
+  if (!doc.id || doc.status !== 'paid' || !doc.currency || doc.currency.toUpperCase() === home.toUpperCase()) return undefined;
+  let sum = 0, found = false;
+  for (const t of transactions || []) {
+    if (!t.documentId || t.category === 'Provisional Tax Withheld') continue;
+    const ids = t.documentId.split(',').map(x => x.trim());
+    if (!ids.includes(doc.id)) continue;
+    found = true;
+    if (ids.length === 1) { sum += t.amount; continue; }
+    const orig = t.originalAmount && t.originalAmount > 0 ? t.originalAmount : 0;
+    sum += orig ? t.amount * Math.min(1, (Number(doc.total) || 0) / orig) : t.amount / ids.length;
+  }
+  return found ? Math.round(sum * 100) / 100 : undefined;
 }
 
 /** Adds up document totals in the home currency, so a foreign (for example AUD) invoice is never added as if it were FJD. */
