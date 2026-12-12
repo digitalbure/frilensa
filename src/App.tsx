@@ -1,4 +1,5 @@
 import GlobalSearch from './components/GlobalSearch';
+import ViewModeCard from './components/ViewModeCard';
 import { openSection } from './components/SectionedLayout';
 import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
@@ -29,6 +30,9 @@ import DirectoryView from './components/DirectoryView';
 import OnboardingWizard from './components/OnboardingWizard';
 import FocusWalkthrough from './components/FocusWalkthrough';
 import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
+import { effectiveViewMode, simpleTabVisible } from './lib/simpleMode';
+import { getViewOverride, EVENT as VIEW_MODE_EVENT } from './lib/viewModeStore';
+import { ViewModeContext } from './components/ViewModeContext';
 import { reportFocus } from './lib/api';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import PublicDocumentView from './components/PublicDocumentView';
@@ -159,6 +163,8 @@ export default function App() {
   const activeUidRef = useRef<string | null>(null);
   // Someone else's books opened by a team member (lib/team.ts); null for your own.
   const [sharedBooks, setSharedBooks] = useState<SharedWorkspace | null>(null);
+  const [, bumpViewMode] = useState(0);
+  useEffect(() => { const f = () => bumpViewMode(n => n + 1); window.addEventListener(VIEW_MODE_EVENT, f); return () => window.removeEventListener(VIEW_MODE_EVENT, f); }, []);
   const sharedBooksRef = useRef<SharedWorkspace | null>(null);
   const [teamNotice, setTeamNotice] = useState<string | null>(null);
 
@@ -771,6 +777,7 @@ export default function App() {
   }
 
   // Wait for the cloud copy before deciding a returning user on a new device needs onboarding.
+  const viewMode = effectiveViewMode({ stored: crmData.userProfile?.viewMode, override: sharedBooks ? getViewOverride() : null, shared: !!sharedBooks });
   const hasWorkspace = Boolean(crmData.onboardingCompleted || crmData.userProfile?.onboardingCompleted || crmData.businesses?.length);
 
   // Connecting an app. A new account sets up its business on the consent page first, so the app's
@@ -824,6 +831,7 @@ export default function App() {
   }
 
   return (
+    <ViewModeContext.Provider value={viewMode}>
     <div className="min-h-screen bg-slate-100 flex font-sans antialiased text-slate-900">
       
       {/* Desktop & Tablet Navigation Sidebar (hidden on mobile, visible md+) */}
@@ -992,7 +1000,7 @@ export default function App() {
           )}
 
           {/* In someone else's books, Settings shows only team access (the rest is the owner's). */}
-          {activeTab === 'settings' && sharedBooks && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full"><TeamCard /></div>}
+          {activeTab === 'settings' && sharedBooks && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full space-y-4"><ViewModeCard data={crmData} /><TeamCard /></div>}
           {activeTab === 'settings' && !sharedBooks && (
             <SettingsView 
               data={crmData} 
@@ -1008,7 +1016,7 @@ export default function App() {
         {/* Fixed Mobile Bottom Tab Bar (hidden on md+) */}
         <QuickCreateButton
           activeTab={activeTab}
-          visibleTabs={QUICK_TABS.filter(t => tabVisible(crmData.userProfile?.focus, t) && !(sharedBooks && ['marketplace', 'directory', 'assistant', 'bookings'].includes(t)))}
+          visibleTabs={QUICK_TABS.filter(t => tabVisible(crmData.userProfile?.focus, t) && (viewMode !== 'simple' || simpleTabVisible(t)) && !(sharedBooks && ['marketplace', 'directory', 'assistant', 'bookings'].includes(t)))}
           role={sharedBooks ? sharedBooks.role : 'owner'}
           onPick={handleQuickCreate}
         />
@@ -1094,6 +1102,7 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </ViewModeContext.Provider>
   );
 }
 

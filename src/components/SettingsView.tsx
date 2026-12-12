@@ -1,4 +1,5 @@
 import { effectiveInactivityMinutes } from '../lib/inactivity';
+import ViewModeCard from './ViewModeCard';
 import React, { useState, useEffect, useRef } from 'react';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { allowFeature } from '../lib/billingClient';
@@ -926,6 +927,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       ) },
       { id: 'features', label: 'My features', icon: Sliders, group: 'Account', description: 'Choose which parts of Frilensa you see, or switch to full mode', keywords: 'focus simplify hide show modules widgets walkthrough setup', render: () => (
 <>
+<ViewModeCard data={data} onUpdateData={onUpdateData} />
 <MyFeaturesCard data={data} onUpdateData={onUpdateData} />
 </>
       ) },

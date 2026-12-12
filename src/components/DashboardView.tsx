@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import SimpleHomeCard from './SimpleHomeCard';
+import { useSimple } from './ViewModeContext';
 import { allowAnother } from '../lib/billingClient';
 import FigureValue from './FigureValue';
 import RateReviewCard from './RateReviewCard';
@@ -43,7 +45,8 @@ interface DashboardViewProps {
 
 export default function DashboardView({ data, onUpdateData, onNavigateToTab, onManualCloudSync, onQuickCreate }: DashboardViewProps) {
   const [isSyncing, setIsSyncing] = useState(false);
-  const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget);
+  const simple = useSimple();
+  const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget) && !(simple && ['takings', 'projects', 'directory'].includes(widget));
   const [syncSuccess, setSyncSuccess] = useState(false);
 
   const handleManualSync = async () => {
@@ -497,6 +500,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           })}
         </div>
       )}
+      {simple && <SimpleHomeCard data={data} today={periodState.today} onOpen={tab => onNavigateToTab?.(tab)} />}
       <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={(tab, docId) => onNavigateToTab(tab, docId)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}

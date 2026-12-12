@@ -1,7 +1,8 @@
 import { plural } from '../lib/plural';
 import { noEnterSubmit } from '../lib/enterGuard';
 import { feeNote } from '../lib/paymentFee';
-import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
+import { useSimple } from './ViewModeContext';
+import { financeGroupsFor, financeTabFor, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
 import { suggestionToApply, categoriesFor, INCOME_DEFAULT, EXPENSE_DEFAULT } from '../lib/categoryKinds';
@@ -60,17 +61,20 @@ interface BookkeepingViewProps {
 
 export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, launch, onLaunchHandled }: BookkeepingViewProps) {
   // Navigation tabs inside Bookkeeping Center: 'pnl' (Default) | 'vat' | 'reconciler' | 'ledger' | 'rates' (working currencies and exchange rates). Services, rate cards, terms, bookings and rate rules are on the Services tab (CatalogueView).
-  const [activeSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
+  const simple = useSimple();
+  const [rawSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
     try { return cleanFinanceTab(localStorage.getItem('frilensa.financeTab')); } catch { return 'pnl'; }
   });
   // The sub-screen last used in each group, so switching groups comes back where you were.
-  const [lastInGroup, setLastInGroup] = useState<Partial<Record<FinanceGroup['id'], FinanceTab>>>(() => ({ [groupOf(activeSubTab).id]: activeSubTab }));
+  const activeSubTab = financeTabFor(rawSubTab, simple);
+  const [lastInGroup, setLastInGroup] = useState<Partial<Record<FinanceGroup['id'], FinanceTab>>>(() => ({ [groupOf(rawSubTab).id]: rawSubTab }));
   const setActiveSubTab = (tab: FinanceTab) => {
     setActiveSubTabRaw(tab);
     setLastInGroup(prev => ({ ...prev, [groupOf(tab).id]: tab }));
     try { localStorage.setItem('frilensa.financeTab', tab); } catch { /* private window or blocked storage: just don't remember */ }
   };
-  const activeGroup = groupOf(activeSubTab);
+  const financeGroups = financeGroupsFor(simple);
+  const activeGroup = financeGroups.find(g => g.tabs.some(t => t.id === activeSubTab)) || financeGroups[0];
 
   // Expense Logging Modal State
   const [showExpenseModal, setShowExpenseModal] = useState<boolean>(false);
@@ -1035,8 +1039,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
       {/* Finance navigation: three groups, then the screens in the chosen group */}
       <div className="space-y-3">
-        <div className="flex gap-6 border-b border-slate-200" role="tablist" aria-label="Finance sections">
-          {FINANCE_GROUPS.map(g => {
+        <div className={`flex gap-6 border-b border-slate-200 ${financeGroups.length > 1 ? '' : 'hidden'}`} role="tablist" aria-label="Finance sections">
+          {financeGroups.map(g => {
             const on = g.id === activeGroup.id;
             return (
               <button

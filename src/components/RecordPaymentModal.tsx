@@ -1,4 +1,6 @@
 import { EXTRA_KINDS, type ExtraKind } from '../lib/extraMoney';
+import { useSimple } from './ViewModeContext';
+import { plain } from '../lib/simpleMode';
 import { resolveAccount } from '../lib/accounts';
 import { setOpenDialog } from '../lib/returnTo';
 import { noEnterSubmit } from '../lib/enterGuard';
@@ -59,6 +61,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   onClose,
   onConfirmPayment
 }) => {
+  const simple = useSimple();
   useEffect(() => { setOpenDialog(`record:${document.id}`); return () => setOpenDialog(null); }, [document.id]);
 
   const homeCurrency = data.userProfile.defaultCurrency || 'FJD';
@@ -368,7 +371,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 {/* What actually reached the account: the difference from the converted amount is the bank/FX fee. */}
                 <div>
                   <label htmlFor="pay-fjd-received" className="block text-sm font-medium text-slate-700 mb-1">
-                    {homeCurrency} received (what reached your account)
+                    {simple ? `How much ${homeCurrency} arrived?` : `${homeCurrency} received (what reached your account)`}
                   </label>
                   <input
                     id="pay-fjd-received"
@@ -561,7 +564,10 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               />
             </div>
 
-            {/* Auto-record in bookkeeping transactions checkbox */}
+            {/* Auto-record in bookkeeping transactions checkbox. Simple mode always records it: one action, all records. */}
+            {simple ? (
+              <p className="text-sm text-slate-600" data-testid="simple-payment-note">Saving records the money, the receipt and your income in one step.</p>
+            ) : (
             <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
               <label className="flex items-center gap-2.5 cursor-pointer text-sm text-slate-800 select-none">
                 <input
@@ -578,6 +584,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 </div>
               </label>
             </div>
+            )}
 
             {/* Notes Section */}
             <div id="payment-modal-notes-section">
@@ -644,7 +651,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 <p>{`That is more than the ${formatMoney(balanceDue, docCurrency)} still owed. Lower the amount.`}</p>
               ) : hasExtra ? (
                 <div className="space-y-2" data-testid="extra-money">
-                  <p className="font-medium">{`${formatMoney(overAmount, docCurrency)} more than the invoice. The invoice is paid in full and the extra gets its own Ledger line.`}</p>
+                  <p className="font-medium">{`${formatMoney(overAmount, docCurrency)} more than the invoice. The invoice is paid in full and the extra gets its own ${simple ? 'money record' : 'Ledger line'}.`}</p>
                   <label className="block text-sm">What is the extra?
                     <select value={extraKind} onChange={e => setExtraKind(e.target.value as ExtraKind)} className="mt-1 w-full h-10 border border-slate-300 rounded-lg px-3 bg-white text-slate-900">
                       {EXTRA_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
@@ -654,7 +661,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               ) : (
                 <>
                   <p className="font-medium">{isPartial ? 'Part payment. ' : ''}{preview.summary} ({docCurrency})</p>
-                  <p>{preview.happens}</p>
+                  <p>{plain(preview.happens, simple)}</p>
                 </>
               )}
             </div>

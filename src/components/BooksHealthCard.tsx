@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { plain } from '../lib/simpleMode';
+import { useSimple } from './ViewModeContext';
 import { HeartPulse, ChevronRight } from 'lucide-react';
 import type { CRMData } from '../types';
 import { booksHealth, type HealthTab } from '../lib/booksHealth';
@@ -16,9 +18,10 @@ import { showToast } from '../lib/toast';
 export default function BooksHealthCard({ data, today, onUpdateData, onNavigateToTab }: {
   data: CRMData; today: string; onUpdateData: (d: CRMData) => void; onNavigateToTab: (tab: HealthTab, docId?: string) => void;
 }) {
+  const simple = useSimple();
   const [modal, setModal] = useState<'ledger' | 'vat' | 'addLines' | 'homeAmounts' | 'receipts' | null>(null);
   const [splitDoc, setSplitDoc] = useState<string | null>(null);
-  const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today), [data, today]);
+  const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today).filter(g => !(simple && g.id === 'accounts')), [data, today, simple]);
   if (!gaps.length) return null;
 
   const fix = async (id: string) => {
@@ -36,15 +39,15 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
   return (
     <section aria-label="Books health" data-testid="books-health" className="bg-white rounded-2xl border border-amber-200 shadow-xs p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <HeartPulse className="w-4 h-4 text-amber-600" aria-hidden="true" /> Books health
+        <HeartPulse className="w-4 h-4 text-amber-600" aria-hidden="true" /> {simple ? 'Things to check' : 'Books health'}
         <span className="text-xs font-normal text-slate-500">{gaps.length} thing{gaps.length === 1 ? '' : 's'} to look at</span>
       </h2>
       <ul className="mt-3 divide-y divide-slate-100">
         {gaps.map(g => (
           <li key={g.id} className="py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900">{g.title}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{g.detail}</p>
+              <p className="text-sm font-medium text-slate-900">{plain(g.title, simple)}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{plain(g.detail, simple)}</p>
               {g.items && (
                 <ul className="mt-1 space-y-0.5">
                   {g.items.map((it, i) => (
@@ -59,7 +62,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
             <button type="button"
               onClick={() => g.action.kind === 'fix' ? fix(g.id) : g.action.kind === 'review' ? setModal(g.id === 'paymentVat' ? 'vat' : g.id === 'homeAmounts' ? 'homeAmounts' : g.id === 'receipts_mismatch' ? 'receipts' : 'ledger') : onNavigateToTab(g.action.tab, g.items?.[0]?.docId)}
               className="shrink-0 h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-medium inline-flex items-center gap-1 cursor-pointer">
-              {g.action.label}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
+              {plain(g.action.label, simple)}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
             </button>
           </li>
         ))}

@@ -54,3 +54,13 @@ Test on a test business, never SLEDIEN's real data.
 
 
 - [x] Assistant items 59, 60, 61 (pulled into Phase 2): retry with Try again and plain failure notice, no internal ids in answers, answers name the business and default to the active one. Done in code and prompt; checking live answers needs a test business.
+
+## Phase 3, item 29 Simple mode (v4.69.0)
+- [x] a. Menu and Expenses-and-tax screens limited in Simple mode (Quotes and invoices are one screen, Expenses and Tax are two tabs of one menu entry, not separate menu entries)
+- [x] b. Payment recording is one step (already was); foreign payments ask "How much FJD arrived?"; expenses already write their own record
+- [x] c. Plain words in the payment form and Books health ("Things to check"); other screens still use some bookkeeping words (Settings, reports) and need a wider sweep
+- [x] d. Home: who owes me, what I owe FRCS, this month in and out
+- [x] e. Settings switch; accountants and team members choose for their own login
+- [x] f. Sign-up: business type, VAT registered, currencies; starter catalogue from the business type's presets (already there)
+- [ ] f. The "other currencies" answer is stored (`userProfile.otherCurrencies`) but does not yet reorder currency lists
+- [x] g. Playwright test: quote, invoice, foreign payment, VAT owed, no Ledger words

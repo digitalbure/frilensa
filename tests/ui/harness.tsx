@@ -8,6 +8,12 @@ import InvoicePaymentsModal from '../../src/components/InvoicePaymentsModal';
 import LedgerEditModal from '../../src/components/LedgerEditModal';
 import TypedDateInput from '../../src/components/TypedDateInput';
 import BillingView from '../../src/components/BillingView';
+import DesktopSidebar from '../../src/components/DesktopSidebar';
+import DashboardView from '../../src/components/DashboardView';
+import BookkeepingView from '../../src/components/BookkeepingView';
+import CatalogueView from '../../src/components/CatalogueView';
+import ClientsView from '../../src/components/ClientsView';
+import { ViewModeContext } from '../../src/components/ViewModeContext';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
 
 const base = (): any => ({
@@ -62,4 +68,32 @@ if (scene === 'ledger-edit') {
   }}</Stateful>);
 } else if (scene === 'date') {
   root.render(<Stateful>{(d, set) => <div><TypedDateInput value={d.picked || ''} onChange={e => set({ ...d, picked: e.target.value })} aria-label="Date" className="border p-1" /><button type="button">elsewhere</button></div>}</Stateful>);
+}
+
+if (scene === 'simple-app') {
+  // A brand new business in Simple mode: no invoices yet, one client, one service, VAT on, AUD as a second currency.
+  const fresh = () => { const b = base(); b.documents = []; b.transactions = []; b.bankAccounts = [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0, matchWords: ['bank'], isMain: true }]; b.userProfile = { ...b.userProfile, viewMode: 'simple', enableTax: true, otherCurrencies: ['AUD'], onboardingCompleted: true };
+    b.businesses = [{ id: 'b1', name: 'Test biz', address: '1 Road', tin: '123', type: 'studio', invoicePrefix: 'INV', quotePrefix: 'QT', receiptPrefix: 'REC', invoiceStartNumber: 1001, quoteStartNumber: 1001, receiptStartNumber: 1001, docNumberMode: 'auto', isPrimary: true }];
+    b.services = [{ id: 's1', name: 'Edit day', description: 'One day of editing', rate: 1000, unit: 'Day', type: 'service', businessId: 'b1' }]; return b; };
+  function SimpleApp() {
+    const [data, setData] = useState<any>(fresh);
+    const [tab, setTab] = useState<string>('dashboard');
+    (window as any).__data = data;
+    const nav = (t: any) => setTab(t);
+    return (
+      <ViewModeContext.Provider value={new URLSearchParams(location.search).get('mode') === 'accountant' ? 'accountant' : 'simple'}>
+        <div style={{ display: 'flex' }}>
+          <DesktopSidebar activeTab={tab as any} onChangeTab={nav} crmData={data} onUpdateData={setData} onSignOut={() => {}} />
+          <main style={{ flex: 1 }}>
+            {tab === 'dashboard' && <DashboardView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+            {tab === 'billing' && <BillingView data={data} onUpdateData={setData} />}
+            {tab === 'clients' && <ClientsView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+            {tab === 'catalogue' && <CatalogueView data={data} onUpdateData={setData} />}
+            {tab === 'services' && <BookkeepingView data={data} onUpdateData={setData} onNavigateToTab={nav as any} />}
+          </main>
+        </div>
+      </ViewModeContext.Provider>
+    );
+  }
+  root.render(<SimpleApp />);
 }
