@@ -30,6 +30,8 @@ const ITEM_TYPES = [
   { id: 'equipment_rental', label: 'Equipment hire', icon: Clapperboard, color: 'bg-rose-50 text-rose-700 border-rose-200' },
   { id: 'consultation', label: 'Consultation', icon: Scale, color: 'bg-purple-50 text-purple-700 border-purple-200' },
   { id: 'retainer', label: 'Retainer or subscription', icon: Layers, color: 'bg-sky-50 text-sky-700 border-sky-200' },
+  { id: 'surcharge', label: 'Surcharge', icon: Layers, color: 'bg-orange-50 text-orange-700 border-orange-200' },
+  { id: 'travel', label: 'Travel', icon: Briefcase, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
   { id: 'disbursement', label: 'Disbursement', icon: Receipt, color: 'bg-slate-50 text-slate-700 border-slate-200' }
 ];
 
@@ -87,6 +89,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [minQuantity, setMinQuantity] = useState<number>(1);
   const [stockQuantity, setStockQuantity] = useState<number | undefined>(undefined);
   const [isTaxable, setIsTaxable] = useState<boolean>(true);
+  const [priceIncludesVat, setPriceIncludesVat] = useState<boolean>(false);
+  const [rateCurrency, setRateCurrency] = useState<string>('');
   const [showOnRateCard, setShowOnRateCard] = useState<boolean>(true);
   const [tagsInput, setTagsInput] = useState<string>('');
   // Rates by condition (local, international, overseas…) and the conditions manager
@@ -217,6 +221,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setStockQuantity(srv.stockQuantity);
     setConditionRates(srv.conditionRates || []);
     setIsTaxable(srv.isTaxable !== false);
+    setPriceIncludesVat(!!srv.priceIncludesVat);
+    setRateCurrency(srv.currency || '');
     setShowOnRateCard(srv.showOnRateCard !== false);
     setTagsInput(srv.tags ? srv.tags.join(', ') : '');
     setShowAddModal(true);
@@ -274,6 +280,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       minQuantity: Number(minQuantity) || 1,
       stockQuantity: stockQuantity !== undefined && stockQuantity >= 0 ? Number(stockQuantity) : undefined,
       isTaxable,
+      priceIncludesVat: isTaxable && priceIncludesVat ? true : undefined,
+      currency: rateCurrency && rateCurrency !== currencyConfig.code ? rateCurrency : undefined,
       showOnRateCard,
       tags: parsedTags.length > 0 ? parsedTags : undefined,
       conditionRates: cleanConditionRates(conditionRates)
@@ -1300,6 +1308,20 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       />
                       <span>Charge VAT ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
                     </label>
+                  </div>
+                  {isTaxable && (
+                    <div className="flex items-center sm:pt-5">
+                      <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
+                        <input type="checkbox" checked={priceIncludesVat} onChange={(e) => setPriceIncludesVat(e.target.checked)} className="rounded text-sky-600 focus:ring-sky-500 cursor-pointer" data-testid="price-includes-vat" />
+                        <span>Price includes VAT</span>
+                      </label>
+                    </div>
+                  )}
+                  <div>
+                    <label className={labelClass} htmlFor="svc-currency">Rate is in</label>
+                    <select id="svc-currency" value={rateCurrency || currencyConfig.code} onChange={(e) => setRateCurrency(e.target.value)} className={inputClass}>
+                      {[currencyConfig.code, ...['FJD', 'AUD', 'NZD', 'USD', 'EUR', 'GBP'].filter(c => c !== currencyConfig.code)].map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
                   </div>
                 </div>
 

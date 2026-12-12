@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useMemo, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Download, FileText, Globe, HandCoins, Pencil, Plus, Printer, ShieldCheck, Trash2, Users, X } from 'lucide-react';
@@ -23,7 +24,7 @@ interface Props {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const input = 'w-full bg-white border border-zinc-300 rounded-xl py-2 px-3 text-xs text-zinc-900 focus:outline-none focus:border-emerald-600';

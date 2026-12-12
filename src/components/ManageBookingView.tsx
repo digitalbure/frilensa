@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -7,7 +8,7 @@ import { appConfirm } from '../lib/appConfirm';
 // cancel it, or ask for new dates. A change is only a request until the business approves it.
 
 interface Booking { ref: string; resource: { name: string; mode: string }; status: string; from: string; to: string; startTime: string; quantity: number; total: number; currency: string; canChange: boolean; changeRequest: { from: string; to: string; startTime?: string } | null; customerName: string; manageDays: number }
-const money = (c: string, n: number) => `${c} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (c: string, n: number) => formatMoney(n, c);
 const call = async (url: string, body?: unknown) => {
   const r = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));

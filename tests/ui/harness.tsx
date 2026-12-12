@@ -140,3 +140,21 @@ if (scene === 'statement') {
   }
   root.render(<StatementApp />);
 }
+
+if (scene === 'preview-aud') {
+  function PreviewApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ id: 'i2', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T2', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'AUD', items: [{ id: 'l1', name: 'Sound day', quantity: 2, rate: 500, total: 1000, unit: 'Day' }], subtotal: 1000, vatRate: 12.5, vatAmount: 125, total: 1125, payments: [] }]; return b; });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<PreviewApp />);
+}
+
+if (scene === 'record-payment') {
+  function RecordApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ id: 'i3', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T3', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'AUD', items: [{ id: 'l1', name: 'Sound day', quantity: 1, rate: 1000, total: 1000 }], subtotal: 1000, vatRate: 12.5, vatAmount: 125, total: 1125, payments: [] }]; return b; });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<RecordApp />);
+}

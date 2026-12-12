@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState } from 'react';
 import {
   X,
@@ -151,7 +152,7 @@ export const DuplicateAuditModal: React.FC<DuplicateAuditModalProps> = ({
                       Found {clusters.length} duplicate {clusters.length === 1 ? 'group' : 'groups'} ({totalDuplicatesToRemove} extra entries).
                     </p>
                     <p className="text-[11px] text-amber-700">
-                      Counted twice: <strong className="font-mono text-zinc-900">FJD ${totalExcessAmount.toFixed(2)}</strong>.
+                      Counted twice: <strong className="font-mono text-zinc-900">{formatMoney(totalExcessAmount)}</strong>.
                       In each group we've picked one entry to keep, preferring reconciled entries and ones with attachments.
                     </p>
                   </div>
@@ -189,7 +190,7 @@ export const DuplicateAuditModal: React.FC<DuplicateAuditModalProps> = ({
                           <span className={`text-xs font-black font-mono ${
                             cluster.representative.amount > 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}>
-                            {cluster.representative.amount > 0 ? '+' : ''}FJD ${cluster.representative.amount.toFixed(2)}
+                            {cluster.representative.amount > 0 ? '+' : ''}{formatMoney(cluster.representative.amount)}
                           </span>
                           <button
                             onClick={() => handleResolveSingleCluster(cluster)}

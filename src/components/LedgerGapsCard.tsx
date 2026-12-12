@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { CRMData } from '../types';
@@ -5,7 +6,7 @@ import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from '
 import LedgerReviewModal from './LedgerReviewModal';
 import PaymentVatFixModal from './PaymentVatFixModal';
 
-const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (n: number, cur: string) => formatMoney(n, cur);
 
 /** Warns about paid invoices missing from the Ledger, payment lines with too much VAT and Ledger totals that don't match. Changes nothing by itself: each opens a review. */
 export default function LedgerGapsCard({ data, businessId, onUpdateData }: { data: CRMData; businessId?: string | null; onUpdateData: (d: CRMData) => void }) {

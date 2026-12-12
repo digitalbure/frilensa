@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -378,7 +379,7 @@ export default function RecentActivityLog({
                       </h4>
                       {log.amount !== undefined && (
                         <span className="text-[10px] font-extrabold font-mono bg-white/80 px-1.5 py-0.2 rounded-md border border-slate-200/80 text-slate-800">
-                          {log.currency || data.userProfile.defaultCurrency} ${log.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(log.amount, log.currency || data.userProfile.defaultCurrency)}
                         </span>
                       )}
                     </div>

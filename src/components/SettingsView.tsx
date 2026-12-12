@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { effectiveInactivityMinutes } from '../lib/inactivity';
 import ViewModeCard from './ViewModeCard';
 import React, { useState, useEffect, useRef } from 'react';
@@ -2036,7 +2037,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-mono font-bold text-xs bg-white px-2 py-1 rounded-md border border-zinc-200 text-zinc-800">
-                      {fee.rateType === 'flat' ? `FJD $${fee.rate.toFixed(2)}` : `${fee.rate}%`}
+                      {fee.rateType === 'flat' ? `${formatMoney(fee.rate, 'FJD')}` : `${fee.rate}%`}
                     </span>
 
                     <button

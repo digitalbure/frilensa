@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import MarkdownText from './MarkdownText';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -900,7 +901,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
         {/* Dynamic Financial Banner */}
         <div className="bg-sky-50/60 px-4 py-1.5 border-b border-slate-100 flex items-center justify-between text-[8.5px] font-mono text-sky-900 shrink-0">
           <span className="truncate">TIN: <strong>{activeBusiness?.tin || 'Not recorded'}</strong></span>
-          <span className="shrink-0 font-bold">Outstanding: FJD ${summaryContext.totalPending}</span>
+          <span className="shrink-0 font-bold">Outstanding: {formatMoney(summaryContext.totalPending)}</span>
         </div>
 
         {/* Email Dispatched Alert Banner if recently sent */}

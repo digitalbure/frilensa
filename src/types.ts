@@ -405,7 +405,7 @@ export interface ProductService {
   billingInterval?: 'monthly' | 'annual' | 'one-time';
   businessId?: string; // Links this service/SaaS plan to a specific business venture
   category?: string; // e.g. "Cinematography", "Mechanical Labor", "Legal Advisory", "Web Dev", "Parts", etc.
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   industryId?: string; // e.g. "film_audio_av", "web_digital", "legal_medical_pro", "automotive_mechanics", "construction_trades", "creative_events"
   
   // Enhanced Rates Management & Costing
@@ -413,6 +413,8 @@ export interface ProductService {
   sku?: string; // SKU code / Part # (e.g. "SRV-001", "PT-882")
   stockQuantity?: number; // Stock count for physical items/materials
   isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
+  priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
+  currency?: string; // The currency the rate is in (default: the business's)
   
   // Rate Tier Variants
   rushRate?: number; // Urgent/Rush job rate
@@ -475,7 +477,7 @@ export interface DocumentItem {
   total: number;
   unit?: string; // e.g. "Hour", "Day", "Shoot Day", "Part", "Sprint", "m²", "Brief"
   category?: string; // e.g. "Labor", "Parts", "Equipment", "Legal Counsel"
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   partNumber?: string; // Useful for auto mechanics / hardware parts
   // Reimbursable expense billed to the client (see lib/invoiceTotals.ts)
   kind?: 'reimbursement';

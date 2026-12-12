@@ -3,7 +3,7 @@ import { plain } from '../lib/simpleMode';
 import { useSimple } from './ViewModeContext';
 import { HeartPulse, ChevronRight } from 'lucide-react';
 import type { CRMData } from '../types';
-import { booksHealth, type HealthTab } from '../lib/booksHealth';
+import { booksHealth, groupByUrgency, URGENCY_TITLE, type HealthTab, type HealthGap } from '../lib/booksHealth';
 import { applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
 import LedgerReviewModal from './LedgerReviewModal';
 import AddLedgerLinesModal from './AddLedgerLinesModal';
@@ -42,8 +42,12 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
         <HeartPulse className="w-4 h-4 text-amber-600" aria-hidden="true" /> {simple ? 'Things to check' : 'Books health'}
         <span className="text-xs font-normal text-slate-500">{gaps.length} thing{gaps.length === 1 ? '' : 's'} to look at</span>
       </h2>
-      <ul className="mt-3 divide-y divide-slate-100">
-        {gaps.map(g => (
+      {groupByUrgency<HealthGap>(gaps).map(grp => (
+        <div key={grp.urgency} className="mt-3" data-testid={`health-group-${grp.urgency}`}>
+          <h3 className={`text-xs font-bold uppercase tracking-wide ${grp.urgency === 'wrong' ? 'text-rose-700' : grp.urgency === 'links' ? 'text-amber-700' : 'text-slate-500'}`}>{plain(URGENCY_TITLE[grp.urgency].title, simple)} <span className="font-normal normal-case text-slate-500">({grp.gaps.length})</span></h3>
+          <p className="text-[11px] text-slate-500">{plain(URGENCY_TITLE[grp.urgency].help, simple)}</p>
+        <ul className="divide-y divide-slate-100">
+          {grp.gaps.map(g => (
           <li key={g.id} className="py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900">{plain(g.title, simple)}</p>
@@ -65,8 +69,10 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
               {plain(g.action.label, simple)}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
             </button>
           </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+        </div>
+      ))}
       {modal === 'ledger' && <LedgerReviewModal data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
       {splitDoc && <SplitDifferenceModal data={data} docId={splitDoc} onUpdateData={onUpdateData} onClose={() => setSplitDoc(null)} />}
       {modal === 'addLines' && <AddLedgerLinesModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}

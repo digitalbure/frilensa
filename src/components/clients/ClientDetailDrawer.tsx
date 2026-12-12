@@ -1,3 +1,4 @@
+import { formatMoney } from '../../lib/format';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -284,13 +285,13 @@ export default function ClientDetailDrawer({
                 <div className="bg-slate-50 border border-slate-200/80 p-3.5 rounded-2xl">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total invoiced</span>
                   <span className="text-sm font-bold text-slate-900 font-mono block mt-1">
-                    {currencyCode} ${totalBilled.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    {formatMoney(totalBilled, currencyCode)}
                   </span>
                 </div>
                 <div className="bg-slate-50 border border-slate-200/80 p-3.5 rounded-2xl">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Outstanding</span>
                   <span className={`text-sm font-bold font-mono block mt-1 ${outstanding > 0 ? 'text-amber-600' : 'text-emerald-700'}`}>
-                    {currencyCode} ${outstanding.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    {formatMoney(outstanding, currencyCode)}
                   </span>
                 </div>
                 <div className="bg-slate-50 border border-slate-200/80 p-3.5 rounded-2xl">
@@ -389,7 +390,7 @@ export default function ClientDetailDrawer({
                           </div>
                           <div className="text-right">
                             <span className="text-xs font-mono font-bold text-emerald-700 block">
-                              {currencyCode} ${sub.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/{sub.billingInterval === 'annual' ? 'yr' : 'mo'}
+                              {formatMoney(sub.price, currencyCode)}/{sub.billingInterval === 'annual' ? 'yr' : 'mo'}
                             </span>
                             <span className="text-[9px] uppercase tracking-wider font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
                               {sub.status}
@@ -589,7 +590,7 @@ export default function ClientDetailDrawer({
                         <div className="text-right flex items-center gap-3">
                           <div>
                             <span className="text-xs font-bold text-slate-900 font-mono block">
-                              {currencyCode} ${doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              {formatMoney(doc.total, currencyCode)}
                             </span>
                             <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider mt-0.5 ${
                               doc.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :

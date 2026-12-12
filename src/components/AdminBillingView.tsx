@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { Check, CreditCard, X } from 'lucide-react';
@@ -14,7 +15,7 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 const post = (url: string, body: unknown = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const METHOD: Record<string, string> = { paypal: 'PayPal', bank: 'Bank transfer', mpaisa: 'M-PAiSA', mycash: 'MyCash', admin: 'Set by admin', early_access: 'Early access' };
 
 /** Admin → Billing: whether plans are paid, how people pay, payments to approve, and who's on a paid plan. */

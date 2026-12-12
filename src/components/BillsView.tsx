@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useMemo, useState } from 'react';
 import { noEnterSubmit } from '../lib/enterGuard';
 import TypedDateInput from './TypedDateInput';
@@ -23,7 +24,7 @@ type Bill = ExpenseRecord & { bill: BillDetails };
 export { EXPENSE_CATEGORIES } from '../lib/choices';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const input = 'w-full bg-white border border-zinc-300 rounded-xl py-2 px-3 text-xs text-zinc-900 focus:outline-none focus:border-emerald-600';
 const label = 'block text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1';

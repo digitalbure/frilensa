@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -206,10 +207,10 @@ export default function MultiCurrencyBreakdownModal({
 
                       <div className="text-right">
                         <span className="font-mono font-bold text-xs text-slate-800 block">
-                          {doc.currency} ${doc.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formatMoney(doc.total, doc.currency)}
                         </span>
                         <span className="font-mono font-bold text-xs text-emerald-600 block">
-                          ≈ {baseCurrency} ${conv.homeTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          ≈ {formatMoney(conv.homeTotal, baseCurrency)}
                         </span>
                         <span className="text-[9px] text-slate-400 block">
                           @ {conv.effectiveRate.toFixed(4)} {baseCurrency}/{doc.currency}
@@ -254,11 +255,11 @@ export default function MultiCurrencyBreakdownModal({
 
                       <div className="text-right shrink-0">
                         <span className="text-xs font-extrabold text-sky-900 font-mono block">
-                          +{baseCurrency} ${(tx.netReceived || tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          +{formatMoney((tx.netReceived || tx.amount), baseCurrency)}
                         </span>
                         {tx.originalAmount && (
                           <span className="text-[9.5px] font-mono text-slate-500 block">
-                            (from {tx.currency || 'AUD'} ${tx.originalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                            (from {formatMoney(tx.originalAmount, tx.currency || 'AUD')})
                           </span>
                         )}
                       </div>

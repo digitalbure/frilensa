@@ -73,3 +73,9 @@ Test on a test business, never SLEDIEN's real data.
 - [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`
 - [x] Client can decline a quote on the portal and the public link, with an optional reason (`declineClientQuote`, 215 e2e checks, UI test).
 - [x] Item 10 Money screen: per-account activity with Matched/Not matched, CSV or pasted statement import that suggests matches and saves only on Confirm (`statementMatches` head field, `src/lib/statementMatch.ts`), bank balance check. Lines only on the bank's side are listed, not created (use the existing Import statement or record them).
+- [x] Item 11 structured services (model part): types Surcharge and Travel, currency, "Price includes VAT" (`src/lib/serviceModel.ts`, lines keep itemType/unit/category). Packages come with item 20.
+- [x] Item 12 preview shows the FJD equivalent and the VAT in FJD for foreign-currency documents.
+- [x] Item 13 one money formatter (`formatMoney`): ~130 hand-made spots replaced, `tests/moneyFormat.test.ts` fails on new ones.
+- [x] Item 14 Books health grouped by urgency (`groupByUrgency`).
+- [x] Item 15 mobile: phone-size UI checks for payment form, payment editor, Ledger editor and statement panel; fixed sideways scroll in the invoice list.
+

@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -42,11 +43,11 @@ export default function AiFinancialAdvisorModal({
   const quickPrompts = [
     {
       title: 'Review profit and margin',
-      prompt: `Analyze our current financial performance for ${activeBusiness?.name || 'our business'}. Total Revenue is FJD $${pnlStats.totalRevenue.toFixed(2)}, Operating Expenses are FJD $${pnlStats.totalExpenses.toFixed(2)}, Net Profit is FJD $${pnlStats.netProfit.toFixed(2)} (${pnlStats.profitMargin.toFixed(1)}% margin). Give 3 specific ways to improve profit.`
+      prompt: `Analyze our current financial performance for ${activeBusiness?.name || 'our business'}. Total Revenue is ${formatMoney(pnlStats.totalRevenue, 'FJD')}, Operating Expenses are ${formatMoney(pnlStats.totalExpenses, 'FJD')}, Net Profit is ${formatMoney(pnlStats.netProfit, 'FJD')} (${pnlStats.profitMargin.toFixed(1)}% margin). Give 3 specific ways to improve profit.`
     },
     {
       title: 'VAT position',
-      prompt: `Review our Fiji VAT position for ${pnlStats.periodLabel}. Output VAT collected: FJD $${pnlStats.outputVat.toFixed(2)}. Claimable Input VAT on expenses: FJD $${pnlStats.inputVat.toFixed(2)}. Net VAT Payable to FRCS: FJD $${pnlStats.netVatPayable.toFixed(2)}. What should we know about filing, and how do we check our input credits?`
+      prompt: `Review our Fiji VAT position for ${pnlStats.periodLabel}. Output VAT collected: ${formatMoney(pnlStats.outputVat, 'FJD')}. Claimable Input VAT on expenses: ${formatMoney(pnlStats.inputVat, 'FJD')}. Net VAT Payable to FRCS: ${formatMoney(pnlStats.netVatPayable, 'FJD')}. What should we know about filing, and how do we check our input credits?`
     },
     {
       title: 'Cut costs',
@@ -150,11 +151,11 @@ export default function AiFinancialAdvisorModal({
         <div className="bg-slate-900 px-4 py-2.5 text-white text-[10px] grid grid-cols-3 gap-2 border-t border-b border-slate-800">
           <div>
             <span className="text-slate-400 block">Revenue</span>
-            <strong className="font-mono text-emerald-400 text-xs">FJD ${pnlStats.totalRevenue.toFixed(2)}</strong>
+            <strong className="font-mono text-emerald-400 text-xs">{formatMoney(pnlStats.totalRevenue)}</strong>
           </div>
           <div>
             <span className="text-slate-400 block">Expenses</span>
-            <strong className="font-mono text-rose-400 text-xs">FJD ${pnlStats.totalExpenses.toFixed(2)}</strong>
+            <strong className="font-mono text-rose-400 text-xs">{formatMoney(pnlStats.totalExpenses)}</strong>
           </div>
           <div>
             <span className="text-slate-400 block">Net margin</span>

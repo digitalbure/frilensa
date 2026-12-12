@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { applyAiCategories } from '../lib/statementImport';
 import { appAlert } from '../lib/appConfirm';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
@@ -189,7 +190,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
       originalAmount: item.foreignAmount,
       exchangeRate: item.exchangeRate,
       netReceived: item.amount > 0 ? item.amount : undefined,
-      notes: item.balance !== undefined ? `Statement balance: FJD $${item.balance.toFixed(2)}` : undefined
+      notes: item.balance !== undefined ? `Statement balance: ${formatMoney(item.balance, 'FJD')}` : undefined
     }));
 
     onImport(formatted);
@@ -242,7 +243,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
         originalAmount: item.foreignAmount,
         exchangeRate: item.exchangeRate,
         netReceived: item.amount > 0 ? item.amount : undefined,
-        notes: item.balance !== undefined ? `Statement balance: FJD $${item.balance.toFixed(2)}` : undefined
+        notes: item.balance !== undefined ? `Statement balance: ${formatMoney(item.balance, 'FJD')}` : undefined
       } as Transaction));
       onImport(formatted);
       onClose();
@@ -403,16 +404,16 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
                 <div className="flex items-center gap-3 text-xs font-mono">
                   <span className="text-emerald-700 font-semibold flex items-center gap-1">
                     <ArrowUpRight className="w-3.5 h-3.5" />
-                    Credits: +FJD ${parseResult.totalCredits.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Credits: +{formatMoney(parseResult.totalCredits)}
                   </span>
                   <span className="text-zinc-300">|</span>
                   <span className="text-rose-600 font-semibold flex items-center gap-1">
                     <ArrowDownLeft className="w-3.5 h-3.5" />
-                    Debits: -FJD ${parseResult.totalDebits.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Debits: -{formatMoney(parseResult.totalDebits)}
                   </span>
                   <span className="text-zinc-300">|</span>
                   <span className="font-bold text-zinc-800">
-                    Net: FJD ${parseResult.netFlow.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Net: {formatMoney(parseResult.netFlow)}
                   </span>
                 </div>
               </div>

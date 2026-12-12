@@ -1,3 +1,4 @@
+import { formatMoney } from './format';
 import { Transaction } from '../types';
 import { ParsedStatementItem } from './bankStatementParser';
 
@@ -114,7 +115,7 @@ export function checkTransactionDuplicate(
       return {
         isDuplicate: true,
         score: 100,
-        reason: `Exact match on date (${candidateDate}), amount (FJD $${candidateAmt.toFixed(2)}), and statement balance (FJD $${candidate.balance.toFixed(2)})`,
+        reason: `Exact match on date (${candidateDate}), amount (${formatMoney(candidateAmt, 'FJD')}), and statement balance (${formatMoney(candidate.balance, 'FJD')})`,
         matchedTransaction: existing
       };
     }
@@ -135,7 +136,7 @@ export function checkTransactionDuplicate(
         return {
           isDuplicate: true,
           score: 98,
-          reason: `Exact match on date (${candidateDate}) and amount (FJD $${candidateAmt.toFixed(2)}), with matching payee "${existing.description}"`,
+          reason: `Exact match on date (${candidateDate}) and amount (${formatMoney(candidateAmt, 'FJD')}), with matching payee "${existing.description}"`,
           matchedTransaction: existing
         };
       }
@@ -144,7 +145,7 @@ export function checkTransactionDuplicate(
         return {
           isDuplicate: true,
           score: 85,
-          reason: `Same date (${candidateDate}) and amount (FJD $${candidateAmt.toFixed(2)}) with similar description`,
+          reason: `Same date (${candidateDate}) and amount (${formatMoney(candidateAmt, 'FJD')}) with similar description`,
           matchedTransaction: existing
         };
       }
@@ -155,7 +156,7 @@ export function checkTransactionDuplicate(
       return {
         isDuplicate: true,
         score: 88,
-        reason: `Matches amount (FJD $${candidateAmt.toFixed(2)}) and payee within 1 business day (${existingDate} vs ${candidateDate})`,
+        reason: `Matches amount (${formatMoney(candidateAmt, 'FJD')}) and payee within 1 business day (${existingDate} vs ${candidateDate})`,
         matchedTransaction: existing
       };
     }

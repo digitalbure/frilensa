@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.71.0] - 2026-12-12
+
+### Added
+- Catalogue items can now be Surcharge or Travel as well as Labour, Kit hire, Parts, Service and the rest, can carry the currency their rate is in, and can be marked "Price includes VAT". Rates stay VAT-exclusive unless you tick that box; VAT is then worked out from the price and added on top like any other line. Adding an item to a quote or invoice keeps its type, unit and category on the line, so labour and kit can be told apart.
+- Invoice and quote preview in a foreign currency now shows the amount in FJD (and the VAT in FJD) under the total.
+- Books health is grouped by how urgent things are: "Money that looks wrong", then "Things not connected yet", then "Worth a look", each with a short explanation.
+
+### Fixed
+- Amounts no longer show a stray "$" after the currency code ("AUD $1,000.00" is now "AUD 1,000.00") or long decimals such as "FJD $12096.560000000001". Every screen now uses one money format. A test fails if hand-made money text comes back.
+- On a phone, the invoice list no longer makes the whole page scroll sideways, which pushed the payment form partly off screen.
+
 ## [4.70.0] - 2026-12-12
 ### Added
 - Check an account against your bank statement (Finance → Accounts → pick an account): load a CSV or paste the lines and Frilensa shows which statement lines are already in your books, suggests the match for each (same amount, nearest date), lists what is only on the bank's side, and compares the bank's closing balance with yours. Nothing is saved until you press Confirm, and confirming only notes the match; it never changes an amount. Each line of the account's activity now shows Matched or Not matched, and a match can be taken back.

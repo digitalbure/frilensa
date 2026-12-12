@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { plural } from '../lib/plural';
 import React, { useState, useEffect } from 'react';
 import { trackAction } from '../lib/analytics';
@@ -506,7 +507,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
           </div>
           <div className="mt-2">
             <span className="text-lg font-bold text-slate-900 font-mono tracking-tight block">
-              {defaultCurrency} ${totalBilledSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatMoney(totalBilledSum, defaultCurrency)}
             </span>
             <span className="text-[11px] text-slate-400">{plural(allInvoices.length, 'invoice')}</span>
           </div>
@@ -525,7 +526,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
             <span className={`text-lg font-bold font-mono tracking-tight block ${
               totalOutstandingSum > 0 ? 'text-amber-600' : 'text-slate-900'
             }`}>
-              {defaultCurrency} ${totalOutstandingSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatMoney(totalOutstandingSum, defaultCurrency)}
             </span>
             <span className="text-[11px] text-slate-400">
               {totalOutstandingSum > 0 ? 'Unpaid' : 'All paid'}
@@ -784,7 +785,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
                         <div className="space-y-1">
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-bold text-slate-900 font-mono">
-                              {stats.targetCurrency} ${stats.totalBilled.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              {formatMoney(stats.totalBilled, stats.targetCurrency)}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium">
                               ({stats.totalDocs} {stats.totalDocs === 1 ? 'doc' : 'docs'})
@@ -792,7 +793,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
                           </div>
                           {stats.outstanding > 0 ? (
                             <span className="inline-block bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded border border-amber-200/80 font-mono">
-                              Due: {stats.targetCurrency} ${stats.outstanding.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              Due: {formatMoney(stats.outstanding, stats.targetCurrency)}
                             </span>
                           ) : (
                             <span className="inline-block bg-emerald-50 text-emerald-700 text-[10px] font-semibold px-2 py-0.5 rounded border border-emerald-200/80">
@@ -985,7 +986,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
                       Invoiced ({stats.totalDocs})
                     </span>
                     <span className="text-xs font-bold text-slate-900 font-mono block mt-0.5">
-                      {stats.targetCurrency} ${stats.totalBilled.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {formatMoney(stats.totalBilled, stats.targetCurrency)}
                     </span>
                   </div>
 

@@ -144,6 +144,68 @@ await check('Money screen: statement lines are matched to recorded entries, and 
   assert.equal((await data(page)).statementMatches.length, 1);
 });
 
+await check('Invoice preview: amounts read "AUD 1,000.00" (no stray $), with the FJD equivalent and VAT', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=preview-aud');
+  await page.getByText('INV-T2').first().click();
+  await page.getByTestId('home-equivalent').waitFor();
+  const sheet = await page.locator('body').innerText();
+  assert.ok(sheet.includes('AUD 1,125.00'), 'total shown as AUD 1,125.00');
+  assert.ok(!/AUD \$/.test(sheet), 'no stray dollar sign after the code');
+  const eq = await page.getByTestId('home-equivalent').innerText();
+  assert.match(eq, /FJD [\d,]+\.\d\d/);
+  assert.match(eq, /of which VAT/);
+});
+
+// Phone-size checks (item 15): the payment form, the payment editor, the Ledger line editor and the statement panel fit a 390px screen.
+const PHONE = { width: 390, height: 844 };
+const fits = async (page, what) => {
+  const over = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('[role=dialog], form, table')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest('.overflow-x-auto')).map(e => e.tagName + (e.getAttribute('aria-label') ? ':' + e.getAttribute('aria-label') : '')).slice(0, 5) }));
+  assert.ok(over.doc <= 1, `${what}: page scrolls sideways by ${over.doc}px`);
+  assert.deepEqual(over.wide, [], `${what}: wider than the screen`);
+};
+const reachable = async (locator, what) => {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  assert.ok(box && box.width >= 40 && box.height >= 32, `${what}: tap target is ${box && Math.round(box.width)}x${box && Math.round(box.height)}`);
+  assert.ok(box.x >= 0 && box.x + box.width <= PHONE.width + 1, `${what}: sits outside the screen`);
+};
+
+await check('Phone: recording a payment fits the screen and its buttons can be tapped', async page => {
+  await page.setViewportSize(PHONE);
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=record-payment');
+  await page.getByLabel('Record payment for INV-T3').click();
+  const dlg = page.getByRole('dialog').first();
+  await dlg.waitFor();
+  await fits(page, 'payment form');
+  const save = dlg.getByRole('button', { name: /^(Record|Save|Mark)/ }).last();
+  await reachable(save, 'payment save button');
+});
+
+await check('Phone: the Ledger line editor fits the screen', async page => {
+  await page.setViewportSize(PHONE);
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=ledger-edit');
+  await page.getByRole('dialog').waitFor();
+  await fits(page, 'Ledger editor');
+  await reachable(page.getByRole('dialog').getByRole('button', { name: /^Save|Review/ }).last(), 'Ledger editor button');
+});
+
+await check('Phone: the payment editor on an invoice fits the screen', async page => {
+  await page.setViewportSize(PHONE);
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=payments');
+  await page.getByRole('button', { name: /edit/i }).first().click();
+  await fits(page, 'payment editor');
+});
+
+await check('Phone: the bank statement panel fits the screen', async page => {
+  await page.setViewportSize(PHONE);
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=statement');
+  await page.getByTestId('acct-BSP').locator('button[aria-expanded]').click();
+  await page.getByTestId('statement-text').fill('Date,Description,Debit,Credit,Balance\n11/09/2026,TRANSFER INV-1,,500.00,1500.00');
+  await page.getByTestId('statement-find').click();
+  await page.getByTestId('statement-found').waitFor();
+  await fits(page, 'statement panel');
+});
+
 await browser.close(); await server.close();
 for (const r of results) console.log(r.join(' '));
 if (results.some(r => r[0] === 'FAIL')) process.exit(1);

@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, PackageCheck, RefreshCw, Store, Trash2, Wrench } from 'lucide-react';
 import type { CRMData } from '../types';
@@ -25,7 +26,7 @@ const linkGear = (id: string, links: { serviceId?: string; listingId?: string })
   fetch(`/api/gear/${encodeURIComponent(id)}/links`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(links) }).then(r => json<{ gear: SyncedGear }>(r)).then(r => r.gear);
 const removeGear = (id: string) => fetch(`/api/gear/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(r => json(r));
 
-const money = (n: number, cur: string) => `${cur} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number, cur: string) => formatMoney(n, cur);
 const STATUS: Record<SyncedGear['status'], { label: string; cls: string }> = {
   available: { label: 'Available', cls: 'bg-emerald-50 text-emerald-700' },
   checked_out: { label: 'Checked out', cls: 'bg-sky-50 text-sky-700' },

@@ -479,7 +479,7 @@ export default function ProfitLossOverview({
                 <div className="flex justify-between items-center text-sm font-black">
                   <span>Net profit / (loss) before tax</span>
                   <span className={`font-mono text-base ${pnlStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    FJD ${pnlStats.netProfit.toFixed(2)}
+                    {formatMoney(pnlStats.netProfit)}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs text-slate-500">

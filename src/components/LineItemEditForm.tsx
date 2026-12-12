@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useState } from 'react';
 import type { DocumentItem } from '../types';
 
@@ -48,7 +49,7 @@ export default function LineItemEditForm({ item, currency, amountLocked = false,
     if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA') { e.preventDefault(); save(); }
   };
   const input = 'w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2 text-[11px] mt-0.5 focus:outline-none focus:ring-2 focus:ring-sky-200';
-  const money = (n: number) => `${currency} $${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n: number) => formatMoney(n, currency);
 
   return (
     // A div, not a form: this sits inside the document's own form.

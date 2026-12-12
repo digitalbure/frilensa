@@ -596,9 +596,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         
         if (bestCandidate && bestCandidate.score >= 75) {
           matchesFound.push(tx.id);
-          logs.push(`✓ Matched "${tx.description}" (FJD $${Math.abs(tx.amount)}) to ${bestCandidate.title} (${bestCandidate.score}% match)`);
+          logs.push(`✓ Matched "${tx.description}" (${formatMoney(Math.abs(tx.amount), 'FJD')}) to ${bestCandidate.title} (${bestCandidate.score}% match)`);
         } else {
-          logs.push(`⚆ No match: "${tx.description}" (FJD $${Math.abs(tx.amount)}) needs you to reconcile it.`);
+          logs.push(`⚆ No match: "${tx.description}" (${formatMoney(Math.abs(tx.amount), 'FJD')}) needs you to reconcile it.`);
         }
       });
 
@@ -869,7 +869,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         'delete_entry',
         transactions,
         updated,
-        `Removed entry of FJD $${Math.abs(txToDelete?.amount || 0).toFixed(2)}`
+        `Removed entry of ${formatMoney(Math.abs(txToDelete?.amount || 0), 'FJD')}`
       );
       // A payment keeps the account its Ledger line was in.
       onUpdateData({
@@ -1288,13 +1288,13 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <div>
                           <span className="text-[9px] opacity-80 uppercase block">VAT ({currentVatRate}%)</span>
                           <span className="text-xs font-bold font-mono text-white/95">
-                            FJD ${Math.abs(Number(vatAmt)).toFixed(2)}
+                            {formatMoney(Math.abs(Number(vatAmt)))}
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="text-[9px] opacity-80 uppercase block">Amount</span>
                           <span className="text-base font-black font-mono">
-                            FJD ${Math.abs(tx.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            {formatMoney(Math.abs(tx.amount))}
                           </span>
                         </div>
                       </div>
@@ -1315,7 +1315,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <div className="text-center py-6 bg-zinc-50/50 rounded-xl border border-zinc-100 text-zinc-400">
                           <AlertCircle className="w-5 h-5 mx-auto text-zinc-300 mb-1" />
                           <p className="text-[10px] leading-relaxed max-w-[240px] mx-auto">
-                            No open invoice or subscription matches FJD ${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.
+                            No open invoice or subscription matches {formatMoney(Math.abs(tx.amount))}.
                           </p>
                         </div>
                       ) : (
@@ -1339,7 +1339,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                               <div className="text-right shrink-0 flex flex-col items-end">
                                 <span className="text-xs font-black text-zinc-900 font-mono">
-                                  FJD ${c.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {formatMoney(c.amount)}
                                 </span>
                                 <button
                                   onClick={() => handleReconcileWithMatch(tx.id, c)}
@@ -1511,7 +1511,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                               <div className="text-right shrink-0">
                                 <span className={`text-xs font-black font-mono ${tx.amount > 0 ? 'text-emerald-600' : 'text-zinc-900'}`}>
-                                  {tx.amount > 0 ? '+' : '-'} FJD ${Math.abs(tx.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                  {tx.amount > 0 ? '+' : '-'} {formatMoney(Math.abs(tx.amount))}
                                 </span>
                               </div>
                             </div>
@@ -1701,7 +1701,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             <span className={`text-[10px] font-black font-mono shrink-0 ${
                               item.amount > 0 ? 'text-emerald-700' : 'text-rose-600'
                             }`}>
-                              {item.amount > 0 ? `+FJD $${item.amount.toFixed(2)}` : `-FJD $${Math.abs(item.amount).toFixed(2)}`}
+                              {item.amount > 0 ? `+${formatMoney(item.amount, 'FJD')}` : `-${formatMoney(Math.abs(item.amount), 'FJD')}`}
                             </span>
                           </div>
 
@@ -1715,12 +1715,12 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             </span>
                             {item.vatAmount !== 0 && (
                               <span className="text-[8px] bg-indigo-50 text-indigo-700 font-bold px-1 rounded">
-                                VAT: FJD ${item.vatAmount?.toFixed(2)}
+                                VAT: {formatMoney(item.vatAmount)}
                               </span>
                             )}
                             {item.balance !== undefined && (
                               <span className="text-[8px] bg-emerald-50 text-emerald-700 font-mono font-semibold px-1 rounded">
-                                Bal: FJD ${item.balance.toFixed(2)}
+                                Bal: {formatMoney(item.balance)}
                               </span>
                             )}
                             {dupCheck.isDuplicate && (
@@ -2079,7 +2079,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           <span className={`text-[11px] font-black font-mono shrink-0 ${
                             tx.amount > 0 ? 'text-emerald-600' : 'text-zinc-900'
                           }`}>
-                            {tx.amount > 0 ? '+' : ''}FJD ${tx.amount.toFixed(2)}
+                            {tx.amount > 0 ? '+' : ''}{formatMoney(tx.amount)}
                           </span>
                         </div>
                         {feeNote(tx) && <p className="text-[9px] text-zinc-500 mt-0.5" data-testid="ledger-fee-note">{feeNote(tx)}</p>}

@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -696,7 +697,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-200/60">
                   <span className="text-slate-500">Hourly rate</span>
-                  <span className="font-bold text-slate-800">{defaultCurrency} ${hourlyRate}/hr</span>
+                  <span className="font-bold text-slate-800">{formatMoney(hourlyRate, defaultCurrency)}/hr</span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-slate-500">M-PAiSA</span>
@@ -979,7 +980,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
                   <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
                     <div>
                       <span className="font-bold text-slate-900">{srv.name}</span>
-                      <span className="text-slate-400 ml-2 font-mono">{defaultCurrency} ${srv.rate}/{srv.unit}</span>
+                      <span className="text-slate-400 ml-2 font-mono">{formatMoney(srv.rate, defaultCurrency)}/{srv.unit}</span>
                     </div>
                     <button
                       type="button"

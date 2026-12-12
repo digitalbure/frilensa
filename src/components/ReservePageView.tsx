@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { kindInfo, type Resource } from '../lib/bookingEngine';
@@ -10,7 +11,7 @@ type PublicResource = Pick<Resource, 'id' | 'kind' | 'mode' | 'name' | 'descript
 interface PageInfo { currency: string; name: string; intro: string; address: string; places: { id: string; name: string; address: string }[]; today: string; resources: PublicResource[]; formToken: string; turnstileSiteKey: string | null }
 interface Cell { date: string; open: boolean; free: number; total: number }
 
-const fmt = (currency: string, n: number) => `${currency} ${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (currency: string, n: number) => formatMoney(n, currency);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const api = async (url: string, body?: unknown) => {
   const r = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

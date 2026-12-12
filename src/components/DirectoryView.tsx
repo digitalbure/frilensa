@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -735,7 +736,7 @@ export default function DirectoryView({ data, onUpdateData, onOpenAdminPanel, on
                           <span className="text-[10px] text-zinc-400 block font-medium">Starting from</span>
                           <span className="text-xs font-bold text-zinc-900 font-mono">
                             {biz.startingRate != null
-                              ? <>{biz.currency || 'FJD'} ${biz.startingRate.toFixed(2)}<span className="text-[10px] text-zinc-400 font-normal">/{biz.rateUnit || 'hour'}</span></>
+                              ? <>{formatMoney(biz.startingRate, biz.currency || 'FJD')}<span className="text-[10px] text-zinc-400 font-normal">/{biz.rateUnit || 'hour'}</span></>
                               : 'Ask for a quote'}
                           </span>
                         </div>
@@ -854,7 +855,7 @@ export default function DirectoryView({ data, onUpdateData, onOpenAdminPanel, on
                         Payment: <strong className="uppercase">{booking.paymentMethod || 'M-PAiSA'}</strong>
                       </p>
                       <p className="font-mono font-bold text-emerald-600">
-                        Budget: FJD ${(booking.budgetEstimate || 0).toFixed(2)}
+                        Budget: {formatMoney((booking.budgetEstimate || 0))}
                       </p>
                     </div>
 

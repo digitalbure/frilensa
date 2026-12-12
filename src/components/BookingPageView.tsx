@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { AlertCircle, CheckCircle2, Minus, Plus } from 'lucide-react';
@@ -31,7 +32,7 @@ interface BookingPageViewProps {
   host?: string | null;
 }
 
-const money = (currency: string, n: number) => `${currency} $${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (currency: string, n: number) => formatMoney(n, currency);
 const INTERVAL: Record<string, string> = { monthly: ' / month', annual: ' / year' };
 
 export default function BookingPageView({ slug, embed, service, host }: BookingPageViewProps) {

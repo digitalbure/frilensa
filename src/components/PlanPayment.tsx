@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Building2, CheckCircle2, Clock, CreditCard, Smartphone, Wallet } from 'lucide-react';
 import type { PlanTier } from '../types';
@@ -7,7 +8,7 @@ import { loadPaypalSdk } from '../lib/payNowClient';
 
 type Method = 'card' | 'paypal' | 'bank' | 'mpaisa' | 'mycash';
 const LABEL: Record<Method, string> = { card: 'Credit or debit card', paypal: 'PayPal', bank: 'Bank transfer', mpaisa: 'M-PAiSA', mycash: 'MyCash' };
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 
 /** Paying for a plan: card or PayPal (confirmed straight away) or a transfer Frilensa checks. */
 export default function PlanPayment({ plan, cycle, onBack, onDone, onClose }: { plan: PlanTier; cycle: BillingCycle; onBack: () => void; onDone: () => void; onClose: () => void }) {

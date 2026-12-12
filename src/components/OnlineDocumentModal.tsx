@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { tradingAsLine } from '../lib/businessName';
 import React, { useState } from 'react';
 import { documentPublicUrl } from '../lib/documentLinks';
@@ -451,7 +452,7 @@ export default function OnlineDocumentModal({
               <div className="pt-2 border-t border-slate-300 flex justify-between items-baseline text-slate-900 font-black text-sm">
                 <span>Total due</span>
                 <span className="font-mono text-sky-700 text-base">
-                  {document.currency || userProfile.defaultCurrency || 'FJD'} ${document.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
                 </span>
               </div>
             </div>

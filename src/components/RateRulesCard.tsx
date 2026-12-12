@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState } from 'react';
 import { Percent, Plus, Trash2, Calculator, ChevronRight } from 'lucide-react';
 import { CRMData, RateRule } from '../types';
@@ -87,7 +88,7 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
     let surcharges = 0;
     let discounts = 0;
     let multiplierMultiplier = 1;
-    const steps: string[] = [`Base rate: FJD $${baseRate.toFixed(2)} per ${selectedService.unit.toLowerCase()}`];
+    const steps: string[] = [`Base rate: ${formatMoney(baseRate, 'FJD')} per ${selectedService.unit.toLowerCase()}`];
 
     // Read active rules selected in checklist
     activePlaygroundRules.forEach(ruleId => {
@@ -99,20 +100,20 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
         } else if (rule.type === 'surcharge') {
           if (rule.unit === 'flat') {
             surcharges += rule.value;
-            steps.push(`${rule.name}: +FJD $${rule.value.toFixed(2)}`);
+            steps.push(`${rule.name}: +${formatMoney(rule.value, 'FJD')}`);
           } else {
             const surchargeAmt = (baseRate * rule.value) / 100;
             surcharges += surchargeAmt;
-            steps.push(`${rule.name}: +${rule.value}% (+FJD $${surchargeAmt.toFixed(2)})`);
+            steps.push(`${rule.name}: +${rule.value}% (+${formatMoney(surchargeAmt, 'FJD')})`);
           }
         } else if (rule.type === 'discount') {
           if (rule.unit === 'flat') {
             discounts += Math.abs(rule.value);
-            steps.push(`${rule.name}: -FJD $${Math.abs(rule.value).toFixed(2)}`);
+            steps.push(`${rule.name}: -${formatMoney(Math.abs(rule.value), 'FJD')}`);
           } else {
             const discountAmt = (baseRate * Math.abs(rule.value)) / 100;
             discounts += discountAmt;
-            steps.push(`${rule.name}: -${Math.abs(rule.value)}% (-FJD $${discountAmt.toFixed(2)})`);
+            steps.push(`${rule.name}: -${Math.abs(rule.value)}% (-${formatMoney(discountAmt, 'FJD')})`);
           }
         }
       }
@@ -294,7 +295,7 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
                       <span className="text-[11px] font-mono font-black text-zinc-900">
                         {rule.type === 'multiplier' 
                           ? `${rule.value}x` 
-                          : `${rule.value > 0 ? '+' : ''}FJD $${Math.abs(rule.value).toFixed(2)}${rule.unit === 'percent' ? '%' : ''}`
+                          : `${rule.value > 0 ? '+' : ''}${formatMoney(Math.abs(rule.value), 'FJD')}${rule.unit === 'percent' ? '%' : ''}`
                         }
                       </span>
                       
@@ -352,7 +353,7 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
                   >
                     {services.map(s => (
                       <option key={s.id} value={s.id}>
-                        {s.name} (FJD ${s.rate}/{s.unit})
+                        {s.name} ({formatMoney(s.rate)}/{s.unit})
                       </option>
                     ))}
                   </select>
@@ -428,15 +429,15 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
                 <div className="border-t border-indigo-900 pt-2 space-y-1 text-xs">
                   <div className="flex justify-between text-[10px] text-zinc-400">
                     <span>Rate per unit</span>
-                    <span>FJD ${ratePlaygroundResults.finalRatePerUnit.toFixed(2)}</span>
+                    <span>{formatMoney(ratePlaygroundResults.finalRatePerUnit)}</span>
                   </div>
                   <div className="flex justify-between text-[10px] text-indigo-300">
                     <span>VAT included ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
-                    <span>FJD ${ratePlaygroundResults.vatAmount.toFixed(2)}</span>
+                    <span>{formatMoney(ratePlaygroundResults.vatAmount)}</span>
                   </div>
                   <div className="flex justify-between text-white font-black text-sm pt-1 border-t border-dashed border-indigo-900/50">
                     <span className="font-display">Total to client</span>
-                    <span className="font-mono text-sky-400">FJD ${ratePlaygroundResults.rawTotal.toFixed(2)}</span>
+                    <span className="font-mono text-sky-400">{formatMoney(ratePlaygroundResults.rawTotal)}</span>
                   </div>
                 </div>
               </div>
