@@ -52,3 +52,15 @@ export function plain(text: string, simple: boolean): string {
   if (!simple) return text;
   return PLAIN.reduce((t, [re, to]) => t.replace(re, to), text);
 }
+
+/**
+ * The view mode the setup wizard may write. Only a brand-new workspace (no businesses, never set up, no mode chosen) starts in
+ * Simple mode. Anything that already has a profile keeps exactly the mode it has (or none, which shows Accountant mode):
+ * the wizard must never choose a mode for an existing business.
+ */
+export function viewModeForSetup(existing: { businesses?: unknown[]; onboardingCompleted?: boolean; userProfile?: { viewMode?: string; onboardingCompleted?: boolean } | null } | null | undefined): ViewMode | undefined {
+  const kept = clean(existing?.userProfile?.viewMode);
+  if (kept) return kept;
+  const isNew = !(existing?.businesses?.length) && !existing?.onboardingCompleted && !existing?.userProfile?.onboardingCompleted;
+  return isNew ? 'simple' : undefined;
+}

@@ -547,6 +547,9 @@ export async function loadConsultantData(): Promise<{ data: CRMData; migratedFro
   const snap = await getDoc(doc(db, 'consultants', uid));
   if (snap.exists()) {
     state.headOrder = snap.data()?.[ORDER_FIELD];
+    // What is stored now, without its timestamp: a save that would write exactly this changes nothing and is skipped.
+    const { updatedAt: _t, ...storedBody } = snap.data() as Record<string, any>;
+    state.headJson = stableJson(storedBody);
     raw = assembleWorkspace(snap.data(), await loadRecords(uid, state));
   } else if (email && auth.currentUser?.emailVerified && !shared) {
     for (const path of ['consultants', 'consultants_by_email']) {
@@ -577,10 +580,13 @@ export async function loadConsultantData(): Promise<{ data: CRMData; migratedFro
       const flatSnap = await getDocs(query(collection(db, 'documents'), constraint));
       flatSnap.forEach(s => {
         const row = s.data();
+        // Remember what is stored, so the first save of this session doesn't rewrite rows that are already right.
+        if (constraint === flatQueries[0] && !shared) state.flat.set(s.id, stableJson(row));
         const id = row.id || s.id;
         // Prefer the namespaced copy when both an old and a new one exist.
         if (!flatById.has(id) || s.id === flatDocumentId(uid, id)) flatById.set(id, stripFlatDocMeta(row));
       });
+      if (constraint === flatQueries[0] && !shared) state.flatSeeded = true;
     } catch (err) {
       console.warn('Could not load flat documents:', err);
     }

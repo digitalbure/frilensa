@@ -32,6 +32,7 @@ import OnboardingWizard from './components/OnboardingWizard';
 import FocusWalkthrough from './components/FocusWalkthrough';
 import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
 import { effectiveViewMode, simpleTabVisible } from './lib/simpleMode';
+import { viewModeForSetup } from './lib/simpleMode';
 import { getViewOverride, EVENT as VIEW_MODE_EVENT } from './lib/viewModeStore';
 import { ViewModeContext } from './components/ViewModeContext';
 import { consumeOwnUndo } from './lib/moneyUndo';
@@ -851,6 +852,10 @@ export default function App() {
           initialData={crmData}
           onCompleteOnboarding={(completedData) => {
             // New accounts are walked through choosing what to see, right after setup.
+            // Setup never chooses a mode for a business that already exists: it keeps the one it had.
+            const setupMode = viewModeForSetup(crmData);
+            const { viewMode: _wizardMode, ...profileNoMode } = completedData.userProfile as any;
+            completedData = { ...completedData, userProfile: { ...profileNoMode, ...(setupMode ? { viewMode: setupMode } : {}) } };
             handleUpdateData({ ...completedData, userProfile: { ...completedData.userProfile, focus: completedData.userProfile.focus || { version: 1, status: 'pending', mode: 'full', role: '', goals: [], features: [] } } });
           }}
           onSignOut={handleSignOut}
