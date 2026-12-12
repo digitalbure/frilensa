@@ -89,6 +89,24 @@ await check('Accountant mode still shows the Ledger and everything else', async 
   await page.getByRole('tab', { name: 'Ledger' }).waitFor();
 });
 
+await check('Saved. Undo: recording a payment can be reversed, taking the receipt and Ledger line with it', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=undo');
+  await page.getByRole('button', { name: 'Record payment for INV-T1' }).click();
+  await page.getByRole('button', { name: 'Record payment', exact: true }).last().click();
+  let d = await data(page);
+  assert.equal(d.documents.find(x => x.id === 'i1').status, 'paid');
+  assert.ok(d.transactions.length === 1 && d.documents.some(x => x.type === 'receipt'));
+  const toast = page.getByRole('status');
+  await toast.getByText('Saved.').waitFor();
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('status').getByText('Undone.').waitFor();
+  d = await data(page);
+  assert.equal(d.documents.find(x => x.id === 'i1').status, 'sent');
+  assert.equal((d.documents.find(x => x.id === 'i1').payments || []).length, 0);
+  assert.equal(d.transactions.length, 0);
+  assert.ok(!d.documents.some(x => x.type === 'receipt'));
+});
+
 await browser.close(); await server.close();
 for (const r of results) console.log(r.join(' '));
 if (results.some(r => r[0] === 'FAIL')) process.exit(1);

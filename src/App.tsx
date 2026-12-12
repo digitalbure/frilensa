@@ -33,6 +33,8 @@ import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
 import { effectiveViewMode, simpleTabVisible } from './lib/simpleMode';
 import { getViewOverride, EVENT as VIEW_MODE_EVENT } from './lib/viewModeStore';
 import { ViewModeContext } from './components/ViewModeContext';
+import { consumeOwnUndo } from './lib/moneyUndo';
+import { offerUndo } from './lib/undoSave';
 import { reportFocus } from './lib/api';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import PublicDocumentView from './components/PublicDocumentView';
@@ -491,6 +493,7 @@ export default function App() {
   };
 
   const handleUpdateData = (newData: CRMData) => {
+    const ownUndo = consumeOwnUndo();
     if (sharedBooksRef.current?.role === 'viewer') {
       // An accountant with look-only access: nothing changes.
       setTeamNotice(`You can look at ${sharedBooksRef.current.ownerName}'s books but not change them.`);
@@ -502,8 +505,11 @@ export default function App() {
       return;
     }
     // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
-    saveLocalBackup(applyData(withDeletionMarkers(crmDataRef.current, newData)));
+    const before = crmDataRef.current;
+    saveLocalBackup(applyData(withDeletionMarkers(before, newData)));
     scheduleCloudSave();
+    // "Saved. Undo": a save that changed money can be reversed for 10 seconds (deleting shows its own Undo).
+    offerUndo(before, newData, ownUndo, () => crmDataRef.current, handleUpdateData);
   };
 
   // Called by AuthView after a successful sign-in/registration with the details the user typed.

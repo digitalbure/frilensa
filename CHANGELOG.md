@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Settings → My features has a Simple / Accountant switch. It changes only what is shown, never your records. An accountant or team member invited into your books starts in Accountant mode and chooses for their own login only, on their own device.
 - Sign-up asks which other currencies clients pay you in (AUD, NZD, USD, EUR, GBP), next to your business type and VAT registration, and starts you in Simple mode.
 
+- Undo after saving money: every save that changes a payment, receipt, Ledger line or expense shows "Saved." with an Undo button for 10 seconds. Undo reverses just what that save changed (including the payment's FJD amount), leaves anything you changed since alone and tells you, and records an "Undo" entry in History. Deleting still has its own Undo.
+
 ### Fixed
 - Typing the FJD that reached your account on a foreign payment now keeps that exact amount (it could come out one cent short, for example 1,649.99 instead of 1,650.00).
 

@@ -68,3 +68,6 @@ Test on a test business, never SLEDIEN's real data.
 ## Round 5 additions (latest)
 - [ ] 28. (Phase 4, before the Part D lock rules) MCP tools for the new features: catalogue Kind/Category, packages and templates, VAT codes, terms, quote statuses, and Simple/Accountant mode settings. Writes stay propose-only, approved in the app, with the same scopes, locks and audit as Part D. Update the MCP tool list in the docs and the connector description.
 - [x] Assistant items 59, 60, 61 are in Phase 3 after Simple mode. They were already built and merged in v4.68.0 (retry with a "Try again" button, no internal ids in answers, answers name the business), so Phase 3 adds nothing for them. The answers themselves still need checking against a test business.
+
+## Phase 3 progress
+- [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`

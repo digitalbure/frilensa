@@ -14,12 +14,15 @@ import BookkeepingView from '../../src/components/BookkeepingView';
 import CatalogueView from '../../src/components/CatalogueView';
 import ClientsView from '../../src/components/ClientsView';
 import { ViewModeContext } from '../../src/components/ViewModeContext';
+import ToastHost from '../../src/components/ToastHost';
+import { offerUndo } from '../../src/lib/undoSave';
+import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
 
 const base = (): any => ({
   activeBusinessId: 'b1', clients: [{ id: 'c1', name: 'Big Pictures' }], projects: [], services: [], expenses: [], recurringInvoices: [],
   userProfile: { defaultCurrency: 'FJD', defaultVatRate: 12.5, name: 'Test', email: 't@example.com' }, businesses: [{ id: 'b1', name: 'Test biz', address: '1 Road', tin: '123' }],
-  bankAccounts: [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0 }], transactions: [],
+  bankAccounts: [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 0, matchWords: ['bank'], isMain: true }], transactions: [],
   documents: [{ id: 'i1', type: 'invoice', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T1', issueDate: '2026-09-01', dueDate: '2026-09-30', currency: 'FJD', items: [], subtotal: 1000, total: 1000, vatAmount: 0,
     payments: [{ id: 'p1', date: '2026-09-10', amount: 1000, amountHome: 1000, method: 'Bank Transfer' }] }],
 });
@@ -96,4 +99,16 @@ if (scene === 'simple-app') {
     );
   }
   root.render(<SimpleApp />);
+}
+
+if (scene === 'undo') {
+  // What App does on every save: offer "Saved. Undo" when money changed.
+  function UndoApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ ...b.documents[0], status: 'sent', payments: [], total: 1000 }]; return b; });
+    const ref = React.useRef(data); ref.current = data;
+    (window as any).__data = data;
+    const save = (next: any) => { const own = consumeOwnUndo(); const before = ref.current; ref.current = next; setData(next); offerUndo(before, next, own, () => ref.current, save); };
+    return <><BillingView data={data} onUpdateData={save} /><ToastHost /></>;
+  }
+  root.render(<UndoApp />);
 }
