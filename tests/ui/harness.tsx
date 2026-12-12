@@ -15,6 +15,7 @@ import CatalogueView from '../../src/components/CatalogueView';
 import ClientsView from '../../src/components/ClientsView';
 import { ViewModeContext } from '../../src/components/ViewModeContext';
 import ToastHost from '../../src/components/ToastHost';
+import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
@@ -111,4 +112,12 @@ if (scene === 'undo') {
     return <><BillingView data={data} onUpdateData={save} /><ToastHost /></>;
   }
   root.render(<UndoApp />);
+}
+
+if (scene === 'decline') {
+  function DeclineApp() {
+    const [done, setDone] = useState<string | null>(null);
+    return <div className="p-6"><DeclineQuoteButton onDecline={async r => { (window as any).__declined = r; setDone(r || '(no reason)'); }} />{done !== null && <p data-testid="declined-done">Declined: {done}</p>}</div>;
+  }
+  root.render(<DeclineApp />);
 }

@@ -32,7 +32,7 @@ Planned order: Phase 2 (round 4 items 21 to 31 plus quote statuses), then Phase 
 ## Round 5 phase 2 status (v4.68.0)
 
 Done: 21 (edit Ledger lines with History), 22 (typed dates on blur, more formats), 23 (account follows method, mismatch note), 24 (receipts: found and rewritten from the payment), 25 (Add all list with checkboxes shipped in phase 1; lists refresh as items are fixed), 26 (VAT amount beside the setting), 27, 28, 29 (earlier), 30 (phase 1), 31 (already in Settings → Release notes: version and build date), quote statuses Accepted, Declined, Expired.
-Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; the client portal and public page have no Decline button (declining is recorded by the owner); no decline/expired entries in Part D quote tools yet.
+Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; (client Decline button on the portal and public page: done in Phase 3, see Phase 3 progress); no decline/expired entries in Part D quote tools yet.
 
 ## Assistant revision (items 46 to 65), to build after Part D is live and checked on SLEDIEN
 
@@ -71,3 +71,4 @@ Test on a test business, never SLEDIEN's real data.
 
 ## Phase 3 progress
 - [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`
+- [x] Client can decline a quote on the portal and the public link, with an optional reason (`declineClientQuote`, 215 e2e checks, UI test).

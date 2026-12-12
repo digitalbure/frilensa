@@ -156,6 +156,15 @@ export async function acceptPortalQuote(session: PortalSession, documentId: stri
   await readJson(res);
 }
 
+export async function declinePortalQuote(session: PortalSession, documentId: string, reason: string): Promise<void> {
+  const res = await fetch(`/api/portal/documents/${encodeURIComponent(documentId)}/decline`, {
+    method: 'POST',
+    headers: { ...portalHeaders(session), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason })
+  });
+  await readJson(res);
+}
+
 export async function reportPortalPayment(
   session: PortalSession,
   documentId: string,
@@ -237,6 +246,10 @@ export async function fetchPublicDocument(token: string): Promise<PublicDocument
 
 export async function acceptPublicQuote(token: string): Promise<void> {
   await readJson(await fetch(`/api/public/documents/${encodeURIComponent(token)}/accept`, { method: 'POST' }));
+}
+
+export async function declinePublicQuote(token: string, reason: string): Promise<void> {
+  await readJson(await fetch(`/api/public/documents/${encodeURIComponent(token)}/decline`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) }));
 }
 
 export async function reportPublicPayment(token: string, payment: { method: string; reference: string }): Promise<void> {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Download, FileText, AlertCircle, LogIn } from 'lucide-react';
-import { acceptPublicQuote, fetchPublicDocument, reportPublicPayment, type PublicDocumentData } from '../lib/api';
+import DeclineQuoteButton from './DeclineQuoteButton';
+import { acceptPublicQuote, declinePublicQuote, fetchPublicDocument, reportPublicPayment, type PublicDocumentData } from '../lib/api';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
 import type { Business, Client } from '../types';
 import { publicFileUrl } from '../lib/files';
@@ -100,6 +101,16 @@ export default function PublicDocumentView({ token, onOpenClientSignIn }: Public
       setNotice({ text: err?.message || 'Couldn’t accept the quote. Try again.', ok: false });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDecline = async (reason: string) => {
+    try {
+      await declinePublicQuote(token!, reason);
+      setData({ ...data, document: { ...d, status: 'declined', ...(reason.trim() ? { declineReason: reason.trim().slice(0, 500) } : {}) } });
+      setNotice({ text: `Quote declined. ${business.name || 'The business'} has been told.`, ok: true });
+    } catch (err: any) {
+      setNotice({ text: err?.message || 'Couldn’t decline the quote. Try again.', ok: false });
     }
   };
 
@@ -239,6 +250,7 @@ export default function PublicDocumentView({ token, onOpenClientSignIn }: Public
               <CheckCircle2 className="w-4 h-4 inline -mt-0.5 mr-1" /> Accept quote
             </button>
           )}
+          {d.type === 'quote' && d.status === 'sent' && <DeclineQuoteButton onDecline={handleDecline} />}
           {canPay && !showPayForm && (
             <button type="button" onClick={() => setShowPayForm(true)}
               className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer">

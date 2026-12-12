@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Response } from "express";
 import { getAdminDb, rateLimit } from "./security";
-import { acceptQuote, reportPayment } from "./portal";
+import { acceptQuote, declineClientQuote, reportPayment } from "./portal";
 import { sendDocumentFile } from "./files";
 import { sniff } from "./branding";
 import { payOptions, createPaypalOrder, capturePaypalOrder, PayError } from "./payNow";
@@ -103,6 +103,14 @@ export function createPublicDocumentsRouter() {
     const d = await findSharedDocument(req.params.token);
     if (!d || d.status === "draft") return res.status(404).json({ error: "Document not found." });
     const result = await acceptQuote({ consultantId: d.consultantId, clientId: d.clientId }, d.id);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ ok: true });
+  });
+
+  router.post("/:token/decline", async (req, res) => {
+    const d = await findSharedDocument(req.params.token);
+    if (!d || d.status === "draft") return res.status(404).json({ error: "Document not found." });
+    const result = await declineClientQuote({ consultantId: d.consultantId, clientId: d.clientId }, d.id, req.body?.reason);
     if (result.error) return res.status(result.status).json({ error: result.error });
     res.json({ ok: true });
   });

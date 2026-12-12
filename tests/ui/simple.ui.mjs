@@ -107,6 +107,18 @@ await check('Saved. Undo: recording a payment can be reversed, taking the receip
   assert.ok(!d.documents.some(x => x.type === 'receipt'));
 });
 
+await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
+  await page.getByTestId('decline-quote').click();
+  await page.getByTestId('decline-form').waitFor();
+  assert.equal(await page.evaluate(() => window.__declined), undefined, 'declined too early');
+  await page.getByRole('button', { name: 'Keep it open' }).click();
+  await page.getByTestId('decline-quote').click();
+  await page.locator('#decline-reason').fill('Over our budget');
+  await page.getByRole('button', { name: 'Decline this quote' }).click();
+  await page.getByTestId('declined-done').getByText('Declined: Over our budget').waitFor();
+});
+
 await browser.close(); await server.close();
 for (const r of results) console.log(r.join(' '));
 if (results.some(r => r[0] === 'FAIL')) process.exit(1);
