@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import FigureValue from './FigureValue';
+import { vatReturnNet } from '../lib/figures';
 import { AlertTriangle, Download, Printer, FileSpreadsheet } from 'lucide-react';
 import type { CRMData } from '../types';
 import { computeVatReturn, vatPeriod, type VatBasis } from '../lib/vatReturn';
@@ -31,7 +33,7 @@ export default function VatReturnView({ data }: { data: CRMData }) {
   const [periodKind, setPeriodKind] = useState<PeriodKind>('last_month');
   const [custom, setCustom] = useState(() => vatPeriod('last_month', today));
   const [basis, setBasis] = useState<VatBasis>('invoice');
-  const [businessId, setBusinessId] = useState<string>(data.businesses.length > 1 ? '' : (data.businesses[0]?.id || ''));
+  const [businessId, setBusinessId] = useState<string>(data.activeBusinessId || (data.businesses.length > 1 ? '' : (data.businesses[0]?.id || '')));
   const [showLines, setShowLines] = useState(false);
 
   const period = periodKind === 'custom' ? custom : vatPeriod(periodKind, today);
@@ -43,6 +45,7 @@ export default function VatReturnView({ data }: { data: CRMData }) {
 
   const money = (n: number) => `${vat?.currency || 'FJD'} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const businessName = businessId ? data.businesses.find(b => b.id === businessId)?.name || '' : 'All businesses';
+  const netFigure = useMemo(() => (validPeriod ? vatReturnNet({ data, businessId: businessId || null, period: { from: period.from, to: period.to }, today }, basis) : null), [data, businessId, period.from, period.to, basis, validPeriod, today]);
   const fileStem = `${(businessId ? businessName : 'all').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${period.from}-to-${period.to}`;
   const range = { from: period.from, to: period.to, businessId: businessId || null };
 
@@ -140,7 +143,12 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
                 ))}
                 <tr>
                   <td className="pt-4 text-base font-semibold text-slate-900">{vat.netVat >= 0 ? 'Net VAT payable' : 'Net VAT refundable'}</td>
-                  <td className={`pt-4 text-right num whitespace-nowrap text-base font-semibold ${vat.netVat >= 0 ? 'text-slate-900' : 'text-green-700'}`}>{show(Math.abs(vat.netVat))}</td>
+                  <td className="pt-4 text-right">
+                    <div className="inline-block text-right">
+                      <FigureValue figure={netFigure!} hideCaption className={`text-base font-semibold num whitespace-nowrap ${vat.netVat >= 0 ? 'text-slate-900' : 'text-green-700'}`} />
+                      <span className="block text-xs text-slate-600 font-normal">{netFigure!.caption}</span>
+                    </div>
+                  </td>
                 </tr>
               </tbody>
             </table>
