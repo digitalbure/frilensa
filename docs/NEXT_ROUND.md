@@ -78,4 +78,9 @@ Test on a test business, never SLEDIEN's real data.
 - [x] Item 13 one money formatter (`formatMoney`): ~130 hand-made spots replaced, `tests/moneyFormat.test.ts` fails on new ones.
 - [x] Item 14 Books health grouped by urgency (`groupByUrgency`).
 - [x] Item 15 mobile: phone-size UI checks for payment form, payment editor, Ledger editor and statement panel; fixed sideways scroll in the invoice list.
+- [x] Item 16 Kind/Category, tabs, Active/Archived, bulk select (`src/lib/catalogue.ts`; archive = inactive, never deleted).
+- [x] Item 17 rentals: weekly rate, replacement value, serial number. Not yet: Bookable link, hire dates on lines.
+- [x] Item 26 rates VAT-exclusive unless "Price includes VAT"; rate card, booking page and rate sheet add VAT on top (`exVatService`, tests in `tests/serviceModel.test.ts`); rate sheet includes terms or the rate card link.
+- [x] Item 27 items with no price can be saved and are never listed publicly (`isListable`).
+- [ ] Items 18-22 still to do: packages (own line per item under a heading), picker with the same tabs and recents first, PDF grouping by category with subtotals, reports by Kind, migration screen, Packer Tools / CSV import auto-classify with review.
 

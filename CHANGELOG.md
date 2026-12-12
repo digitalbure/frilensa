@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.72.0] - 2026-12-12
+
+### Added
+- Catalogue: every item now has a Kind (Service, Rental, Product, Package or Pass-through) and, separately, your own Category with an optional Group. Tabs by Kind with counts, an Active / Archived switch, a category filter and search (which also finds serial numbers). Tick items to archive, restore, change their Kind or set a category on many at once. Archiving never deletes: archived items drop out of the picker, rate card and booking page, and stay on old documents.
+- Rentals can carry a weekly rate, a replacement value and a serial number.
+- Items with no price (or a price of 0) can now be saved, for example kit you quote on request. They are never shown on the public rate card, the printable rate sheet or the booking page.
+- The printable and copied rate sheet now ends with your terms (or, if you have none, a link to your rate card where they are shown).
+
+### Changed
+- Rates are always before VAT on the rate card, booking page, calculator and rate sheet. An item marked "Price includes VAT" is divided down first, so the VAT added on top comes to the price you entered.
+
 ## [4.71.0] - 2026-12-12
 
 ### Added

@@ -1,3 +1,5 @@
+import { showToast } from '../lib/toast';
+import { KINDS, countsByKind, filterCatalogue, kindOf, isArchived, setArchived, bulkPatch, categoriesOf, type Kind } from '../lib/catalogue';
 import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { trackAction } from '../lib/analytics';
@@ -55,6 +57,10 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [selectedIndustryFilter, setSelectedIndustryFilter] = useState<string>('all');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [kindTab, setKindTab] = useState<Kind | 'all'>('all');
+  const [statusTab, setStatusTab] = useState<'active' | 'archived'>('active');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkCategory, setBulkCategory] = useState('');
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -90,6 +96,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [stockQuantity, setStockQuantity] = useState<number | undefined>(undefined);
   const [isTaxable, setIsTaxable] = useState<boolean>(true);
   const [priceIncludesVat, setPriceIncludesVat] = useState<boolean>(false);
+  const [kind, setKind] = useState<Kind>('service');
+  const [group, setGroup] = useState('');
+  const [weeklyRate, setWeeklyRate] = useState<number | undefined>(undefined);
+  const [replacementValue, setReplacementValue] = useState<number | undefined>(undefined);
+  const [serialNumber, setSerialNumber] = useState('');
   const [rateCurrency, setRateCurrency] = useState<string>('');
   const [showOnRateCard, setShowOnRateCard] = useState<boolean>(true);
   const [tagsInput, setTagsInput] = useState<string>('');
@@ -124,9 +135,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     [data.services, data.activeBusinessId]
   );
 
-  const allCategories = useMemo(() => {
-    return Array.from(new Set(businessServices.map(s => s.category || DEFAULT_CATEGORY))).filter(Boolean);
-  }, [businessServices]);
+  const allCategories = useMemo(() => categoriesOf(businessServices), [businessServices]);
 
   const metrics = useMemo(() => {
     const totalItems = businessServices.length;
@@ -142,25 +151,24 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   }, [businessServices]);
 
   const filteredServices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return businessServices.filter(srv => {
-      const matchesSearch = !q ||
-        srv.name.toLowerCase().includes(q) ||
-        (srv.description && srv.description.toLowerCase().includes(q)) ||
-        (srv.sku && srv.sku.toLowerCase().includes(q)) ||
-        (srv.unit && srv.unit.toLowerCase().includes(q)) ||
-        (srv.category && srv.category.toLowerCase().includes(q)) ||
-        (srv.tags && srv.tags.some(t => t.toLowerCase().includes(q)));
-
+    const base = filterCatalogue(businessServices, { search: searchQuery, kind: kindTab, category: selectedCategoryFilter, status: statusTab });
+    return base.filter(srv => {
       const matchesIndustry = selectedIndustryFilter === 'all' || srv.industryId === selectedIndustryFilter;
       const matchesType = selectedTypeFilter === 'all' || (srv.itemType || 'service') === selectedTypeFilter;
-      const matchesCategory = selectedCategoryFilter === 'all' || (srv.category || DEFAULT_CATEGORY) === selectedCategoryFilter;
-
-      return matchesSearch && matchesIndustry && matchesType && matchesCategory;
+      return matchesIndustry && matchesType;
     });
-  }, [businessServices, searchQuery, selectedIndustryFilter, selectedTypeFilter, selectedCategoryFilter]);
+  }, [businessServices, searchQuery, kindTab, statusTab, selectedIndustryFilter, selectedTypeFilter, selectedCategoryFilter]);
+  const kindCounts = useMemo(() => countsByKind(businessServices, statusTab), [businessServices, statusTab]);
+  const archivedCount = useMemo(() => businessServices.filter(isArchived).length, [businessServices]);
+  const visiblePicked = picked.filter(id => filteredServices.some(s => s.id === id));
+  const runBulk = (fn: (services: typeof data.services, ids: string[]) => typeof data.services, label: string) => {
+    if (!visiblePicked.length) return;
+    onUpdateData({ ...data, services: fn(data.services, visiblePicked) });
+    showToast(`${label}: ${visiblePicked.length} item${visiblePicked.length === 1 ? '' : 's'}.`);
+    setPicked([]);
+  };
 
-  const hasActiveFilters = !!searchQuery.trim() || selectedCategoryFilter !== 'all' || selectedTypeFilter !== 'all' || selectedIndustryFilter !== 'all';
+  const hasActiveFilters = !!searchQuery.trim() || kindTab !== 'all' || statusTab !== 'active' || selectedCategoryFilter !== 'all' || selectedTypeFilter !== 'all' || selectedIndustryFilter !== 'all';
 
   const handleOpenAdd = () => {
     setEditingService(null);
@@ -184,6 +192,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setMinQuantity(1);
     setStockQuantity(undefined);
     setIsTaxable(true);
+    setKind('service'); setGroup(''); setWeeklyRate(undefined); setReplacementValue(undefined); setSerialNumber('');
     setShowOnRateCard(true);
     setTagsInput('');
     setConditionRates([]);
@@ -222,6 +231,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setConditionRates(srv.conditionRates || []);
     setIsTaxable(srv.isTaxable !== false);
     setPriceIncludesVat(!!srv.priceIncludesVat);
+    setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || '');
     setRateCurrency(srv.currency || '');
     setShowOnRateCard(srv.showOnRateCard !== false);
     setTagsInput(srv.tags ? srv.tags.join(', ') : '');
@@ -255,7 +265,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !(rate > 0)) return;
+    if (!name.trim() || !(rate >= 0)) return;
 
     const finalUnit = isCustomUnit ? customUnit.trim() : unit;
     if (!finalUnit) return;
@@ -281,6 +291,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       stockQuantity: stockQuantity !== undefined && stockQuantity >= 0 ? Number(stockQuantity) : undefined,
       isTaxable,
       priceIncludesVat: isTaxable && priceIncludesVat ? true : undefined,
+      kind,
+      group: group.trim() || undefined,
+      weeklyRate: kind === 'rental' ? optionalRate(weeklyRate) : undefined,
+      replacementValue: kind === 'rental' && replacementValue && replacementValue > 0 ? Number(replacementValue) : undefined,
+      serialNumber: kind === 'rental' ? serialNumber.trim() || undefined : undefined,
       currency: rateCurrency && rateCurrency !== currencyConfig.code ? rateCurrency : undefined,
       showOnRateCard,
       tags: parsedTags.length > 0 ? parsedTags : undefined,
@@ -559,6 +574,45 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         )}
       </div>
 
+      {activeTab === 'catalogue' && (
+        <div className="space-y-2" data-testid="catalogue-kinds">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 overflow-x-auto" role="tablist" aria-label="Kind">
+              {([{ id: 'all', plural: 'All' }, ...KINDS] as { id: Kind | 'all'; plural: string }[]).map(k => (
+                <button key={k.id} type="button" role="tab" aria-selected={kindTab === k.id} onClick={() => setKindTab(k.id)} data-testid={`kind-${k.id}`}
+                  className={`whitespace-nowrap px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${kindTab === k.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>
+                  {k.plural} <span className="font-mono text-[10px] text-slate-400">{kindCounts[k.id]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200" role="tablist" aria-label="Status">
+              <button type="button" role="tab" aria-selected={statusTab === 'active'} onClick={() => { setStatusTab('active'); setPicked([]); }} className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${statusTab === 'active' ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Active</button>
+              <button type="button" role="tab" aria-selected={statusTab === 'archived'} onClick={() => { setStatusTab('archived'); setPicked([]); }} data-testid="status-archived" className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${statusTab === 'archived' ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Archived{archivedCount ? ` (${archivedCount})` : ''}</button>
+            </div>
+            {filteredServices.length > 0 && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                <input type="checkbox" aria-label="Select all shown" checked={filteredServices.length > 0 && visiblePicked.length === filteredServices.length} onChange={e => setPicked(e.target.checked ? filteredServices.map(s => s.id) : [])} /> Select all
+              </label>
+            )}
+          </div>
+          {visiblePicked.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-xs" data-testid="bulk-bar">
+              <strong>{visiblePicked.length} selected</strong>
+              {statusTab === 'active'
+                ? <button type="button" onClick={() => runBulk((sv, ids) => setArchived(sv, ids, true), 'Archived')} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer" data-testid="bulk-archive">Archive</button>
+                : <button type="button" onClick={() => runBulk((sv, ids) => setArchived(sv, ids, false), 'Restored')} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer" data-testid="bulk-restore">Restore</button>}
+              <select aria-label="Change kind" value="" onChange={e => e.target.value && runBulk((sv, ids) => bulkPatch(sv, ids, { kind: e.target.value as Kind }), 'Kind changed')} className="bg-white border border-slate-300 rounded-lg py-1 px-2">
+                <option value="">Set kind…</option>
+                {KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+              </select>
+              <input aria-label="New category" value={bulkCategory} onChange={e => setBulkCategory(e.target.value)} placeholder="Category" className="bg-white border border-slate-300 rounded-lg py-1 px-2 w-32" />
+              <button type="button" disabled={!bulkCategory.trim()} onClick={() => { runBulk((sv, ids) => bulkPatch(sv, ids, { category: bulkCategory }), 'Category set'); setBulkCategory(''); }} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer disabled:opacity-40" data-testid="bulk-category">Set category</button>
+              <button type="button" onClick={() => setPicked([])} className="text-slate-500 underline cursor-pointer">Clear</button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Search and filters */}
       {activeTab !== 'packs' && (
         <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
@@ -664,6 +718,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
+                            <input type="checkbox" aria-label={`Select ${srv.name}`} checked={picked.includes(srv.id)} onChange={e => setPicked(p => e.target.checked ? [...p, srv.id] : p.filter(x => x !== srv.id))} className="cursor-pointer" />
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 bg-slate-50 text-slate-600 border-slate-200">{KINDS.find(k => k.id === kindOf(srv))?.label}</span>
                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${itemTypeMeta.color}`}>
                               {itemTypeMeta.label}
                             </span>
@@ -799,11 +855,12 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       return (
                         <tr key={srv.id} className={`hover:bg-slate-50/70 transition-colors ${srv.isActive === false ? 'opacity-60' : ''}`}>
                           <td className="py-2.5 px-4">
+                            <label className="flex items-start gap-2"><input type="checkbox" aria-label={`Select ${srv.name}`} checked={picked.includes(srv.id)} onChange={e => setPicked(p => e.target.checked ? [...p, srv.id] : p.filter(x => x !== srv.id))} className="mt-1 cursor-pointer" /><span>
                             <div className="font-semibold text-slate-900">{srv.name}</div>
                             <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
                               <span>{[srv.sku, srv.category || DEFAULT_CATEGORY].filter(Boolean).join(' · ')}</span>
                               {srv.showOnRateCard === false && <>· {hiddenLabel}</>}
-                            </div>
+                            </div></span></label>
                           </td>
                           <td className="py-2.5 px-3">
                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${itemTypeMeta.color}`}>
@@ -1114,6 +1171,14 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                   )}
 
                   <div>
+                    <label className={labelClass} htmlFor="svc-kind">Kind</label>
+                    <select id="svc-kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={`${inputClass} cursor-pointer`} data-testid="svc-kind">
+                      {KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    </select>
+                    <p className="text-[10px] text-slate-400 mt-1">{KINDS.find(k => k.id === kind)?.help}</p>
+                  </div>
+
+                  <div>
                     <label className={labelClass}>Category</label>
                     <input
                       type="text"
@@ -1127,6 +1192,28 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       {allCategories.map(c => <option key={c} value={c} />)}
                     </datalist>
                   </div>
+
+                  <div>
+                    <label className={labelClass} htmlFor="svc-group">Group (optional)</label>
+                    <input id="svc-group" type="text" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="e.g. Microphones" className={inputClass} />
+                  </div>
+
+                  {kind === 'rental' && (
+                    <>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-weekly">Weekly rate ({currencyConfig.code}, optional)</label>
+                        <input id="svc-weekly" type="number" min={0} step="0.01" value={weeklyRate ?? ''} onChange={(e) => setWeeklyRate(e.target.value ? Number(e.target.value) : undefined)} className={`${inputClass} font-mono`} placeholder="Leave blank to use 7 days" />
+                      </div>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-replace">Replacement value ({currencyConfig.code})</label>
+                        <input id="svc-replace" type="number" min={0} step="0.01" value={replacementValue ?? ''} onChange={(e) => setReplacementValue(e.target.value ? Number(e.target.value) : undefined)} className={`${inputClass} font-mono`} />
+                      </div>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-serial">Serial or asset number</label>
+                        <input id="svc-serial" type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} className={`${inputClass} font-mono`} />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div>
@@ -1144,11 +1231,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className={labelClass}>Rate ({currencyConfig.code}) *</label>
+                      <label className={labelClass}>Rate ({currencyConfig.code})</label>
                       <input
                         type="number"
-                        required
-                        min={0.01}
+                        min={0}
+                        placeholder="Leave blank if it has no price yet"
                         step="any"
                         value={rate || ''}
                         onChange={(e) => setRate(Number(e.target.value))}

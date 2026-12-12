@@ -47,3 +47,17 @@ export function currencyNote(srv: Pick<ProductService, 'currency'>, docCurrency:
   if (!srv.currency || srv.currency === docCurrency) return null;
   return `This rate is in ${srv.currency}, but the document is in ${docCurrency}. Check the rate before adding it.`;
 }
+
+/**
+ * The service with its prices before VAT. A rate card, booking page or calculator always works on ex-VAT rates and adds VAT on
+ * top, so an item marked "price includes VAT" is divided down first (its rate, and every rate by condition and part).
+ */
+export function exVatService<T extends ProductService>(srv: T, vatRate: number): T {
+  if (!srv.priceIncludesVat || !(vatRate > 0)) return srv;
+  const down = (n: number) => rateExVat(n, true, vatRate);
+  return {
+    ...srv,
+    rate: down(Number(srv.rate) || 0),
+    conditionRates: srv.conditionRates?.map(c => ({ ...c, rate: down(c.rate), parts: c.parts?.map(p => ({ ...p, rate: down(p.rate) })) }))
+  };
+}

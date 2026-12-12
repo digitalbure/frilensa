@@ -415,6 +415,13 @@ export interface ProductService {
   isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
   priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
   currency?: string; // The currency the rate is in (default: the business's)
+  kind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // What sort of thing it is (lib/catalogue.ts); missing = worked out from itemType
+  group?: string; // optional heading inside a category
+  weeklyRate?: number; // rentals: price for a week when not simply 7 days
+  replacementValue?: number; // rentals: what it costs to replace
+  serialNumber?: string; // rentals: serial or asset number
+  bookableId?: string; // rentals: the bookable thing (Bookings module) this is hired through
+  source?: { app: string; itemId: string }; // imported from another app (Packer Tools, CSV), kept so a re-import updates it
   
   // Rate Tier Variants
   rushRate?: number; // Urgent/Rush job rate

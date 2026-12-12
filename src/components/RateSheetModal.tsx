@@ -1,3 +1,5 @@
+import { isListable } from '../lib/catalogue';
+import { exVatService } from '../lib/serviceModel';
 import { partsLabel } from '../lib/rateConditions';
 import { appAlert } from '../lib/appConfirm';
 import React, { useState } from 'react';
@@ -21,6 +23,7 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
   const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
 
   const vatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const vatOnRate = data.userProfile.enableTax !== false ? vatRate : 0;
   const conditions = activeBusiness?.rateConditions || [];
   // A service's rates under each of the business's conditions (e.g. local, international, overseas).
   const conditionLines = (srv: typeof data.services[number]) => conditions.flatMap(c => {
@@ -31,9 +34,8 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
   // Active business only, and only items meant for clients
   const rateCardServices = (data.services || []).filter(s =>
     (!s.businessId || s.businessId === data.activeBusinessId) &&
-    s.isActive !== false &&
-    s.showOnRateCard !== false
-  );
+    isListable(s)
+  ).map(s => exVatService(s, vatOnRate)); // always before VAT, as on the public rate card
 
   const categories = Array.from(new Set(rateCardServices.map(s => s.category || 'General'))).filter(Boolean);
 
@@ -45,6 +47,10 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
   const contactEmail = activeBusiness?.email || data.userProfile.email;
   const contactPhone = activeBusiness?.phone || data.userProfile.phone;
   const tin = activeBusiness?.tin || data.userProfile.tin;
+
+  // The terms the rates are quoted under, or the link to the rate card where they are shown.
+  const termsText = (activeBusiness?.quoteTerms || '').trim();
+  const rateCardLink = activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : '';
 
   const handleCopyText = () => {
     let text = `${activeBusiness?.name || 'Company'} — Rates\n`;
@@ -68,6 +74,8 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
     if (displayServices.some(s => s.isTaxable !== false)) {
       text += `Rates exclude VAT (${vatRate}%), which is added to taxable items.\n`;
     }
+    if (termsText) text += `\nTerms\n${termsText}\n`;
+    else if (rateCardLink) text += `\nTerms and the full rate card: ${rateCardLink}\n`;
     const contact = [contactEmail, contactPhone].filter(Boolean).join(' | ');
     if (contact) text += `Contact: ${contact}\n`;
 
@@ -286,6 +294,12 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
           {displayServices.some(s => s.isTaxable !== false) && (
             <div className="pt-4 border-t border-slate-200 text-[11px] text-slate-500">
               <p>Rates exclude VAT ({vatRate}%), which is added to taxable items.</p>
+            </div>
+          )}
+
+          {(termsText || rateCardLink) && (
+            <div className="pt-4 border-t border-slate-200 text-[11px] text-slate-500 space-y-1" data-testid="rate-sheet-terms">
+              {termsText ? (<><p className="font-bold text-slate-600">Terms</p><p className="whitespace-pre-line">{termsText}</p></>) : (<p>Terms and the full rate card: <span className="font-mono break-all">{rateCardLink}</span></p>)}
             </div>
           )}
         </div>

@@ -16,6 +16,7 @@ import ClientsView from '../../src/components/ClientsView';
 import { ViewModeContext } from '../../src/components/ViewModeContext';
 import ToastHost from '../../src/components/ToastHost';
 import AccountsView from '../../src/components/AccountsView';
+import ServicesView from '../../src/components/ServicesView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
@@ -157,4 +158,24 @@ if (scene === 'record-payment') {
     return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
   }
   root.render(<RecordApp />);
+}
+
+if (scene === 'catalogue') {
+  function CatalogueApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = [];
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', ...extra });
+      b.services = [
+        mk('s1', 'Sound day', { itemType: 'labor', category: 'Crew' }),
+        mk('s2', 'Boom pole', { itemType: 'equipment_rental', category: 'Audio kit', serialNumber: 'SN-44' }),
+        mk('s3', 'Radio mic kit', { itemType: 'equipment_rental', category: 'Audio kit' }),
+        mk('s4', 'Cable', { itemType: 'parts', category: 'Audio kit' }),
+        mk('s5', 'Old rate', { isActive: false, category: 'Crew' })
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <ServicesView data={data} onUpdateData={setData} />;
+  }
+  root.render(<CatalogueApp />);
 }

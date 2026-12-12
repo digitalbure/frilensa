@@ -50,7 +50,7 @@ export function bookingFormFor(data: CRMData, business: Business) {
     terms: card.terms,
     intro: business.booking?.intro || business.rateCardIntro || "",
     afterMessage: business.booking?.afterMessage || "",
-    services: bookableServices(data.services, business).map(s => ({
+    services: bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0).map(s => ({
       id: s.id, name: s.name, description: s.description, rate: s.rate, unit: s.unit, category: s.category,
       billingInterval: s.billingInterval, minQuantity: s.minQuantity, maxQuantity: s.maxQuantity, vat: card.vatRate > 0 && s.taxable,
       conditionRates: s.conditionRates
@@ -268,7 +268,7 @@ export async function createBookingRequest(uid: string, apiKey: { id: string; na
   const business = pickBusiness(data, q.businessId);
   let checked: CheckedBooking;
   try {
-    checked = checkBooking(bookableServices(data.services, business), bookingQuestions(business), q as BookingInput, cleanConditions(business.rateConditions, data.userProfile.defaultCurrency || "FJD"), data.userProfile.defaultCurrency || "FJD");
+    checked = checkBooking(bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0), bookingQuestions(business), q as BookingInput, cleanConditions(business.rateConditions, data.userProfile.defaultCurrency || "FJD"), data.userProfile.defaultCurrency || "FJD");
   } catch (err) {
     if (err instanceof BookingError) throw new ApiError(err.status, err.message);
     throw err;

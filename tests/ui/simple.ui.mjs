@@ -206,6 +206,41 @@ await check('Phone: the bank statement panel fits the screen', async page => {
   await fits(page, 'statement panel');
 });
 
+await check('Catalogue: tabs by kind, archive instead of delete, bulk change, and an item with no price can be saved', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
+  await page.getByTestId('catalogue-kinds').waitFor();
+  assert.equal(await page.getByLabel(/^Select (Sound|Boom|Radio|Cable)/).count(), 4, 'four active items listed, the archived one is not');
+  await page.getByTestId('kind-rental').click();
+  assert.equal(await page.getByLabel(/^Select (Boom|Radio)/).count(), 2, 'two rentals');
+  assert.equal(await page.getByLabel('Select Sound day').count(), 0);
+  await page.getByTestId('kind-all').click();
+  // bulk archive two items: they leave the list, move to Archived, and nothing is deleted
+  await page.getByLabel('Select Cable').check();
+  await page.getByLabel('Select Boom pole').check();
+  await page.getByTestId('bulk-bar').waitFor();
+  await page.getByTestId('bulk-archive').click();
+  let d = await data(page);
+  assert.equal(d.services.length, 5, 'archiving deletes nothing');
+  assert.equal(d.services.filter(s => s.isActive === false).length, 3);
+  await page.getByTestId('status-archived').click();
+  await page.getByLabel('Select Cable').waitFor();
+  await page.getByLabel('Select Cable').check();
+  await page.getByTestId('bulk-restore').click();
+  d = await data(page);
+  assert.equal(d.services.find(s => s.id === 's4').isActive, true, 'restored');
+  // add an item with no price
+  await page.getByRole('tab', { name: /^Active/ }).click();
+  await page.getByRole('button', { name: /Add item/ }).first().click();
+  await page.getByPlaceholder('e.g. Website design').fill('Quote on request kit');
+  await page.getByTestId('svc-kind').selectOption('rental');
+  await page.locator('button[type=submit]', { hasText: 'Add item' }).click();
+  d = await data(page);
+  const made = d.services.find(s => s.name === 'Quote on request kit');
+  assert.ok(made, 'saved without a price');
+  assert.equal(made.kind, 'rental');
+  assert.equal(made.rate || 0, 0);
+});
+
 await browser.close(); await server.close();
 for (const r of results) console.log(r.join(' '));
 if (results.some(r => r[0] === 'FAIL')) process.exit(1);
