@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import React, { useState, useEffect } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
@@ -507,7 +508,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
             <span className="text-lg font-bold text-slate-900 font-mono tracking-tight block">
               {defaultCurrency} ${totalBilledSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="text-[11px] text-slate-400">{allInvoices.length} invoices</span>
+            <span className="text-[11px] text-slate-400">{plural(allInvoices.length, 'invoice')}</span>
           </div>
         </div>
 
@@ -649,7 +650,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
 
           {filteredClients.length !== data.clients.length && (
             <span className="text-xs text-slate-400 ml-auto font-medium">
-              Showing {filteredClients.length} of {data.clients.length} clients
+              Showing {filteredClients.length} of {plural(data.clients.length, 'client')}
             </span>
           )}
         </div>

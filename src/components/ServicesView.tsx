@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowAnother } from '../lib/billingClient';
@@ -361,7 +362,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       id: `act-import-pack-${stamp}`,
       type: 'rate_updated',
       title: `Starter pack added: ${presetToImport.name}`,
-      description: `Added ${newItems.length} items${activeBusiness ? ` to ${activeBusiness.name}` : ''}.`,
+      description: `Added ${plural(newItems.length, 'item')}${activeBusiness ? ` to ${activeBusiness.name}` : ''}.`,
       timestamp: new Date().toISOString(),
       entityType: 'service',
       badgeColor: 'amber'

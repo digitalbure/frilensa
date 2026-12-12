@@ -1,3 +1,4 @@
+import { plural } from './plural';
 import { Transaction } from '../types';
 
 export interface LedgerRestorePoint {
@@ -61,7 +62,7 @@ export function saveLedgerRestorePoint(
     displayTime: `${dateStr} at ${timeStr}`,
     actionTitle,
     actionType,
-    summary: customSummary || `Snapshotted ${previousTransactions.length} entries before ${actionTitle.toLowerCase()}`,
+    summary: customSummary || `Snapshotted ${plural(previousTransactions.length, 'entry', 'entries')} before ${actionTitle.toLowerCase()}`,
     previousCount: previousTransactions.length,
     currentCount: resultingTransactions.length,
     // Deep clone to ensure immutability

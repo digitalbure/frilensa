@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { X, TrendingUp, Check, ArrowRight } from 'lucide-react';
@@ -85,12 +86,12 @@ export default function BulkRateAdjustModal({ data, onUpdateData, onClose }: Bul
     const newLog = {
       id: `act-bulk-${Date.now()}`,
       type: 'rate_updated' as const,
-      title: `Rates updated (${affectedCount} items)`,
+      title: `Rates updated (${plural(affectedCount, 'item')})`,
       description: adjustType === 'percent' 
         ? `Changed ${affectedCount} rates by ${percentDelta >= 0 ? '+' : ''}${percentDelta}%${targetCategory !== 'all' ? ` in ${targetCategory}` : ''}.`
         : adjustType === 'flat'
         ? `Changed ${affectedCount} rates by ${flatDelta >= 0 ? '+' : '-'}${sym}${Math.abs(flatDelta)}${targetCategory !== 'all' ? ` in ${targetCategory}` : ''}.`
-        : `Set ${affectedCount} items to a ${targetMargin}% gross margin.`,
+        : `Set ${plural(affectedCount, 'item')} to a ${targetMargin}% gross margin.`,
       timestamp: new Date().toISOString(),
       entityType: 'service' as const,
       badgeColor: 'amber' as const

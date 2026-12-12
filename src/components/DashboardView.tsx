@@ -1720,6 +1720,8 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
             setShowEditVenture(false);
           }}
           onClose={() => setShowEditVenture(false)}
+          workspace={data}
+          onWorkspaceChange={onUpdateData}
         />
       )}
 

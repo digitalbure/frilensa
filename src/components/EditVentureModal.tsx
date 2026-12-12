@@ -5,7 +5,9 @@ import {
   CreditCard, Smartphone, ShieldCheck, Palette, Sparkles,
   Upload, Tag, ChevronDown, Award
 } from 'lucide-react';
-import { Business, VentureType } from '../types';
+import { Business, VentureType, CRMData } from '../types';
+import ModalPortal from './ModalPortal';
+import DeleteBusinessPanel from './DeleteBusinessPanel';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
 import { extractPaletteFromImage } from '../lib/colorExtractor';
 
@@ -13,13 +15,20 @@ interface EditVentureModalProps {
   business: Business;
   onSave: (updatedBusiness: Business) => void;
   onClose: () => void;
+  /** The whole workspace and a way to save it: when given (and there is more than one business), the window offers Delete. */
+  workspace?: CRMData;
+  onWorkspaceChange?: (next: CRMData) => void;
 }
 
 export default function EditVentureModal({
   business,
   onSave,
-  onClose
+  onClose,
+  workspace,
+  onWorkspaceChange
 }: EditVentureModalProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const canDelete = !!workspace && !!onWorkspaceChange && workspace.businesses.length > 1;
   const [name, setName] = useState(business.name || '');
   const [tin, setTin] = useState(business.tin || '');
   const [registrationNumber, setRegistrationNumber] = useState(business.registrationNumber || '');
@@ -105,7 +114,8 @@ export default function EditVentureModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -471,15 +481,38 @@ export default function EditVentureModal({
           </div>
         </form>
 
+        {confirmingDelete && workspace && onWorkspaceChange && (
+          <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-900 shrink-0 overflow-y-auto max-h-[50vh]">
+            <DeleteBusinessPanel
+              data={workspace}
+              ids={[business.id]}
+              onCancel={() => setConfirmingDelete(false)}
+              onError={msg => setStatusError(msg)}
+              onDeleted={next => { onWorkspaceChange(next); onClose(); }}
+            />
+          </div>
+        )}
+
         {/* Footer Actions */}
         <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            {canDelete && !confirmingDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              >
+                Delete business
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -492,5 +525,6 @@ export default function EditVentureModal({
         </div>
       </motion.div>
     </div>
+    </ModalPortal>
   );
 }

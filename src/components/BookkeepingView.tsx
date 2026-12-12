@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
@@ -201,7 +202,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     triggerUndoToast(
       '',
       'Ledger restored',
-      `Restored to "${restoredPoint.actionTitle}" (${restoredTransactions.length} entries)`
+      `Restored to "${restoredPoint.actionTitle}" (${plural(restoredTransactions.length, 'entry', 'entries')})`
     );
   };
 
@@ -404,7 +405,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     triggerUndoToast(
       point.id,
       'Entries added',
-      `Added ${itemsToApprove.length} transactions to the ledger${skippedCount > 0 ? ` (${skippedCount} duplicates skipped)` : ''}. Match them in Reconcile.`
+      `Added ${plural(itemsToApprove.length, 'transaction')} to the ledger${skippedCount > 0 ? ` (${plural(skippedCount, 'duplicate')} skipped)` : ''}. Match them in Reconcile.`
     );
   };
 
@@ -585,7 +586,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         }
       });
 
-      logs.push(`\nDone. ${matchesFound.length} of ${pendingTxList.length} transactions matched.`);
+      logs.push(`\nDone. ${matchesFound.length} of ${plural(pendingTxList.length, 'transaction')} matched.`);
       setAutoMatchLogs(logs);
       setIsAutoMatching(false);
     }, 1200);
@@ -2312,7 +2313,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
           triggerUndoToast(
             '',
             'Statement imported',
-            `${importedTransactions.length} rows are waiting for review.`
+            `${plural(importedTransactions.length, 'row')} ${importedTransactions.length === 1 ? 'is' : 'are'} waiting for review.`
           );
         }}
         defaultVatRate={data.userProfile.defaultVatRate ?? 12.5}

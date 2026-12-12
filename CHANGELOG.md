@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Money entered as owner drawings, funding or repayments (including older lines typed with an "Owner Drawings" category) is left out of income and costs in profit and loss and the Finance totals.
 
 ### Fixed
+- **Ticking businesses to delete no longer moves the list.** The list keeps its order and the Delete button's place is reserved, so a tick can't land on a different business. The confirmation now names every business that will be deleted.
+- **Edit business can delete the business.** The window opened from the business switcher (and from Home) now has "Delete business", with the same confirmation (names the business, what goes with it, type DELETE).
+- **The Edit business window is no longer hidden behind the Home search bar.** Windows opened from the sidebar are drawn above everything else.
+- **"1 businesses" and similar:** counts now read "1 business", "2 businesses", "1 entry" in the sidebar, Settings, the Ledger history, Clients, reports and messages.
+- **Sample businesses from old versions can't come back.** Versions before 3.1.0 put eight sample businesses (dir-biz-1 to dir-biz-8) and two sample bookings in new workspaces. Nothing in the current app creates them, but an old copy on a phone or browser, or a restored file, could bring them back after you deleted them. They are now removed whenever a workspace loads or merges, and never if they would leave you with no business.
 - **What a form shows is what it saves.** "Suggest" on a category could save "Hardware & Equipment" while the box still showed "Consulting Revenue", because the suggestion wasn't in the list. A suggested or existing value is now always in the dropdown, in both the Ledger and expense forms.
 - **Deleted entries stay deleted.** Deleting a Ledger line, expense or invoice on its own could be undone by the next sync with the cloud copy, so it reappeared. Every deletion is now remembered (and forgotten again if you press Undo).
 - **The "payment recorded" message states what was saved.** It could show the balance left (or half the total) instead of the amount that went on the invoice. It now reads the payment that was saved, and says what is still owed and which receipt was made.

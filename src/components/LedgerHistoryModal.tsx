@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import React from 'react';
 import {
   X,
@@ -44,7 +45,7 @@ export const LedgerHistoryModal: React.FC<LedgerHistoryModalProps> = ({
   if (!isOpen) return null;
 
   const handleRestore = async (point: LedgerRestorePoint) => {
-    const confirmMessage = `Restore the ledger to "${point.actionTitle}" (${point.displayTime})?\n\nYour ledger will go back to ${point.transactions.length} transactions. Your current ledger is saved as a restore point first.`;
+    const confirmMessage = `Restore the ledger to "${point.actionTitle}" (${point.displayTime})?\n\nYour ledger will go back to ${plural(point.transactions.length, 'transaction')}. Your current ledger is saved as a restore point first.`;
     if ((await appConfirm(confirmMessage))) {
       const result = rollbackLedgerState(userEmail, point.id, currentTransactions);
       if (result) {
@@ -109,7 +110,7 @@ export const LedgerHistoryModal: React.FC<LedgerHistoryModalProps> = ({
             <div className="space-y-2.5">
               <div className="flex justify-between items-center text-xs text-zinc-500 pb-1 border-b border-zinc-150">
                 <span>Pick a restore point:</span>
-                <span className="font-mono text-[11px]">Current: {currentTransactions.length} entries</span>
+                <span className="font-mono text-[11px]">Current: {plural(currentTransactions.length, 'entry', 'entries')}</span>
               </div>
 
               {points.map((point, index) => {
@@ -144,7 +145,7 @@ export const LedgerHistoryModal: React.FC<LedgerHistoryModalProps> = ({
                         </span>
                         <span>•</span>
                         <span className="font-mono font-medium">
-                          {point.transactions.length} entries
+                          {plural(point.transactions.length, 'entry', 'entries')}
                           {diff !== 0 && (
                             <span className={`ml-1 font-semibold ${diff > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                               ({diff > 0 ? `+${diff}` : diff} vs now)

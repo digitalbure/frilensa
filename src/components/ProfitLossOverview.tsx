@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { claimableOf, claimableVatOf, isOwnerLine } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
@@ -379,7 +380,7 @@ export default function ProfitLossOverview({
               <p className="text-sm sm:text-base font-black font-mono text-rose-400">
                 ${pnlStats.totalExpenses.toFixed(2)}
               </p>
-              <span className="text-[8.5px] text-slate-400 block truncate">{filteredExpenses.length} items</span>
+              <span className="text-[8.5px] text-slate-400 block truncate">{plural(filteredExpenses.length, 'item')}</span>
             </div>
 
             {/* Net Profit */}
@@ -536,7 +537,7 @@ export default function ProfitLossOverview({
           </div>
 
           <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-xl">
-            {filteredExpenses.length} records
+            {plural(filteredExpenses.length, 'record')}
           </span>
         </div>
 
