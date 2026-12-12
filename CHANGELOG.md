@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.65.0] - 2026-12-12
 ### Added
 - Finance → Accounts: an account can be marked "my own money, not the business's" (for example "Paid or received by Jone personally"). Costs paid from it count in the Owner's account as money you put in, and money received into it counts as business money you hold, so the Owner's account balance now reflects them.
 - Books health: when a payment may already be in the Ledger (a line you entered by hand with the same amount, a similar date and the same client) it shows the possible match with "Link to this line" or "Add a new line" instead of adding a second one.
