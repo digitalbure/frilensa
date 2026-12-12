@@ -13,7 +13,7 @@ export interface HealthGap {
   detail: string;
   count: number;
   /** Specific records behind the gap, each with a way to open it. */
-  items?: { label: string; docId?: string }[];
+  items?: { label: string; docId?: string; canSplit?: boolean }[];
   action: { kind: 'fix'; label: string } | { kind: 'review'; label: string } | { kind: 'open'; label: string; tab: HealthTab };
 }
 
@@ -47,7 +47,7 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,
     title: `${mismatch.length} invoice${mismatch.length === 1 ? '' : 's'} where the Ledger doesn't match what was received`,
     detail: 'The Ledger lines linked to the invoice add up to more or less than its payments. Check for a typo or a double entry.',
-    items: mismatch.map(m => ({ label: `${m.number}: Ledger ${m.currency} ${m.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs received ${m.currency} ${m.received.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: m.docId })),
+    items: mismatch.map(m => ({ label: `${m.number}: Ledger ${m.currency} ${m.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs received ${m.currency} ${m.received.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: m.docId, canSplit: m.kind === 'over' })),
     action: { kind: 'open', label: 'Open the first invoice', tab: 'billing' } });
 
   if (biz && (!biz.name?.trim() || !biz.address?.trim() || !(biz.tin?.trim() || data.userProfile?.tin?.trim()))) gaps.push({ id: 'details', count: 1,

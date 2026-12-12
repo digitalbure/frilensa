@@ -5,6 +5,7 @@ import { booksHealth, type HealthTab } from '../lib/booksHealth';
 import { addMissingLedgerEntries } from '../lib/ledgerGaps';
 import LedgerReviewModal from './LedgerReviewModal';
 import PaymentVatFixModal from './PaymentVatFixModal';
+import SplitDifferenceModal from './SplitDifferenceModal';
 import { appConfirm } from '../lib/appConfirm';
 import { showToast } from '../lib/toast';
 
@@ -13,6 +14,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
   data: CRMData; today: string; onUpdateData: (d: CRMData) => void; onNavigateToTab: (tab: HealthTab, docId?: string) => void;
 }) {
   const [modal, setModal] = useState<'ledger' | 'vat' | null>(null);
+  const [splitDoc, setSplitDoc] = useState<string | null>(null);
   const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today), [data, today]);
   if (!gaps.length) return null;
 
@@ -42,6 +44,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
                   {g.items.map((it, i) => (
                     <li key={i} className="text-xs text-slate-700">
                       {it.docId ? <button type="button" onClick={() => onNavigateToTab('billing', it.docId)} className="underline text-sky-800 cursor-pointer text-left">{it.label}</button> : it.label}
+                      {it.canSplit && it.docId && <button type="button" onClick={() => setSplitDoc(it.docId!)} className="ml-2 text-sky-800 font-medium cursor-pointer hover:underline">Split the difference</button>}
                     </li>
                   ))}
                 </ul>
@@ -56,6 +59,7 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
         ))}
       </ul>
       {modal === 'ledger' && <LedgerReviewModal data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
+      {splitDoc && <SplitDifferenceModal data={data} docId={splitDoc} onUpdateData={onUpdateData} onClose={() => setSplitDoc(null)} />}
       {modal === 'vat' && <PaymentVatFixModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
     </section>
   );

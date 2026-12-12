@@ -1,3 +1,4 @@
+import { lineVat } from './vatTreatment';
 import type { CRMData, CRMDocument, ExpenseRecord, Transaction } from '../types';
 import { getDocumentHomeValues } from './currencies';
 import { resolveAccount, type MoneyAccount } from './accounts';
@@ -201,7 +202,7 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
       push({ id: `pay:${t.id}`, date: day(t.date), description: t.description || 'Payment received', source: { kind: 'payment', id: t.id, reference: t.referenceNumber }, lines });
       continue;
     }
-    const vat = t.vatAmount && t.vatAmount > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), t.vatAmount) : 0;
+    const vat = lineVat(t) > 0 && (t.amount > 0 || t.isVatClaimable === true) ? Math.min(Math.abs(t.amount), lineVat(t)) : 0;
     if (t.amount >= 0) push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || 'Money in', source: { kind: 'transaction', id: t.id },
       lines: [dr(acct, t.amount), cr(categoryAccount(t.category, true), t.amount - vat), cr('vat', vat)] });
     else push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || 'Money out', source: { kind: 'transaction', id: t.id },

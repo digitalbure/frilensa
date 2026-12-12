@@ -35,7 +35,9 @@ export function findLedgerCandidates(data: CRMData, d: CRMDocument, p: DocumentP
     if (t.businessId && d.businessId && t.businessId !== d.businessId) continue;
     if (t.clientId && d.clientId && t.clientId !== d.clientId) continue;
     const sameAmount = Math.abs((t.originalAmount ?? t.amount) - p.amount) <= 0.01 || (p.amountHome !== undefined && Math.abs(t.amount - p.amountHome) <= 0.01);
-    if (!sameAmount || dayDiff(t.date || '', p.date) > windowDays) continue;
+    // A line that names the invoice is the payment even if it was entered weeks later; otherwise amount and date must agree.
+    const namesInvoice = !!d.documentNumber && (t.description || '').toLowerCase().includes(d.documentNumber.toLowerCase());
+    if (!sameAmount || dayDiff(t.date || '', p.date) > (namesInvoice ? 60 : windowDays)) continue;
     out.push({ paymentId: p.id, paymentDate: p.date, paymentAmount: p.amount, txId: t.id, txDate: (t.date || '').slice(0, 10), txAmount: t.amount, txDescription: t.description || '', client: t.clientId && t.clientId === d.clientId ? 'yes' : 'unknown' });
   }
   return out.sort((a, b) => dayDiff(a.txDate, p.date) - dayDiff(b.txDate, p.date));
@@ -116,7 +118,9 @@ export function addMissingLedgerEntries(data: CRMData, only?: string[], opts: { 
   return { data: added ? { ...data, documents, transactions } : data, added, skippedForReview };
 }
 
-export interface PaymentVatMismatch { txId: string; docId: string; number: string; date: string; amount: number; recorded: number; correct: number }
+export interface PaymentVatMismatch { txId: string; docId: string; number: string; date: string; amount: number; recorded: number; correct: number;
+  /** Set when the fix would raise VAT or the line is bigger than its invoice: left unticked, for a person to decide. */
+  review?: 'raises' | 'over_invoice' }
 
 /**
  * Payment Ledger lines whose VAT is not the payment's share of the invoice's VAT. Before this fix every part payment
@@ -130,9 +134,13 @@ export function findPaymentVatMismatches(data: CRMData): PaymentVatMismatch[] {
     const d = docs.get(t.documentId!);
     if (!d || d.type !== 'invoice' || !(d.total > 0)) continue;
     const treatment = t.vatTreatment ?? invoiceTreatment(d);
-    const correct = treatment === 'standard' ? round2(t.amount * (d.vatAmount / d.total)) : 0;
+    // Never more than the invoice's own VAT, even when the line is bigger than the invoice (an extra refund or tip on top).
+    const correct = treatment === 'standard' ? Math.min(round2(t.amount * (d.vatAmount / d.total)), round2(d.vatAmount || 0)) : 0;
     const recorded = t.vatAmount || 0;
-    if (Math.abs(recorded - correct) > 0.01) out.push({ txId: t.id, docId: d.id, number: d.documentNumber, date: (t.date || '').slice(0, 10), amount: t.amount, recorded, correct });
+    if (Math.abs(recorded - correct) > 0.01) {
+      const review = t.amount - d.total > 0.01 ? 'over_invoice' : correct > recorded + 0.01 ? 'raises' : undefined;
+      out.push({ txId: t.id, docId: d.id, number: d.documentNumber, date: (t.date || '').slice(0, 10), amount: t.amount, recorded, correct, ...(review ? { review } : {}) });
+    }
   }
   return out;
 }
@@ -140,7 +148,8 @@ export function findPaymentVatMismatches(data: CRMData): PaymentVatMismatch[] {
 /** Sets the VAT on those lines to the payment's share, and records the treatment they follow. Changes nothing else. */
 export function fixPaymentLineVat(data: CRMData, onlyTxIds?: string[]): { data: CRMData; fixed: number } {
   const only = onlyTxIds ? new Set(onlyTxIds) : null;
-  const bad = new Map(findPaymentVatMismatches(data).filter(m => !only || only.has(m.txId)).map(m => [m.txId, m]));
+  // Lines marked for review are changed only when named on purpose.
+  const bad = new Map(findPaymentVatMismatches(data).filter(m => only ? only.has(m.txId) : !m.review).map(m => [m.txId, m]));
   if (!bad.size) return { data, fixed: 0 };
   const docs = new Map((data.documents || []).map(d => [d.id, d]));
   const transactions = (data.transactions || []).map(t => {
@@ -206,4 +215,46 @@ export function findLedgerMismatches(data: CRMData, businessId?: string | null):
     out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD', received, inLedger, difference: diff, kind: diff > 0 ? 'over' : 'under' });
   }
   return out;
+}
+
+
+export type ExtraKind = 'expense_refund' | 'tip' | 'overpayment' | 'fx';
+export const EXTRA_KINDS: { id: ExtraKind; label: string; category: string }[] = [
+  { id: 'expense_refund', label: 'Refund of expenses (e.g. an airfare)', category: 'Other Income' },
+  { id: 'tip', label: 'Tip or extra payment', category: 'Other Income' },
+  { id: 'overpayment', label: 'Overpayment to return to the client', category: 'Other Income' },
+  { id: 'fx', label: 'Exchange rate difference', category: 'Other Income' },
+];
+
+/**
+ * Splits the extra out of an invoice's single Ledger line when it is larger than what was received: the line keeps the
+ * invoice's amount (and its share of the VAT), and the difference becomes its own Ledger line of the chosen kind, with no VAT and no
+ * link to the invoice. Home-currency invoices with exactly one linked line only; nothing else is touched.
+ */
+export function splitLedgerDifference(data: CRMData, docId: string, kind: ExtraKind = 'tip'): { data: CRMData; error?: string; difference?: number } {
+  const doc = data.documents.find(d => d.id === docId);
+  if (!doc || doc.type !== 'invoice') return { data, error: 'That invoice was not found.' };
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  if ((doc.currency || home) !== home) return { data, error: 'Split foreign-currency lines by hand: record the foreign amount and what arrived on the payment.' };
+  const linked = (data.transactions || []).filter(t => ids(t).includes(doc.id) && t.category !== 'Provisional Tax Withheld');
+  if (linked.length !== 1 || ids(linked[0]).length > 1) return { data, error: 'This works when exactly one Ledger line is linked to the invoice.' };
+  const tx = linked[0];
+  const received = round2(paymentsOf(doc).reduce((s, p) => s + p.amount, 0));
+  const diff = round2(tx.amount - received);
+  if (diff <= 0.01) return { data, error: 'The Ledger line is not larger than what was received.' };
+  const label = EXTRA_KINDS.find(k => k.id === kind)!;
+  const treatment = tx.vatTreatment ?? invoiceTreatment(doc);
+  const kept: Transaction = {
+    ...tx, amount: received, originalAmount: received,
+    vatAmount: treatment === 'standard' && doc.total > 0 ? Math.min(round2(received * (doc.vatAmount / doc.total)), round2(doc.vatAmount || 0)) : 0,
+  };
+  const extra: Transaction = {
+    id: `${tx.id}-extra`, date: tx.date, amount: diff, category: label.category, status: 'reconciled', confidence: 100,
+    description: `${label.label.split(' (')[0]} received with INVOICE #${doc.documentNumber}`,
+    bankName: tx.bankName, paymentMethod: tx.paymentMethod, accountId: tx.accountId, businessId: tx.businessId, clientId: tx.clientId, projectId: tx.projectId,
+    vatAmount: 0, vatTreatment: 'out_of_scope',
+    ...(kind === 'overpayment' ? { notes: 'Owed back to the client.' } : {}),
+  } as Transaction;
+  const transactions = (data.transactions || []).flatMap(t => t.id === tx.id ? [kept, extra] : [t]);
+  return { data: { ...data, transactions }, difference: diff };
 }

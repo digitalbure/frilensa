@@ -25,7 +25,7 @@ import { paymentsOf } from '../lib/documentPayments';
 import { applyConfirmedPayment, addReceiptForInvoice, applyPartialPayment } from '../lib/payments';
 import { withPaymentTotals } from '../lib/documentPayments';
 import { runDueRetainers, generateRetainerNow, retainerVatRate, todayIn } from '../lib/retainers';
-import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, recalcDocumentTotals, chargeLabel } from '../lib/invoiceTotals';
+import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, recalcDocumentTotals, chargeLabel, taxStateForDoc, totalChangeMessage } from '../lib/invoiceTotals';
 import { openOwnFile } from '../lib/files';
 import { docHomeTotal } from '../lib/currencies';
 import RecordPaymentModal from './RecordPaymentModal';
@@ -317,13 +317,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setNotes(doc.notes || '');
     setPaymentMethod(doc.paymentMethod || 'Bank Transfer');
     setDocStatus(doc.status);
-    setIsTaxExempt(doc.isTaxExempt || data.userProfile.enableTax === false);
-
-    if (doc.appliedTaxes && doc.appliedTaxes.length > 0) {
-      setSelectedTaxIds(doc.appliedTaxes.map(t => t.id));
-    } else {
-      setSelectedTaxIds(['ptax-1']);
-    }
+    const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
+    setIsTaxExempt(taxState.exempt);
+    setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
     if (doc.appliedFees && doc.appliedFees.length > 0) {
       setSelectedFeeIds(doc.appliedFees.map(f => f.id));
@@ -902,14 +898,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Reimbursable expenses are passed on without VAT or fees unless the line is marked taxable.
     const { taxableBase: lineTaxableBase, reimbursementsNoVat } = lineTotals(items);
     // A discount before tax lowers what taxes and percentage fees are charged on.
-    const discountRule = (docType === 'quote' || docType === 'invoice') ? cleanDiscount({ ...discountDraft, value: Number(discountDraft.value) }) : null;
+    const discountRule = (docType === 'quote' || docType === 'invoice' || docType === 'receipt') ? cleanDiscount({ ...discountDraft, value: Number(discountDraft.value) }) : null;
     const before = beforeTaxDiscount(discountRule, subtotal);
     const taxableBase = cents(lineTaxableBase * before.factor);
     // After-tax discount and rounding come last, on the taxed total.
     const finish = (taxedTotal: number) => {
       const afterAmount = afterTaxDiscount(discountRule, taxedTotal);
       const totalBeforeRounding = cents(taxedTotal - afterAmount);
-      const rule = (docType === 'quote' || docType === 'invoice') ? roundingRule : null;
+      const rule = (docType === 'quote' || docType === 'invoice' || docType === 'receipt') ? roundingRule : null;
       const roundingAdjustment = rule ? roundingFor(totalBeforeRounding, rule.mode === 'target' ? { target: rule.target } : { step: rule.step, direction: rule.direction }) : 0;
       const discount = discountRule ? { ...discountRule, amount: discountRule.timing === 'before_tax' ? before.amount : afterAmount } : undefined;
       return { discount, discountAmount: discount?.amount || 0, totalBeforeRounding, roundingAdjustment, total: cents(totalBeforeRounding + roundingAdjustment) };
@@ -1008,7 +1004,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   }, [liveItems, selectedTaxIds, selectedFeeIds, isTaxExempt, data.userProfile.enableTax, data.platformTaxes, data.platformFees, data.businessTaxes, data.businessFees, data.userProfile.defaultVatRate, data.activeBusinessId, editingDoc, docType, discountDraft, roundingRule]);
 
   // Form Submission for standard document
-  const handleSubmitDocument = (e: React.FormEvent) => {
+  const handleSubmitDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     const items = liveItems;
     if (draftLine) { setItems(items); stopEditingLine(); }
@@ -1021,6 +1017,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Documents in another currency are a plan feature.
     if ((docCurrency || 'FJD').toUpperCase() !== (data.userProfile.defaultCurrency || 'FJD').toUpperCase() && !allowFeature('allowMultiCurrency')) return;
     if (!editingDoc) trackAction(`${docType}_created`);
+
+    // Anything that changes the total (client, tax, currency, lines) is shown before it is saved.
+    if (editingDoc) {
+      const change = totalChangeMessage(editingDoc.total, totals.total, docCurrency || editingDoc.currency || data.userProfile.defaultCurrency || 'FJD');
+      if (change) {
+        if (!(await appConfirm(`${change} Save anyway?`, { confirmLabel: 'Save', danger: false, title: 'Total changes' }))) return;
+      }
+    }
 
     const docPayload: CRMDocument = {
       id: editingDoc ? editingDoc.id : `doc-${Date.now()}`,
@@ -2960,7 +2964,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
               </div>
 
-              {(docType === 'quote' || docType === 'invoice') && (
+              {(docType === 'quote' || docType === 'invoice' || docType === 'receipt') && (
                 <DiscountRoundingCard
                   currency={docCurrency}
                   discount={discountDraft}
@@ -2970,7 +2974,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   onRounding={setRoundingRule}
                   roundingAdjustment={totals.roundingAdjustment}
                   totalBeforeRounding={totals.totalBeforeRounding}
-                  isTaxInvoice={docType === 'invoice' && !isTaxExempt}
+                  isTaxInvoice={(docType === 'invoice' || docType === 'receipt') && !isTaxExempt}
                 />
               )}
 

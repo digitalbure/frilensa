@@ -23,6 +23,8 @@ export interface ConfirmedPaymentDetails {
   withholdingCertificate?: boolean;
   /** The bank, cash or mobile money account the money went into. */
   accountId?: string;
+  /** What the person typed in Reference (a bank reference, "Second half"…): kept on the payment itself. */
+  reference?: string;
 }
 
 export interface PaymentInput {
@@ -202,6 +204,7 @@ export function applyConfirmedPayment(data: CRMData, docId: string, paymentDetai
     amount,
     date: paymentDetails.paymentDate,
     method: paymentDetails.paymentMethod,
+    reference: paymentDetails.reference?.trim() || undefined,
     notes: paymentDetails.notes,
     paymentAttachments: paymentDetails.paymentAttachments,
     paidAmountHome: scaled(paymentDetails.paidAmountHome),
