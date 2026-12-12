@@ -13,6 +13,7 @@ import { createDirectoryRouter } from "./server/directory";
 import { createPublicDocumentsRouter } from "./server/publicDocuments";
 import { createJobsRouter, createAutomationRouter } from "./server/jobs";
 import { createApiKeysRouter } from "./server/apiKeys";
+import { createPendingChangesRouter } from "./server/pendingChanges";
 import { createApiV1Router } from "./server/apiV1";
 import { createGearRouter } from "./server/gearSync";
 import { createTeamRouter } from "./server/team";
@@ -301,6 +302,7 @@ async function startServer() {
   app.use("/api/automation", express.json({ limit: "10kb" }), createAutomationRouter());
   // Public API and MCP server (personal API keys), and managing those keys from the app.
   app.use("/api/keys", express.json({ limit: "10kb" }), createApiKeysRouter());
+  app.use("/api/pending-changes", express.json({ limit: "10kb" }), createPendingChangesRouter());
   // Receipt uploads (base64 in JSON, up to 8 MB per file) and downloads for the owner.
   app.use("/api/files", express.json({ limit: "12mb" }), createFilesRouter());
   app.use("/api/v1", express.json({ limit: "400kb" }), createApiV1Router());
