@@ -1,6 +1,7 @@
 import { plural } from '../lib/plural';
 import FigureValue from './FigureValue';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { categoryChoices, paymentMethodChoices } from '../lib/choices';
 import { expenseRecords, income as incomeFigure, expenses as expensesFigure, profit as profitFigure, pnlVat, reimbursedCosts, periodLabel } from '../lib/figures';
 import React, { useState, useMemo, useRef } from 'react';
 import { showToast } from '../lib/toast';
@@ -123,11 +124,8 @@ export default function ProfitLossOverview({
     if (target) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreExpense(dataRef.current, target, removedTx)) });
   };
 
-  const allCategories = [
-    'Office Supplies', 'Internet & Utilities', 'Software SaaS', 'Travel & Transport', 
-    'Meals & Entertainment', 'Electricity & Utilities', 'Hardware & Equipment', 
-    'Tax & Licensing', 'Subcontractors', 'Wages & Salaries', 'Marketing & Ads', 'Other Expense'
-  ];
+  const allCategories = useMemo(() => categoryChoices(allExpenses), [allExpenses]);
+  const methodChoices = useMemo(() => paymentMethodChoices(allExpenses), [allExpenses]);
 
   const visibleExpenses = onlyMissingReceipt ? filteredExpenses.filter(e => !e.receiptImage) : filteredExpenses;
 
@@ -257,13 +255,7 @@ export default function ProfitLossOverview({
             className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-sm text-slate-900"
           >
             <option value="all">All payment methods</option>
-            <option value="Vodafone M-PAiSA">Vodafone M-PAiSA</option>
-            <option value="Digicel MyCash">Digicel MyCash</option>
-            <option value="Cash">Cash</option>
-            <option value="Westpac Fiji">Westpac Fiji</option>
-            <option value="ANZ Fiji">ANZ Fiji</option>
-            <option value="BSP Fiji">BSP Fiji</option>
-            <option value="Credit Card">Credit card</option>
+            {methodChoices.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
           <label className="flex items-center gap-2 h-10 text-sm text-slate-800">
             <input type="checkbox" checked={onlyMissingReceipt} onChange={(e) => setOnlyMissingReceipt(e.target.checked)} className="w-4 h-4 rounded border-slate-300" />

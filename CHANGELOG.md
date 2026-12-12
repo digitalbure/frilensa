@@ -28,6 +28,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **VAT choice on payment Ledger lines.** A Ledger line made from a payment now has the same VAT choice as a typed line (Standard rate, Zero-rated, Exempt, Out of scope), starting from the invoice's own treatment. Its VAT is that payment's share of the invoice's VAT. The VAT return follows the choice.
 - **Owner entries in the Ledger form.** Add ledger entry now has an "Owner" type for drawings or a transfer to you, money you put in (a director loan) and money repaid to you. These only move balances: they are not income, not a cost and not on your VAT return.
 - **Paid invoices missing from your Ledger are flagged.** Finance → Ledger lists any paid or part-paid invoice that has no (or too little) Ledger entry and adds it when you press "Add entry". Nothing is added by itself.
+- **Forms that respect what you typed.**
+  - Dates can be typed as dd/mm/yyyy (also d/m/yy, dd-mm-yyyy, ddmmyyyy) in every date field. The calendar is still there.
+  - Scanning a receipt now fills only empty fields. Where you already typed something, the scan's reading appears as a chip ("Use amount: 45.00") you can tap, or press "Keep mine".
+  - Category and payment-method lists are the same everywhere (expenses, bills, Profit and loss filters), and any value already on a record, from an import or an older version, can always be picked.
+  - Two minutes before an inactivity sign-out you get a warning with a countdown. What you had typed in a new expense is kept on this device and comes back after you sign in.
+  - Delete an invoice or expense and an Undo appears for a few seconds. The confirmation names the record and amount.
+  - Questions and notices use the app's own windows. No browser pop-ups remain.
 - **The app's own confirmation window** replaces the browser's pop-up when you delete or remove something. The safe choice is selected first, so Enter never deletes by accident.
 
 ### Changed

@@ -80,6 +80,7 @@ type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'cat
 const QUICK_TABS = ['billing', 'clients', 'services'];
 const TABS: Tab[] = ['dashboard', 'directory', 'marketplace', 'billing', 'clients', 'catalogue', 'services', 'settings', 'projects', 'assistant', 'bookings'];
 const LAST_ACTIVE_KEY = 'fiji_crm_last_active_timestamp';
+export const INACTIVITY_WARNING_SECONDS = 120;
 const SAVE_DEBOUNCE_MS = 1200;
 
 function freshWorkspaceFor(user: User): CRMData {
@@ -191,7 +192,7 @@ export default function App() {
   // Session Inactivity & Auto-Logout Security States
   const [logoutReason, setLogoutReason] = useState<string | null>(null);
   const [showInactivityWarning, setShowInactivityWarning] = useState<boolean>(false);
-  const [inactivityCountdown, setInactivityCountdown] = useState<number>(60);
+  const [inactivityCountdown, setInactivityCountdown] = useState<number>(INACTIVITY_WARNING_SECONDS);
   const lastActiveRef = useRef<number>(Date.now());
 
   const inactivityTimeoutMinutes =
@@ -540,8 +541,8 @@ export default function App() {
           `You were automatically signed out after ${inactivityTimeoutMinutes} minute${inactivityTimeoutMinutes === 1 ? '' : 's'} of inactivity.`
         );
         setShowInactivityWarning(false);
-      } else if (remainingSec <= 60) {
-        // Show 60-second warning countdown modal
+      } else if (remainingSec <= INACTIVITY_WARNING_SECONDS) {
+        // Warn two minutes before signing out
         setShowInactivityWarning(true);
         setInactivityCountdown(remainingSec);
       } else {
@@ -1001,11 +1002,11 @@ export default function App() {
               <div>
                 <h3 className="text-base font-black text-slate-900 tracking-tight">Are you still there?</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  You've been inactive for a while. You'll be signed out in:
+                  You've been inactive for a while. Anything you've typed is kept and comes back after you sign in. You'll be signed out in:
                 </p>
                 <div className="mt-3 flex items-center justify-center gap-1.5 font-mono text-3xl font-black text-amber-600">
-                  <span>{inactivityCountdown}</span>
-                  <span className="text-xs font-sans text-slate-400 font-semibold uppercase tracking-wider">seconds</span>
+                  <span>{Math.floor(inactivityCountdown / 60)}:{String(inactivityCountdown % 60).padStart(2, '0')}</span>
+                  <span className="text-xs font-sans text-slate-400 font-semibold uppercase tracking-wider">minutes</span>
                 </div>
               </div>
 
@@ -1013,7 +1014,7 @@ export default function App() {
               <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
                 <div 
                   className="bg-gradient-to-r from-amber-500 to-rose-500 h-full transition-all duration-1000 ease-linear rounded-full"
-                  style={{ width: `${Math.max(0, Math.min(100, (inactivityCountdown / 60) * 100))}%` }}
+                  style={{ width: `${Math.max(0, Math.min(100, (inactivityCountdown / INACTIVITY_WARNING_SECONDS) * 100))}%` }}
                 />
               </div>
 

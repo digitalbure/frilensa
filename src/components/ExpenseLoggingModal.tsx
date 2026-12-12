@@ -15,6 +15,9 @@ import DateInput from './DateInput';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import { appConfirm, appAlert } from '../lib/appConfirm';
 import Button from './ui/Button';
+import { categoryChoices, paymentMethodChoices } from '../lib/choices';
+import { auth } from '../lib/firebase';
+import { saveDraft, loadDraft, clearDraft, isBlankDraft } from '../lib/formDraft';
 
 interface ExpenseLoggingModalProps {
   isOpen: boolean;
@@ -129,6 +132,21 @@ export default function ExpenseLoggingModal({
 
   // AI Expense Categorization Suggestions
   const [isSuggestingCategory, setIsSuggestingCategory] = useState<boolean>(false);
+  type ScanOffer = { field: 'vendor' | 'description' | 'amount' | 'date' | 'category'; label: string; value: string };
+  const [scanOffers, setScanOffers] = useState<ScanOffer[]>([]);
+  const [dateTouched, setDateTouched] = useState(!!initialExpense);
+  const [categoryTouched, setCategoryTouched] = useState(!!initialExpense);
+  const [paymentTouched, setPaymentTouched] = useState(!!initialExpense);
+  const currentValuesRef = useRef({ vendor: '', description: '', amount: '', date: '', category: '', dateTouched: false, categoryTouched: false, paymentTouched: false });
+  currentValuesRef.current = { vendor, description, amount, date, category, dateTouched, categoryTouched, paymentTouched };
+  const acceptScanOffer = (o: ScanOffer) => {
+    if (o.field === 'vendor') setVendor(o.value);
+    else if (o.field === 'description') setDescription(o.value);
+    else if (o.field === 'amount') setAmount(o.value);
+    else if (o.field === 'date') { setDate(o.value); setDateTouched(true); }
+    else if (o.field === 'category') { setCategory(o.value); setCategoryTouched(true); }
+    setScanOffers(prev => prev.filter(x => x.field !== o.field));
+  };
   const [aiSuggestion, setAiSuggestion] = useState<{
     category: string;
     confidence: number;
@@ -389,33 +407,27 @@ export default function ExpenseLoggingModal({
 
       const ext = dataRes.extracted;
       if (ext) {
-        // AI extraction mapping: vendor, amount, date
-        if (ext.vendor && ext.vendor !== 'Scanned Merchant Invoice') {
-          setVendor(ext.vendor);
-        } else if (ext.description) {
-          setVendor(ext.description);
-        }
-
-        if (ext.description) {
-          setDescription(ext.description);
-        } else if (ext.vendor) {
-          setDescription(`${ext.vendor} expense`);
-        }
-
+        // A scan only fills fields that are still empty. Where a field already
+        // has a value, the scan's reading is offered as a chip to accept.
+        const cur = currentValuesRef.current;
+        const offers: ScanOffer[] = [];
+        const offer = (field: ScanOffer['field'], label: string, value: string, current: string, empty: boolean, apply: (v: string) => void) => {
+          if (!value) return;
+          if (empty) apply(value);
+          else if (value !== current) offers.push({ field, label, value });
+        };
+        const scanVendor = ext.vendor && ext.vendor !== 'Scanned Merchant Invoice' ? String(ext.vendor) : ext.description ? String(ext.description) : '';
+        offer('vendor', 'Vendor', scanVendor, cur.vendor, !cur.vendor.trim(), setVendor);
+        const scanDesc = ext.description ? String(ext.description) : ext.vendor ? `${ext.vendor} expense` : '';
+        offer('description', 'Description', scanDesc, cur.description, !cur.description.trim(), setDescription);
         if (ext.amount !== undefined && ext.amount !== null && !isNaN(Number(ext.amount))) {
           const absAmt = Math.abs(Number(ext.amount));
-          setAmount(absAmt % 1 === 0 ? absAmt.toString() : absAmt.toFixed(2));
+          offer('amount', 'Amount', absAmt % 1 === 0 ? absAmt.toString() : absAmt.toFixed(2), cur.amount, !cur.amount.trim(), setAmount);
         }
-
-        if (ext.date) {
-          setDate(ext.date);
-        }
-
-        if (ext.category) {
-          setCategory(ext.category);
-        }
-
-        if (ext.bankName) {
+        if (ext.date) offer('date', 'Date', String(ext.date), cur.date, !cur.dateTouched, setDate);
+        if (ext.category) offer('category', 'Category', String(ext.category), cur.category, !cur.categoryTouched, setCategory);
+        setScanOffers(offers);
+        if (ext.bankName && !cur.paymentTouched) {
           setPaymentMethod(ext.bankName);
         }
 
@@ -607,6 +619,31 @@ export default function ExpenseLoggingModal({
     onClose();
   };
 
+  // Keep what was typed if the session ends (inactivity sign-out) before saving.
+  const draftUid = auth.currentUser?.uid;
+  const draftReadyRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || initialExpense) { draftReadyRef.current = false; return; }
+    const d = loadDraft<Record<string, any>>(draftUid, 'expense-new');
+    if (d) {
+      if (typeof d.vendor === 'string') setVendor(d.vendor);
+      if (typeof d.description === 'string') setDescription(d.description);
+      if (typeof d.amount === 'string') setAmount(d.amount);
+      if (typeof d.date === 'string' && d.date) setDate(d.date);
+      if (typeof d.category === 'string' && d.category) setCategory(d.category);
+      if (typeof d.notes === 'string') setNotes(d.notes);
+      if (d.vendor || d.description || d.amount) setOcrSuccessMessage('Restored what you had typed before you were signed out.');
+    }
+    draftReadyRef.current = true;
+  }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen || initialExpense || !draftReadyRef.current) return;
+    const values = { vendor, description, amount, notes };
+    if (isBlankDraft(values)) { clearDraft(draftUid, 'expense-new'); return; }
+    saveDraft(draftUid, 'expense-new', { ...values, date, category });
+  }, [isOpen, vendor, description, amount, notes, date, category]);
+  const discardAndClose = () => { clearDraft(draftUid, 'expense-new'); onClose(); };
+
   if (!isOpen) return null;
 
   return (
@@ -634,7 +671,7 @@ export default function ExpenseLoggingModal({
             aria-label="Close"
             onClick={() => {
               stopCamera();
-              onClose();
+              discardAndClose();
             }}
             className="p-2 -m-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
           >
@@ -973,7 +1010,7 @@ export default function ExpenseLoggingModal({
               label="Date"
               required
               value={date}
-              onChange={setDate}
+              onChange={(v) => { setDate(v); setDateTouched(true); }}
               placeholder="Select date"
               inputClassName="bg-white"
               customPresets={[
@@ -1199,14 +1236,11 @@ export default function ExpenseLoggingModal({
               </div>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => { setCategory(e.target.value); setCategoryTouched(true); }}
                 className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-900 cursor-pointer"
               >
-                {!expenseCategories.some(c => c.name === category) && category && <option value={category}>{category}</option>}
-                {expenseCategories.map(cat => (
-                  <option key={cat.name} value={cat.name}>
-                    {cat.label}
-                  </option>
+                {categoryChoices(data.expenses, category).map(name => (
+                  <option key={name} value={name}>{expenseCategories.find(c => c.name === name)?.label ?? name}</option>
                 ))}
               </select>
             </div>
@@ -1233,6 +1267,21 @@ export default function ExpenseLoggingModal({
               )}
             </div>
           </div>
+
+          {scanOffers.length > 0 && (
+            <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg space-y-2" data-testid="scan-offers">
+              <p className="text-xs font-semibold text-sky-900">The scan read different details from what you have. Your entries were kept. Tap to use the scan's reading.</p>
+              <div className="flex flex-wrap gap-2">
+                {scanOffers.map(o => (
+                  <button key={o.field} type="button" onClick={() => acceptScanOffer(o)}
+                    className="px-2.5 py-1 rounded-full bg-white border border-sky-300 text-xs text-sky-800 hover:bg-sky-100 cursor-pointer">
+                    Use {o.label.toLowerCase()}: {o.value}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setScanOffers([])} className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer">Keep mine</button>
+              </div>
+            </div>
+          )}
 
           {/* AI Category Suggestion Recommendation Banner */}
           {aiSuggestion && (
@@ -1321,18 +1370,12 @@ export default function ExpenseLoggingModal({
               </label>
               <select
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
+                onChange={(e) => { setPaymentMethod(e.target.value); setPaymentTouched(true); }}
                 className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
               >
-                <option value="Vodafone M-PAiSA">Vodafone M-PAiSA</option>
-                <option value="Digicel MyCash">Digicel MyCash</option>
-                <option value="Cash">Cash</option>
-                <option value="BSP Fiji">BSP Fiji</option>
-                <option value="ANZ Fiji">ANZ Fiji</option>
-                <option value="Westpac Fiji">Westpac Fiji</option>
-                <option value="HFC Bank">HFC Bank</option>
-                <option value="Credit Card">Credit or debit card</option>
-                <option value="Bank Transfer">Bank transfer</option>
+                {paymentMethodChoices(data.expenses, paymentMethod).map(m => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
               </select>
             </div>
 
@@ -1543,7 +1586,7 @@ export default function ExpenseLoggingModal({
 
         {/* Fixed Action Footer */}
         <div className="p-4 bg-white border-t border-slate-200 shrink-0 flex justify-end gap-2 z-10">
-          <Button onClick={() => { stopCamera(); onClose(); }}>Cancel</Button>
+          <Button onClick={() => { stopCamera(); discardAndClose(); }}>Cancel</Button>
           <Button type="submit" form="expense-form" variant="primary" disabled={saving}>
             <Check className="w-4 h-4" aria-hidden="true" />
             {saving ? 'Saving receipt…' : initialExpense ? 'Save changes' : 'Save expense'}
