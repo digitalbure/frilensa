@@ -10,6 +10,8 @@ import { incomeByKind } from '../lib/catalogue';
 import { AGE_BUCKETS, agedReceivables, balanceSheet, cashFlow, generalLedger, money, salesByClient, toCsv, trialBalance } from '../lib/reports';
 import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
+import { useSimple } from './ViewModeContext';
+import { plain } from '../lib/simpleMode';
 
 // Finance → Reports: the reports an accountant asks for, all from the journal (lib/journal.ts).
 
@@ -46,6 +48,7 @@ function presets() {
 }
 
 export default function ReportsView({ data }: { data: CRMData }) {
+  const simple = useSimple();
   const businessId = data.activeBusinessId || data.businesses[0]?.id || '';
   const business = data.businesses.find(b => b.id === businessId);
   const [report, setReport] = useState<ReportId>('balance');
@@ -175,8 +178,8 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
           {REPORTS.map(r => (
             <button key={r.id} role="tab" aria-selected={report === r.id} onClick={() => setReport(r.id)}
               className={`text-left rounded-xl border px-2.5 py-2 ${report === r.id ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 hover:border-zinc-400'}`}>
-              <span className="block text-xs font-bold">{r.name}</span>
-              <span className={`block text-[10px] ${report === r.id ? 'text-zinc-300' : 'text-zinc-500'}`}>{r.hint}</span>
+              <span className="block text-xs font-bold">{plain(r.name, simple)}</span>
+              <span className={`block text-[10px] ${report === r.id ? 'text-zinc-300' : 'text-zinc-500'}`}>{plain(r.hint, simple)}</span>
             </button>
           ))}
         </div>

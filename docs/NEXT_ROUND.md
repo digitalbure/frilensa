@@ -83,5 +83,6 @@ Test on a test business, never SLEDIEN's real data.
 - [x] Item 26 rates VAT-exclusive unless "Price includes VAT"; rate card, booking page and rate sheet add VAT on top (`exVatService`, tests in `tests/serviceModel.test.ts`); rate sheet includes terms or the rate card link.
 - [x] Item 27 items with no price can be saved and are never listed publicly (`isListable`).
 - [x] Items 18-22 (v4.73.0): packages (own line per item under a heading, `packageLines`), picker with Kind tabs and recents first, document preview and PDF grouping under headings with subtotals, Reports → Income by kind (`incomeByKind`), migration/review screen (`CatalogueReviewModal`, `catalogueMigration.ts`, remembered rules in `userProfile.catalogueRules`), CSV / Packer Tools import with review and re-import by `source`.
-- [ ] Still open in Phase 3: assistant items 59-61 against a test business, Simple mode plain words on Settings/reports, currency list order, Bookable link and hire dates on rental lines.
+- [x] Simple mode plain words on Settings/reports and currency list order (4.74.0).
+- [ ] Still open in Phase 3: assistant items 59-61 against a test business, Bookable link and hire dates on rental lines.
 

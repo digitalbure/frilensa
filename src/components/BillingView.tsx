@@ -41,7 +41,7 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
-import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency } from '../lib/currencies';
+import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
 import { depositFor } from '../lib/bookings';
@@ -2462,7 +2462,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </optgroup>
                       )}
                       <optgroup label="All currencies">
-                        {SUPPORTED_CURRENCIES.map(c => (
+                        {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                           <option key={c.code} value={c.code}>
                             {c.flag} {c.code} ({c.symbol}) - {c.name}
                           </option>
@@ -3757,7 +3757,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     onChange={(e) => setRetCurrency(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-150 rounded-xl py-2 px-3 text-xs mt-1 font-bold text-sky-800"
                   >
-                    {SUPPORTED_CURRENCIES.map(c => (
+                    {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                       <option key={c.code} value={c.code}>
                         {c.flag} {c.code} ({c.symbol}) - {c.name}
                       </option>

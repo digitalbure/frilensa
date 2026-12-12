@@ -146,6 +146,28 @@ export const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
   }
 ];
 
+/**
+ * Currency lists with the business's own currency first, then the other
+ * currencies it invoices in (chosen at sign-up), then everything else in the
+ * usual order. Nothing is removed, so a list never hides a currency.
+ */
+export function orderedCurrencies(
+  other?: string[] | null,
+  home?: string | null,
+  all: CurrencyConfig[] = SUPPORTED_CURRENCIES,
+): CurrencyConfig[] {
+  const first: string[] = [];
+  for (const c of [home, ...(other || [])]) {
+    const code = (c || '').trim().toUpperCase();
+    if (code && !first.includes(code)) first.push(code);
+  }
+  const head = first
+    .map(code => all.find(c => c.code.toUpperCase() === code))
+    .filter((c): c is CurrencyConfig => !!c);
+  const used = new Set(head.map(c => c.code));
+  return [...head, ...all.filter(c => !used.has(c.code))];
+}
+
 export function getCurrencyConfig(code?: string): CurrencyConfig {
   if (!code) {
     return SUPPORTED_CURRENCIES[0];

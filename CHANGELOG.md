@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.74.0] - 2026-12-12
+
+### Added
+- Currency lists now put your own currency first, then the other currencies you said you invoice in, then the rest. Nothing is hidden. This applies to the document currency, the client filter, the report currency and contractors.
+
+### Changed
+- Simple mode now uses plain words on Settings and on the reports list (for example "Trial balance" shows as "Account totals" and "General ledger" as "Every money entry"). Accountant mode is unchanged.
+
 ## [4.73.0] - 2026-12-12
 
 ### Added

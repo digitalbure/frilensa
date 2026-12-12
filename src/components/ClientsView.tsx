@@ -15,7 +15,7 @@ import {
   SlidersHorizontal, ArrowRight, DollarSign, CheckCircle
 } from 'lucide-react';
 import { CRMData, Client, CRMDocument, ClientSubscription, SupportMessage } from '../types';
-import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
+import { SUPPORTED_CURRENCIES, getCurrencyConfig, orderedCurrencies } from '../lib/currencies';
 import { createPortalLink, revokePortalAccess } from '../lib/api';
 import ClientAddEditModal from './clients/ClientAddEditModal';
 import ClientShareModal from './clients/ClientShareModal';
@@ -569,7 +569,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
               className="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium py-2 px-3 rounded-xl focus:outline-none focus:border-slate-900 transition-all cursor-pointer"
             >
               <option value="all">All currencies</option>
-              {SUPPORTED_CURRENCIES.map(c => (
+              {orderedCurrencies(data.userProfile?.otherCurrencies, defaultCurrency).map(c => (
                 <option key={c.code} value={c.code}>
                   {c.flag} {c.code}
                 </option>

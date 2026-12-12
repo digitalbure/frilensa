@@ -43,6 +43,12 @@ const PLAIN: Array<[RegExp, string]> = [
   [/\bLedger lines?\b/gi, 'money record'],
   [/\bhome amounts?\b/gi, 'amount in FJD'],
   [/\bunlinked\b/gi, 'not matched'],
+  [/\btrial balance\b/gi, 'account totals'],
+  [/\bgeneral ledger\b/gi, 'every money entry'],
+  [/\bledger entries\b/gi, 'money entries'],
+  [/\bdouble-entry\b/gi, 'two-sided'],
+  [/\bdebits?\b/gi, 'money out of the account'],
+  [/\bcredits?\b(?! note)/gi, 'money into the account'],
   [/\bjournal\b/gi, 'books'],
   [/\bLedger\b/g, 'money records']
 ];
