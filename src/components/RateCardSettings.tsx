@@ -3,6 +3,7 @@ import { Copy, ExternalLink, FileText, Link2, RefreshCw } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import { createRateCardLink, deleteRateCardLink, rateCardUrl } from '../lib/rateCards';
 import { DEFAULT_INVOICE_TERMS, DEFAULT_QUOTE_TERMS } from '../lib/documentTerms';
+import { appConfirm } from '../lib/appConfirm';
 
 interface RateCardSettingsProps {
   data: CRMData;
@@ -44,7 +45,7 @@ export default function RateCardSettings({ data, onUpdateData }: RateCardSetting
   };
 
   const turnOff = async () => {
-    if (!business.rateCardToken || !confirm('Turn off the rate card? The link will stop working.')) return;
+    if (!business.rateCardToken || !(await appConfirm('Turn off the rate card? The link will stop working.'))) return;
     setBusy(true);
     try {
       await deleteRateCardLink(business.rateCardToken);

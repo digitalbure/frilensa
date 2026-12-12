@@ -4,6 +4,7 @@ import type { DraftPost, PlannedPost } from '../lib/marketingBrain';
 import { POSTABLE, fijiParts, type ScheduledPost } from '../lib/marketingSchedule';
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';
+import { appConfirm } from '../lib/appConfirm';
 
 // The schedule for one approved post (Marketing Brain stage 3): a Fiji date and time, an optional picture
 // address, and the controls to pause, cancel or post it now. Only Facebook posts can be sent from Frilensa.
@@ -36,7 +37,7 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
   };
   const schedule = () => run(() => socialCall(base, { method: 'PUT', body: JSON.stringify({ date, time, imageUrl: image }) }), 'Scheduled.').then(() => trackAction('marketing_post_scheduled'));
   const action = (a: string, body: object = {}) => run(() => socialCall(`${base}/${a}`, { method: 'POST', body: JSON.stringify(body) }));
-  const postNow = () => { if (confirm('Post this to the Facebook Page right now?')) action('post-now', { confirm: true }).then(() => trackAction('marketing_post_now')); };
+  const postNow = async () => { if ((await appConfirm('Post this to the Facebook Page right now?'))) action('post-now', { confirm: true }).then(() => trackAction('marketing_post_now')); };
   const status = item ? LABEL[item.status] : null;
   const locked = item?.status === 'posted' || item?.status === 'posting';
 

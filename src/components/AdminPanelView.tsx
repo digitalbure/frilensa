@@ -30,6 +30,7 @@ import AdminAiUsageView from './AdminAiUsageView';
 import { auth } from '../lib/firebase';
 import { refreshBilling, useBilling } from '../lib/billingClient';
 import { cleanPlatformConfig, savePlatformConfig, usePlatformConfig, type PlatformConfig } from '../lib/platformConfig';
+import { appConfirm } from '../lib/appConfirm';
 
 
 interface PendingSubscriptionPayment {
@@ -226,9 +227,9 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   };
 
   // Delete Platform Tax
-  const handleDeleteTax = (taxId: string) => {
+  const handleDeleteTax = async (taxId: string) => {
     const tax = platformTaxes.find(t => t.id === taxId);
-    if (tax && !confirm(`Remove "${tax.name}" for every account? Invoices already issued keep it.`)) return;
+    if (tax && !(await appConfirm(`Remove "${tax.name}" for every account? Invoices already issued keep it.`))) return;
     commitConfig({ ...config, platformTaxes: platformTaxes.filter(t => t.id !== taxId) }, { message: 'Tax removed.' });
   };
 
@@ -263,9 +264,9 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
   };
 
   // Delete Platform Fee
-  const handleDeleteFee = (feeId: string) => {
+  const handleDeleteFee = async (feeId: string) => {
     const fee = platformFees.find(f => f.id === feeId);
-    if (fee && !confirm(`Remove "${fee.name}" for every account? Invoices already issued keep it.`)) return;
+    if (fee && !(await appConfirm(`Remove "${fee.name}" for every account? Invoices already issued keep it.`))) return;
     commitConfig({ ...config, platformFees: platformFees.filter(f => f.id !== feeId) }, { message: 'Fee removed.' });
   };
 

@@ -1,3 +1,4 @@
+import { sumHomeTotals } from '../lib/currencies';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -38,8 +39,9 @@ export default function QuickAccessPrompt({
   
   const pendingInvoices = bizDocs.filter(d => d.type === 'invoice' && (d.status === 'sent' || d.status === 'draft'));
   const paidInvoices = bizDocs.filter(d => d.type === 'invoice' && d.status === 'paid');
-  const totalCollected = paidInvoices.reduce((acc, curr) => acc + (curr.total || 0), 0);
-  const totalOutstanding = pendingInvoices.reduce((acc, curr) => acc + (curr.total || 0), 0);
+  // Foreign-currency invoices (AUD, USD…) are converted to the home currency before they are added up.
+  const totalCollected = sumHomeTotals(data, paidInvoices);
+  const totalOutstanding = sumHomeTotals(data, pendingInvoices);
 
   const activeProjects = (data.projects || []).filter(p => !p.businessId || p.businessId === data.activeBusinessId);
   const ongoingProjectsCount = activeProjects.filter(p => p.status === 'in_progress' || p.status === 'not_started').length;
@@ -175,7 +177,7 @@ export default function QuickAccessPrompt({
 
                         <div className="text-right shrink-0 flex items-center gap-2">
                           <span className="font-mono font-bold text-slate-800 text-[11px]">
-                            {userCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            {doc.currency || userCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
                           <span className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase ${
                             doc.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :

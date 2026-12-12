@@ -668,3 +668,18 @@ export function calculateBusinessFinancialStats(
     currencyBreakdown
   };
 }
+
+/** A document's total in the home currency (FJD by default): what was received once settled, otherwise at the business's rate. */
+export function docHomeTotal(
+  data: { userProfile: { defaultCurrency?: string }; businesses: Array<{ id: string; customExchangeRates?: Record<string, number> }>; transactions?: any[] },
+  doc: Parameters<typeof getDocumentHomeValues>[0] & { businessId?: string }
+): number {
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const rates = data.businesses?.find(b => b.id === doc.businessId)?.customExchangeRates;
+  return getDocumentHomeValues(doc, home, rates, data.transactions).homeTotal;
+}
+
+/** Adds up document totals in the home currency, so a foreign (for example AUD) invoice is never added as if it were FJD. */
+export function sumHomeTotals(data: Parameters<typeof docHomeTotal>[0], docs: Array<Parameters<typeof docHomeTotal>[1]>): number {
+  return Math.round(docs.reduce((s, d) => s + docHomeTotal(data, d), 0) * 100) / 100;
+}

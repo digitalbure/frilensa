@@ -77,12 +77,20 @@ export function withBusinessUse<T extends ExpenseRecord>(e: T, percent: number |
 export type OwnerEntryKind = 'funding' | 'repayment' | 'drawing';
 
 export const OWNER_ENTRY_LABEL: Record<OwnerEntryKind, string> = {
-  funding: 'Owner put money in',
+  funding: 'Owner put money in (director loan)',
   repayment: 'Business repaid the owner',
-  drawing: 'Owner drawing'
+  drawing: 'Owner drawing or transfer to the owner'
 };
 
 export const isOwnerEntry = (t: Pick<Transaction, 'ownerEntry'>) => Boolean(t.ownerEntry);
+
+/**
+ * A ledger line that only moves money between the business and its owner (drawings, money put in, repayments, director
+ * loans): never income, never a cost, never on the VAT return. Lines made on the owner's account are marked `ownerEntry`;
+ * older hand-typed lines are recognised by their category.
+ */
+export const isOwnerLine = (t: Pick<Transaction, 'ownerEntry' | 'category'>) =>
+  Boolean(t.ownerEntry) || /^\s*(owner|director)['’s]*\s*(drawings?|funding|repayment|loan|capital|contribution)|^\s*drawings?\s*$/i.test(t.category || '');
 
 /** A ledger line for the owner's account: money in, money repaid, or a drawing. The amount is always positive here. */
 export function makeOwnerEntry(kind: OwnerEntryKind, input: { amount: number; date: string; note?: string; accountId?: string; bankName?: string; businessId?: string }): Transaction {

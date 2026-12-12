@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Copy, RefreshCw, Trash2 } from 'lucide-react';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ClientError {
   id: string; email: string; message: string; stack: string; componentStack: string; screen: string;
@@ -29,7 +30,7 @@ export default function AdminErrorsView({ showToast }: { showToast: (msg: string
     catch (err: any) { showToast(err.message); }
   };
   const clearAll = async () => {
-    if (!confirm('Clear every error report?')) return;
+    if (!(await appConfirm('Clear every error report?'))) return;
     try { await json(await fetch('/api/admin/errors', { method: 'DELETE' })); setErrors([]); showToast('Error reports cleared.'); }
     catch (err: any) { showToast(err.message); }
   };

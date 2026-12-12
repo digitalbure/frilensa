@@ -6,6 +6,7 @@ import {
   type BillDetails, type BillStatus, type Supplier
 } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Finance → Bills: bills from suppliers that you pay later (in full or in parts), and the supplier list.
 
@@ -68,8 +69,8 @@ export default function BillsView({ data, onUpdateData }: Props) {
     setEditingSupplier(null);
     trackAction('supplier_saved');
   };
-  const removeSupplier = (s: Supplier) => {
-    if (!confirm(`Remove ${s.name}? Their bills stay, under the name "${s.name}".`)) return;
+  const removeSupplier = async (s: Supplier) => {
+    if (!(await appConfirm(`Remove ${s.name}? Their bills stay, under the name "${s.name}".`))) return;
     onUpdateData({ ...data, suppliers: (data.suppliers || []).filter(x => x.id !== s.id) });
   };
   const voidBill = (b: Bill) => {
@@ -78,9 +79,9 @@ export default function BillsView({ data, onUpdateData }: Props) {
     if (!reason?.trim()) return;
     onSaveExpense({ ...b, bill: { ...b.bill, voided: { date: now, reason: reason.trim().slice(0, 200) } } });
   };
-  const deleteBill = (b: Bill) => {
+  const deleteBill = async (b: Bill) => {
     if (billPaid(b) > 0) { alert('This bill has payments recorded. Void it instead, or delete the payments first.'); return; }
-    if (!confirm('Delete this bill?')) return;
+    if (!(await appConfirm('Delete this bill?'))) return;
     onUpdateData({ ...data, expenses: (data.expenses || []).filter(e => e.id !== b.id), transactions: (data.transactions || []).filter(t => t.id !== b.id && t.expenseId !== b.id) });
   };
 

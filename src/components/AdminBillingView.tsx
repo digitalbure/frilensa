@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, CreditCard, X } from 'lucide-react';
 import { cleanBilling, PAYPAL_BILLING_CURRENCIES, type BillingSettings, type PlanReceipt, type Subscription } from '../lib/billing';
 import { openPlanReceipt } from '../lib/billingClient';
+import { appConfirm } from '../lib/appConfirm';
 
 interface AdminPayment { id: string; uid: string; email: string; planName: string; plan: string; cycle: string; amount: number; method: string; reference: string; status: string; reason?: string; createdAt: string; charged?: number; chargedCurrency?: string; receipt?: PlanReceipt }
 type AdminSub = Subscription & { daysLeft: number | null; email: string };
@@ -28,7 +29,7 @@ export default function AdminBillingView({ billing, onSave, showToast }: { billi
   const changed = JSON.stringify(cleanBilling(draft)) !== JSON.stringify(cleanBilling(billing));
   const save = async () => {
     const next = cleanBilling(draft);
-    if (next.enabled && !billing.enabled && !confirm(`Turn on paid plans? Plan limits will apply to everyone, and early-access Pro and Premium plans ${next.earlyAccessUntil ? `end on ${next.earlyAccessUntil}` : 'end now'} unless they're paid for.`)) return;
+    if (next.enabled && !billing.enabled && !(await appConfirm(`Turn on paid plans? Plan limits will apply to everyone, and early-access Pro and Premium plans ${next.earlyAccessUntil ? `end on ${next.earlyAccessUntil}` : 'end now'} unless they're paid for.`))) return;
     await onSave(next);
   };
   const approve = async (p: AdminPayment) => {

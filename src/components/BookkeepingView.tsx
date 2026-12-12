@@ -1,6 +1,7 @@
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
-import { claimableOf, claimableVatOf, withVendorDefault, type VendorDefault } from '../lib/expenseUse';
-import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, treatmentOf, isEditableVatLine, type VatTreatment } from '../lib/vatTreatment';
+import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
+import LedgerGapsCard from './LedgerGapsCard';
+import { VAT_TREATMENTS, vatForTreatment, withVatTreatment, withPaymentVatTreatment, isInvoicePaymentLine, treatmentOf, isEditableVatLine, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
 import React, { useState, useEffect, useMemo } from 'react';
 import { openUpgrade } from '../lib/billingClient';
 import { motion, AnimatePresence } from 'motion/react';
@@ -31,6 +32,7 @@ import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
+import { appConfirm } from '../lib/appConfirm';
 
 interface BookkeepingViewProps {
   data: CRMData;
@@ -101,7 +103,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const [manualCategory, setManualCategory] = useState('Consulting Revenue');
   const [manualBank, setManualBank] = useState('BSP Fiji');
   const [manualVat, setManualVat] = useState<VatTreatment>('standard');
-  const [manualType, setManualType] = useState<'income' | 'expense'>('expense');
+  const [manualType, setManualType] = useState<'income' | 'expense' | 'owner'>('expense');
+  const [manualOwnerKind, setManualOwnerKind] = useState<OwnerEntryKind>('drawing');
 
   // Paste statement text state
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -143,11 +146,11 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const rateRules: RateRule[] = data.rateRules || [];
 
   const totalIncome = transactions
-    .filter(t => t.amount > 0 && !t.ownerEntry)
+    .filter(t => t.amount > 0 && !isOwnerLine(t))
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalExpense = transactions
-    .filter(t => t.amount < 0 && !t.ownerEntry)
+    .filter(t => t.amount < 0 && !isOwnerLine(t))
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const netProfit = totalIncome - totalExpense;
@@ -759,6 +762,16 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     e.preventDefault();
     if (!manualDesc || !manualAmount) return;
 
+    // Owner or director money (drawings, money put in, repayments): moves balances only, never income, a cost or VAT.
+    if (manualType === 'owner') {
+      const amt = Math.abs(parseFloat(manualAmount));
+      if (!Number.isFinite(amt) || amt <= 0) return;
+      const entry = makeOwnerEntry(manualOwnerKind, { amount: amt, date: manualDate, note: manualDesc, bankName: manualBank, businessId: data.activeBusinessId });
+      onUpdateData({ ...data, transactions: [entry, ...transactions] });
+      setManualDesc(''); setManualAmount(''); setShowAddManual(false);
+      return;
+    }
+
     const numericAmount = Math.abs(parseFloat(manualAmount)) * (manualType === 'expense' ? -1 : 1);
     
     // Auto-calculate VAT components for Fiji (standard is 12.5% or profile default)
@@ -797,7 +810,15 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   // Change how VAT applies to a hand-entered line (e.g. a zero-rated sale entered at 12.5%)
   const handleChangeVatTreatment = (id: string, treatment: VatTreatment) => {
     const rate = data.userProfile.defaultVatRate ?? 12.5;
-    onUpdateData({ ...data, transactions: transactions.map(t => t.id === id ? withVatTreatment(t, treatment, rate) : t) });
+    onUpdateData({ ...data, transactions: transactions.map(t => {
+      if (t.id !== id) return t;
+      // A payment received on an invoice: its VAT is its share of the invoice's VAT, whatever is chosen.
+      if (isInvoicePaymentLine(t)) {
+        const inv = data.documents.find(d => d.id === t.documentId);
+        return inv ? withPaymentVatTreatment(t, inv, treatment) : t;
+      }
+      return withVatTreatment(t, treatment, rate);
+    }) });
   };
 
   // Toggle transaction reconciliation status
@@ -814,8 +835,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   };
 
   // Delete transaction
-  const handleDeleteTransaction = (id: string) => {
-    if (confirm('Delete this ledger entry?')) {
+  const handleDeleteTransaction = async (id: string) => {
+    if ((await appConfirm('Delete this ledger entry?'))) {
       const txToDelete = transactions.find(t => t.id === id);
       const updated = transactions.filter(t => t.id !== id);
       const point = saveLedgerRestorePoint(
@@ -932,7 +953,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     });
 
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0 && !tx.ownerEntry) {
+      if (tx.amount > 0 && !isOwnerLine(tx)) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc) {
@@ -1561,6 +1582,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             transition={{ duration: 0.15 }}
             className="space-y-4"
           >
+            <LedgerGapsCard data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} />
             {/* Financial Bento Matrix Cards */}
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white border border-zinc-100 p-3.5 rounded-2xl shadow-sm relative overflow-hidden">
@@ -1882,7 +1904,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                       />
                       <div className="space-y-1 min-w-0">
                         <label className="text-[8px] font-extrabold text-zinc-500 uppercase block">Type</label>
-                        <div className="grid grid-cols-2 gap-1 bg-zinc-200 p-0.5 rounded-lg text-center font-bold">
+                        <div className="grid grid-cols-3 gap-1 bg-zinc-200 p-0.5 rounded-lg text-center font-bold">
                           <button
                             type="button"
                             onClick={() => setManualType('income')}
@@ -1897,9 +1919,26 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           >
                             Expense
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setManualType('owner')}
+                            title="Drawings, money you put in, or money repaid to you. Not income or a cost."
+                            className={`py-1 text-[9px] rounded-md transition-all ${manualType === 'owner' ? 'bg-white text-sky-700 shadow-xs' : 'text-zinc-500'}`}
+                          >
+                            Owner
+                          </button>
                         </div>
                       </div>
                     </div>
+                    {manualType === 'owner' && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold text-zinc-600 block">What happened</label>
+                        <select value={manualOwnerKind} onChange={e => setManualOwnerKind(e.target.value as OwnerEntryKind)} className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[11px]">
+                          {(['drawing', 'funding', 'repayment'] as OwnerEntryKind[]).map(k => <option key={k} value={k}>{OWNER_ENTRY_LABEL[k]}</option>)}
+                        </select>
+                        <p className="text-[10px] text-zinc-500">This only moves money between you and the business. It is not income or a cost, and it stays off your profit and your VAT return.</p>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-3 gap-2">
                       <div className="col-span-2 space-y-1">
@@ -2102,9 +2141,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}
                             </span>
                           )}
-                          {isEditableVatLine(tx) && (
+                          {(isEditableVatLine(tx) || isInvoicePaymentLine(tx)) && (
                             <select
-                              value={treatmentOf(tx)}
+                              value={isInvoicePaymentLine(tx) ? (tx.vatTreatment ?? invoiceTreatment(data.documents.find(d => d.id === tx.documentId) || { vatAmount: tx.vatAmount || 0 })) : treatmentOf(tx)}
                               onChange={(e) => handleChangeVatTreatment(tx.id, e.target.value as VatTreatment)}
                               className="text-[8px] bg-white border border-zinc-200 rounded px-0.5 py-0.5 text-zinc-600 font-bold cursor-pointer"
                               title="How VAT applies to this line"

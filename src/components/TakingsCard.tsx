@@ -4,6 +4,7 @@ import type { CRMData } from '../types';
 import { TAKINGS_METHODS, takingsEntry, takingsSummary, vatIncluded } from '../lib/takings';
 import AccountSelect from './AccountSelect';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Home: takings, the cash, card and mobile money sales you didn't invoice (a market day, a canteen till).
 
@@ -15,8 +16,8 @@ export default function TakingsCard({ data, onUpdateData }: { data: CRMData; onU
   const now = today();
   const s = useMemo(() => takingsSummary(data, now), [data, now]);
   const cur = data.userProfile?.defaultCurrency || 'FJD';
-  const remove = (id: string) => {
-    if (!confirm('Delete these takings?')) return;
+  const remove = async (id: string) => {
+    if (!(await appConfirm('Delete these takings?'))) return;
     onUpdateData({ ...data, transactions: (data.transactions || []).filter(t => t.id !== id) });
   };
   return (

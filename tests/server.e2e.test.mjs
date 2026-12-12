@@ -2504,10 +2504,12 @@ try {
     });
     await check('a key or token still cannot send, mark paid, or see portal tokens and PINs', async () => {
       const tryWrite = [
-        ['POST', `/api/v1/documents/${quoteId}/send`], ['PATCH', `/api/v1/documents/${quoteId}`], ['POST', `/api/v1/documents/${quoteId}/payments`],
+        ['POST', `/api/v1/documents/${quoteId}/send`], ['PATCH', `/api/v1/documents/${quoteId}`],
         ['POST', `/api/v1/documents/${quoteId}/email`], ['DELETE', `/api/v1/documents/${quoteId}`]
       ];
       for (const [method, path] of tryWrite) assert.equal((await fetch(`${API}${path}`, { method, headers: keyAuth(tKey), body: '{}' })).status, 404, `${method} ${path}`);
+      // Recording a payment exists only for a key the owner gave the payments scope; this key does not have it.
+      assert.equal((await fetch(`${API}/api/v1/documents/${quoteId}/payments`, { method: 'POST', headers: keyAuth(tKey), body: '{}' })).status, 403, 'payments need the payments scope');
       const all = JSON.stringify((await j(await fetch(`${API}/api/v1/documents`, { headers: keyAuth(tKey) }))).body);
       assert.ok(!/shareToken|accessToken|portalPin|pinHash/.test(all), 'portal secrets in the API');
       const tools = (await mcp(tKey, 'tools/list')).body.result.tools.map(t => t.name);

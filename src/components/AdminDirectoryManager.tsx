@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Calendar, Edit3, Eye, EyeOff, ShieldCheck, Trash2, X } from 'lucide-react';
 import type { CRMData } from '../types';
+import { appConfirm } from '../lib/appConfirm';
 
 interface Listing {
   uid: string; businessId: string; name: string; category?: string; city?: string; directoryBio?: string; brandSlogan?: string;
@@ -44,7 +45,7 @@ export default function AdminDirectoryManager({ crmData, onUpdateCrmData, showTo
     } catch (err: any) { showToast(err.message); return false; }
   };
   const removeListing = async (l: Listing) => {
-    if (!confirm(`Delete "${l.name}" from the directory? The owner's own Frilensa account and business aren't affected.`)) return;
+    if (!(await appConfirm(`Delete "${l.name}" from the directory? The owner's own Frilensa account and business aren't affected.`))) return;
     try {
       await json(await fetch(`/api/admin/directory/listings/${encodeURIComponent(l.uid)}`, { method: 'DELETE' }));
       setListings(ls => (ls || []).filter(x => x.uid !== l.uid));
@@ -52,7 +53,7 @@ export default function AdminDirectoryManager({ crmData, onUpdateCrmData, showTo
     } catch (err: any) { showToast(err.message); }
   };
   const removeBooking = async (b: Booking) => {
-    if (!confirm(`Delete booking ${b.bookingRef} (${b.clientName})? It's removed for both sides.`)) return;
+    if (!(await appConfirm(`Delete booking ${b.bookingRef} (${b.clientName})? It's removed for both sides.`))) return;
     try {
       await json(await fetch(`/api/admin/directory/bookings/${encodeURIComponent(b.id)}`, { method: 'DELETE' }));
       setBookings(bs => (bs || []).filter(x => x.id !== b.id));
@@ -82,8 +83,8 @@ export default function AdminDirectoryManager({ crmData, onUpdateCrmData, showTo
           <p>
             Your workspace still holds {oldBiz} demo business{oldBiz === 1 ? '' : 'es'} and {oldBookings} demo booking{oldBookings === 1 ? '' : 's'} from an earlier version of Frilensa. They aren't in the real directory and nobody else sees them.
           </p>
-          <button type="button" onClick={() => {
-            if (!confirm('Remove the old demo businesses and bookings from your workspace?')) return;
+          <button type="button" onClick={async () => {
+            if (!(await appConfirm('Remove the old demo businesses and bookings from your workspace?'))) return;
             onUpdateCrmData({ ...crmData, directoryBusinesses: [], directoryBookings: [] });
             showToast('Old demo copies removed.');
           }} className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer">Remove demo copies</button>

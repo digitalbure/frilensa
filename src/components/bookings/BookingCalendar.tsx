@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Lock, Plus, X } from 'lucide-react';
 import { bookingSummary, dayCells, kindInfo, quoteBooking, slotsOn, type EngineBooking, type Resource } from '../../lib/bookingEngine';
 import { addDays } from '../../lib/marketplaceRental';
 import { engine, EngineApiError, type EngineState } from '../../lib/bookingEngineClient';
+import { appConfirm } from '../../lib/appConfirm';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -110,7 +111,7 @@ export default function BookingCalendar({ state, month, onMonth, onChanged, read
                           {b.quote.deposit.kind === 'upfront' && b.quote.deposit.amount > 0 && <button type="button" onClick={() => act(async () => { const r = await engine.invoice(b.id, 'deposit'); setNote(`Draft deposit invoice ${r.document.documentNumber || ''} made. Review and send it from Billing.`); })} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Deposit invoice</button>}
                         </>
                       )}
-                      {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={() => { if (window.confirm('Cancel this booking? The dates become free again.')) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
+                      {(b.status === 'pending' || b.status === 'confirmed') && <button type="button" onClick={async () => { if ((await appConfirm('Cancel this booking? The dates become free again.'))) act(() => engine.setStatus(b.id, 'cancelled')); }} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer">Cancel</button>}
                     </>
                   )}
                 </div>}

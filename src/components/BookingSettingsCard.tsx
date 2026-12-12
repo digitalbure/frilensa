@@ -3,6 +3,7 @@ import ModuleGuard, { useModules } from './ModuleGuard';
 import { ArrowDown, ArrowUp, CalendarCheck, Copy, Plus, Trash2 } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import { QUESTION_TYPES, rateCardServices, type BookingQuestion, type BookingQuestionType, type BookingSettings, type DepositRule } from '../lib/bookings';
+import { appConfirm } from '../lib/appConfirm';
 
 interface BookingSettingsCardProps {
   data: CRMData;
@@ -129,7 +130,7 @@ export default function BookingSettingsCard({ data, onUpdateData }: BookingSetti
                 <div className="flex items-center gap-1 shrink-0">
                   <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-1 text-zinc-500 disabled:opacity-30 cursor-pointer" aria-label="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
                   <button type="button" onClick={() => move(i, 1)} disabled={i === questions.length - 1} className="p-1 text-zinc-500 disabled:opacity-30 cursor-pointer" aria-label="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
-                  <button type="button" onClick={() => confirm(`Delete "${q.label}"?`) && setQuestions(questions.filter(x => x.id !== q.id))} className="p-1 text-rose-500 cursor-pointer" aria-label="Delete question"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={async () => (await appConfirm(`Delete "${q.label}"?`)) && setQuestions(questions.filter(x => x.id !== q.id))} className="p-1 text-rose-500 cursor-pointer" aria-label="Delete question"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
               {editing === q.id && (

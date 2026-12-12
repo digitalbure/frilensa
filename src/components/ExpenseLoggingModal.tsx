@@ -13,6 +13,7 @@ import { uploadFile, openOwnFile } from '../lib/files';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
 import DateInput from './DateInput';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ExpenseLoggingModalProps {
   isOpen: boolean;
@@ -555,7 +556,7 @@ export default function ExpenseLoggingModal({
         storedReceipt = await uploadFile(receiptImage, receiptFileName || 'receipt');
         inlineReceipt = null;
       } catch (err: any) {
-        if (billToClientId && !window.confirm(`The receipt couldn't be uploaded (${err?.message || 'unknown error'}), so your client won't be able to see it. Save the expense anyway?`)) {
+        if (billToClientId && !(await appConfirm(`The receipt couldn't be uploaded (${err?.message || 'unknown error'}), so your client won't be able to see it. Save the expense anyway?`))) {
           setSaving(false);
           return;
         }

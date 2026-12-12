@@ -9,6 +9,7 @@ import {
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
+import { appConfirm } from '../lib/appConfirm';
 
 // Finance → Contractors: people a business pays for services, provisional tax (PT) withheld from them,
 // the monthly PT summary for FRCS, and certificates. Also the PT clients withheld from this business.
@@ -119,8 +120,8 @@ export default function ContractorsView({ data, onUpdateData, onSaveExpense }: P
     onUpdateData({ ...data, contractors: next });
     setEditing(null);
   };
-  const removeContractor = (c: Contractor) => {
-    if (!confirm(`Remove ${c.name}? Their past payments stay in your books.`)) return;
+  const removeContractor = async (c: Contractor) => {
+    if (!(await appConfirm(`Remove ${c.name}? Their past payments stay in your books.`))) return;
     onUpdateData({ ...data, contractors: (data.contractors || []).filter(x => x.id !== c.id) });
   };
 
@@ -139,8 +140,8 @@ export default function ContractorsView({ data, onUpdateData, onSaveExpense }: P
     trackAction('contractor_pt_remitted');
     setRemitting(false);
   };
-  const removeRemittance = (id: string) => {
-    if (!confirm('Remove this payment to FRCS?')) return;
+  const removeRemittance = async (id: string) => {
+    if (!(await appConfirm('Remove this payment to FRCS?'))) return;
     onUpdateData({ ...data, ptRemittances: (data.ptRemittances || []).filter(r => r.id !== id) });
   };
 

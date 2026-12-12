@@ -20,12 +20,15 @@ import OnlineDocumentModal from './OnlineDocumentModal';
 import SubscriptionPaywallModal from './SubscriptionPaywallModal';
 import { suggestDocumentNumber as suggestNextDocumentNumber } from '../lib/documentNumbers';
 import { documentPublicUrl, generateShareToken } from '../lib/documentLinks';
+import { paymentsOf } from '../lib/documentPayments';
 import { applyConfirmedPayment, addReceiptForInvoice, applyPartialPayment } from '../lib/payments';
 import { withPaymentTotals } from '../lib/documentPayments';
 import { runDueRetainers, generateRetainerNow, retainerVatRate, todayIn } from '../lib/retainers';
 import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, recalcDocumentTotals, chargeLabel } from '../lib/invoiceTotals';
 import { openOwnFile } from '../lib/files';
+import { docHomeTotal } from '../lib/currencies';
 import RecordPaymentModal from './RecordPaymentModal';
+import InvoicePaymentsModal from './InvoicePaymentsModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import PdfExportModal from './PdfExportModal';
 import PartialPaymentModal from './PartialPaymentModal';
@@ -38,6 +41,7 @@ import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
 import { depositFor } from '../lib/bookings';
 import { tradingAsLine } from '../lib/businessName';
 import DocAdjustmentRows from './DocAdjustmentRows';
+import { appConfirm } from '../lib/appConfirm';
 
 
 interface BillingViewProps {
@@ -160,6 +164,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [docCurrency, setDocCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [retCurrency, setRetCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [paymentModalDoc, setPaymentModalDoc] = useState<CRMDocument | null>(null);
+  const [managePaymentsId, setManagePaymentsId] = useState<string | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<CRMDocument | null>(null);
   const [emailModalDoc, setEmailModalDoc] = useState<CRMDocument | null>(null);
   const [showFxCalculator, setShowFxCalculator] = useState<boolean>(false);
@@ -675,8 +680,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   };
 
   // Delete Document
-  const handleDeleteDoc = (id: string) => {
-    if (confirm('Delete this document? This can\'t be undone.')) {
+  const handleDeleteDoc = async (id: string) => {
+    if ((await appConfirm('Delete this document? This can\'t be undone.'))) {
       const updatedDocs = data.documents.filter(d => d.id !== id);
       onUpdateData({
         ...data,
@@ -1348,8 +1353,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   };
 
   // Delete Retainer schedule
-  const handleDeleteRetainer = (id: string) => {
-    if (confirm('Delete this retainer? No more invoices will be created from it.')) {
+  const handleDeleteRetainer = async (id: string) => {
+    if ((await appConfirm('Delete this retainer? No more invoices will be created from it.'))) {
       const updated = (data.recurringInvoices || []).filter(r => r.id !== id);
       onUpdateData({
         ...data,
@@ -1436,7 +1441,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const isOd = d.type === 'invoice' && d.status !== 'paid' && d.status !== 'cancelled' && !!d.dueDate && d.dueDate < todayStr;
       if (isOd) {
         overdue++;
-        overdueSum += d.total;
+        overdueSum += docHomeTotal(data, d);
       }
       if (d.status === 'draft') drafts++;
       else if (d.status === 'sent') sent++;
@@ -3286,6 +3291,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </div>
                 )}
 
+                {selectedDoc.type === 'invoice' && paymentsOf(selectedDoc).length > 0 && (
+                  <button type="button" onClick={() => setManagePaymentsId(selectedDoc.id)} className="w-full text-left px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    Payments ({paymentsOf(selectedDoc).length}): edit or remove
+                  </button>
+                )}
+
                 {/* Partial Payment Summary Card in Drawer */}
                 {selectedDoc.status === 'partial' && (
                   <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl space-y-2">
@@ -4176,6 +4187,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           }}
         />
       )}
+
+      {managePaymentsId && <InvoicePaymentsModal data={data} docId={managePaymentsId} onUpdateData={(d) => { onUpdateData(d); setSelectedDoc(prev => prev ? (d.documents.find(x => x.id === prev.id) || prev) : null); }} onClose={() => setManagePaymentsId(null)} />}
 
       {/* Foreign / Local Currency Payment Logging Modal with FX and Deduction Calculator */}
       <RecordPaymentModal

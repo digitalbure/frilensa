@@ -5,6 +5,7 @@ import ListingForm, { bodyFrom, draftFrom, type ListingDraft } from './ListingFo
 import { brandAdmin, fetchBrands, fjd, money, prepareLogo, priceLabel, type Brand, type MarketListing } from '../../lib/marketplace';
 import { categoryName } from '../../lib/marketplaceTaxonomy';
 import { quoteDetails, type RentalQuote } from '../../lib/marketplaceRental';
+import { appConfirm } from '../../lib/appConfirm';
 
 interface AgentRequest {
   id: string; listingId: string; listingTitle: string; providerName: string; mode: string;
@@ -52,7 +53,7 @@ export default function AdminMarketplaceView({ showToast }: { showToast: (msg: s
     } catch (err: any) { showToast(err.message); }
   };
   const remove = async (l: MarketListing) => {
-    if (!confirm(`Delete "${l.title}" for good?`)) return;
+    if (!(await appConfirm(`Delete "${l.title}" for good?`))) return;
     try { await json(await send(`/api/admin/marketplace/listings/${l.id}`, 'DELETE')); setListings(list => list.filter(x => x.id !== l.id)); } catch (err: any) { showToast(err.message); }
   };
   const saveManaged = async () => {
@@ -208,7 +209,7 @@ function BrandsManager({ showToast }: { showToast: (msg: string) => void }) {
     try { await brandAdmin.update(b.id, patch); await load(); showToast('Brand updated.'); } catch (err: any) { showToast(err.message); }
   };
   const remove = async (b: Brand) => {
-    if (!confirm(`Remove ${b.name} from the list? Listings that use it keep the name as plain text.`)) return;
+    if (!(await appConfirm(`Remove ${b.name} from the list? Listings that use it keep the name as plain text.`))) return;
     try { await brandAdmin.remove(b.id); await load(); showToast('Brand removed.'); } catch (err: any) { showToast(err.message); }
   };
   return (

@@ -13,13 +13,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 **How to release**
 1. Add changes under `## [Unreleased]` as you work, grouped as Added / Changed / Fixed / Removed / Security.
 
-### Fixed
-- The home page no longer shows an error if the settings it reads can't be loaded; it falls back to the built-in text and the app still opens.
 2. When deploying, rename `[Unreleased]` to the new version and today's date, and add a fresh empty `[Unreleased]` above it.
 3. Set the same version in `package.json` (`npm version <major|minor|patch> --no-git-tag-version`).
 4. Commit as `Release vX.Y.Z`, tag it `vX.Y.Z`, and deploy. `GET /api/health` reports the live version.
 
 ## [Unreleased]
+
+### Added
+- **Edit or remove a payment on an invoice.** Open an invoice, press "Payments", and change a payment's date, amount, method, reference or the account the money went into, or remove it. Removing a payment takes its entry out of your Ledger, voids its receipt (the receipt number stays in order) and works out the invoice's status, amount paid and balance due again from the payments left: part paid, sent, or overdue once the due date has passed, never back to draft. Every change is kept in a history on the invoice (who, when, what).
+- **VAT choice on payment Ledger lines.** A Ledger line made from a payment now has the same VAT choice as a typed line (Standard rate, Zero-rated, Exempt, Out of scope), starting from the invoice's own treatment. Its VAT is that payment's share of the invoice's VAT. The VAT return follows the choice.
+- **Owner entries in the Ledger form.** Add ledger entry now has an "Owner" type for drawings or a transfer to you, money you put in (a director loan) and money repaid to you. These only move balances: they are not income, not a cost and not on your VAT return.
+- **Paid invoices missing from your Ledger are flagged.** Finance → Ledger lists any paid or part-paid invoice that has no (or too little) Ledger entry and adds it when you press "Add entry". Nothing is added by itself.
+- **The app's own confirmation window** replaces the browser's pop-up when you delete or remove something. The safe choice is selected first, so Enter never deletes by accident.
+
+### Changed
+- A payment Ledger line no longer carries the whole invoice's VAT on every part payment. New lines carry their share, and a "Correct VAT" button on the Ledger tab fixes older ones (invoices and your VAT return were already right).
+- Money entered as owner drawings, funding or repayments (including older lines typed with an "Owner Drawings" category) is left out of income and costs in profit and loss and the Finance totals.
+
+### Fixed
+- Foreign-currency invoices (for example AUD) were added up as if they were FJD in the welcome pop-up, the client totals and the overdue total. They are now converted to FJD, using the amount received once an invoice is settled.
+- The home page no longer shows an error if the settings it reads can't be loaded; it falls back to the built-in text and the app still opens.
 
 ## [4.63.0] - 2026-12-11
 

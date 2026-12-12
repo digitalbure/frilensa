@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Facebook, Link2Off, Power } from 'lucide-react';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Admin → Marketing → Posting (Marketing Brain stage 3): connect the Facebook Page posts are sent to, and switch
 // posting on or off. The Page token is sent to the server once and kept encrypted there; it is never shown again.
@@ -33,7 +34,7 @@ export default function MarketingPosting({ showToast }: { showToast: (m: string)
     try { apply(await fn()); showToast(done); } catch (e: any) { setProblem(e.message); } finally { setBusy(false); }
   };
   const connect = () => act(async () => { const s = await socialCall<SocialState>('/social/facebook', { method: 'PUT', body: JSON.stringify({ pageId, token }) }); setToken(''); trackAction('marketing_facebook_connected'); return s; }, 'Facebook Page connected.');
-  const disconnect = () => { if (confirm('Disconnect the Facebook Page? Posts still scheduled will wait until a Page is connected again.')) act(() => socialCall<SocialState>('/social/facebook', { method: 'DELETE' }), 'Page disconnected.'); };
+  const disconnect = async () => { if ((await appConfirm('Disconnect the Facebook Page? Posts still scheduled will wait until a Page is connected again.'))) act(() => socialCall<SocialState>('/social/facebook', { method: 'DELETE' }), 'Page disconnected.'); };
   const setPosting = (enabled: boolean) => act(() => socialCall<SocialState>('/social/posting', { method: 'PUT', body: JSON.stringify({ enabled, dailyCap: cap }) }), enabled ? 'Posting is on.' : 'Posting is off.');
 
   if (!state) return <p className="text-xs text-slate-400">{problem || 'Loading…'}</p>;

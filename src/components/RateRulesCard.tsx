@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Percent, Plus, Trash2, Calculator, ChevronRight } from 'lucide-react';
 import { CRMData, RateRule } from '../types';
+import { appConfirm } from '../lib/appConfirm';
 
 // Services → Rate rules: surcharges, discounts and multipliers (weekend, rush, after hours), and a
 // calculator showing what a service costs with them applied.
@@ -63,8 +64,8 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
     });
   };
 
-  const handleDeleteRule = (id: string) => {
-    if (confirm('Delete this rate rule?')) {
+  const handleDeleteRule = async (id: string) => {
+    if ((await appConfirm('Delete this rate rule?'))) {
       onUpdateData({
         ...data,
         rateRules: rateRules.filter(r => r.id !== id)

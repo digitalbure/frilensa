@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { claimableOf, claimableVatOf } from '../lib/expenseUse';
+import { claimableOf, claimableVatOf, isOwnerLine } from '../lib/expenseUse';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   TrendingUp, TrendingDown, DollarSign, Plus, Camera, Sparkles, Filter, 
@@ -10,6 +10,7 @@ import {
 import { CRMData, Transaction, ExpenseRecord } from '../types';
 import { lineTotals } from '../lib/invoiceTotals';
 import { receivedIncome } from '../lib/currencies';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ProfitLossOverviewProps {
   data: CRMData;
@@ -59,7 +60,7 @@ export default function ProfitLossOverview({
     if (data.transactions && data.transactions.length > 0) {
       data.transactions.forEach(tx => {
         // Bill payments belong to their bill, which is already counted.
-        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId && !tx.ownerEntry) {
+        if (tx.amount < 0 && !seenIds.has(tx.id) && !tx.expenseId && !isOwnerLine(tx)) {
           if (!data.activeBusinessId || tx.businessId === data.activeBusinessId || !tx.businessId) {
             const cost = Math.abs(tx.amount);
             const calculatedVat = tx.vatAmount !== undefined ? tx.vatAmount : (cost - (cost / (1 + currentVatRate / 100)));
@@ -193,7 +194,7 @@ export default function ProfitLossOverview({
 
     // Also include positive bank ledger transactions that aren't already represented by paid documents
     (data.transactions || []).forEach(tx => {
-      if (tx.amount > 0 && !tx.ownerEntry) {
+      if (tx.amount > 0 && !isOwnerLine(tx)) {
         if (!data.activeBusinessId || tx.businessId === data.activeBusinessId) {
           const isLinkedToPaidDoc = tx.documentId && tx.documentId.split(',').some(dId => paidDocIds.has(dId.trim()));
           if (!isLinkedToPaidDoc && inPeriod(tx.date)) {
@@ -279,9 +280,9 @@ export default function ProfitLossOverview({
   }, [filteredExpenses, revenueSummary, periodFilter]);
 
   // Handle Delete Expense
-  const handleDeleteExpense = (id: string) => {
+  const handleDeleteExpense = async (id: string) => {
     const target = (data.expenses || []).find(e => e.id === id);
-    if (!confirm(target?.bill?.payments?.length ? 'Delete this bill and the payments recorded against it?' : 'Delete this expense?')) return;
+    if (!(await appConfirm(target?.bill?.payments?.length ? 'Delete this bill and the payments recorded against it?' : 'Delete this expense?'))) return;
 
     // Update data.expenses
     const updatedExpenses = (data.expenses || []).filter(e => e.id !== id);

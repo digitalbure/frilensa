@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { appConfirm } from '../lib/appConfirm';
 
 // A customer's own booking link (/reserve/<slug>?manage=<token>), from their confirmation email: see the booking,
 // cancel it, or ask for new dates. A change is only a request until the business approves it.
@@ -50,7 +51,7 @@ export default function ManageBookingView({ slug, token }: { slug: string; token
         <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50">Ask for these</button>
       </form>
     ) : ['pending', 'confirmed'].includes(b.status) ? <p className="text-xs text-slate-500">Changes and cancellations online close {b.manageDays} day before the start. Please contact {data.name}.</p> : null}
-    {b.canChange && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Cancel this booking?')) act(() => call(`${base}/cancel`, {}), 'Your booking is cancelled.'); }} className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50">Cancel my booking</button>}
+    {b.canChange && <button type="button" disabled={busy} onClick={async () => { if ((await appConfirm('Cancel this booking?'))) act(() => call(`${base}/cancel`, {}), 'Your booking is cancelled.'); }} className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50">Cancel my booking</button>}
     {msg && <p className="text-sm text-emerald-700 flex gap-1.5"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />{msg}</p>}
     {error && <p className="text-sm text-rose-600 flex gap-1.5"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
   </>);

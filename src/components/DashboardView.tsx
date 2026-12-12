@@ -668,7 +668,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                                 </div>
                                 <div className="text-right shrink-0">
                                   <span className="text-[10px] font-extrabold text-slate-800 font-mono block">
-                                    {data.userProfile.defaultCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                    {doc.currency || data.userProfile.defaultCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                                   </span>
                                   <span className="text-[8px] text-sky-600 font-bold group-hover:underline flex items-center justify-end gap-0.5">
                                     Open <ChevronRight className="w-2.5 h-2.5" />
@@ -783,7 +783,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                             </div>
                             <div className="text-right shrink-0">
                               <span className="text-[11px] font-black text-slate-800 font-mono block">
-                                {data.userProfile.defaultCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                {doc.currency || data.userProfile.defaultCurrency} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                               </span>
                               <span className="text-[8.5px] text-sky-600 font-bold group-hover:underline flex items-center justify-end gap-0.5">
                                 Open <ChevronRight className="w-2.5 h-2.5" />

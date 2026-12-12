@@ -14,6 +14,7 @@ import RateSheetModal from './RateSheetModal';
 import BulkRateAdjustModal from './BulkRateAdjustModal';
 import { RateConditionsManager, ConditionRatesEditor } from './RateConditionsEditor';
 import { cleanConditionRates, partsLabel, type ConditionRate, type RateCondition } from '../lib/rateConditions';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ServicesViewProps {
   data: CRMData;
@@ -220,10 +221,10 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setShowAddModal(true);
   };
 
-  const handleDeleteService = (id: string) => {
+  const handleDeleteService = async (id: string) => {
     const target = data.services.find(s => s.id === id);
     if (!target) return;
-    if (!window.confirm(`Delete "${target.name}"? This can't be undone.`)) return;
+    if (!(await appConfirm(`Delete "${target.name}"? This can't be undone.`))) return;
 
     const newLog: ActivityLog = {
       id: `act-del-srv-${Date.now()}`,

@@ -10,6 +10,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Transaction } from '../types';
+import { appConfirm } from '../lib/appConfirm';
 import {
   LedgerRestorePoint,
   getLedgerRestorePoints,
@@ -42,9 +43,9 @@ export const LedgerHistoryModal: React.FC<LedgerHistoryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleRestore = (point: LedgerRestorePoint) => {
+  const handleRestore = async (point: LedgerRestorePoint) => {
     const confirmMessage = `Restore the ledger to "${point.actionTitle}" (${point.displayTime})?\n\nYour ledger will go back to ${point.transactions.length} transactions. Your current ledger is saved as a restore point first.`;
-    if (window.confirm(confirmMessage)) {
+    if ((await appConfirm(confirmMessage))) {
       const result = rollbackLedgerState(userEmail, point.id, currentTransactions);
       if (result) {
         onRollback(result.restoredTransactions, result.restoredPoint);
@@ -53,8 +54,8 @@ export const LedgerHistoryModal: React.FC<LedgerHistoryModalProps> = ({
     }
   };
 
-  const handleClearHistory = () => {
-    if (window.confirm('Delete all restore points?')) {
+  const handleClearHistory = async () => {
+    if ((await appConfirm('Delete all restore points?'))) {
       clearLedgerRestorePoints(userEmail);
       setPoints([]);
     }

@@ -514,6 +514,18 @@ export interface DocumentPayment {
   viaApi?: { keyName: string; idempotencyKey?: string };
 }
 
+/** One edit or removal of a payment on an invoice, kept on the invoice as a record of who changed what and when. */
+export interface PaymentAuditEntry {
+  at: string; // ISO time
+  by?: string; // who made the change (name or email)
+  action: 'edited' | 'removed';
+  paymentId: string;
+  before: { date: string; amount: number; method?: string; reference?: string; accountId?: string };
+  after?: { date: string; amount: number; method?: string; reference?: string; accountId?: string };
+  /** What happened to the ledger entry and receipt, in plain words. */
+  note?: string;
+}
+
 export interface CRMDocument {
   id: string;
   type: 'quote' | 'invoice' | 'receipt' | 'credit_note';
@@ -578,6 +590,7 @@ export interface CRMDocument {
   source?: { app: string; reference?: string; url?: string }; // Created through the API by another app (e.g. Packer Tools) with its own reference; same app + reference + type isn't created twice
   isDeposit?: boolean; // A deposit invoice for that quote (the final invoice subtracts it)
   receiptId?: string; // On a paid invoice: the receipt issued for it
+  paymentLog?: PaymentAuditEntry[]; // edits and removals of its payments, oldest first
   remindersSent?: { level: 1 | 2 | 3; sentAt: string; to: string }[]; // Overdue reminders already emailed
   updatedAt?: string; // Last edit timestamp
   // Random token for the public "view online" link (/?doc=<token>); see lib/documentLinks.ts

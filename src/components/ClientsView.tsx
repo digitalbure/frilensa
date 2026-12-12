@@ -18,6 +18,8 @@ import { createPortalLink, revokePortalAccess } from '../lib/api';
 import ClientAddEditModal from './clients/ClientAddEditModal';
 import ClientShareModal from './clients/ClientShareModal';
 import ClientDetailDrawer from './clients/ClientDetailDrawer';
+import { sumHomeTotals } from '../lib/currencies';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ClientsViewProps {
   data: CRMData;
@@ -250,11 +252,11 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
     setShowAddModal(true);
   };
 
-  const handleDeleteClient = (id: string, e?: React.MouseEvent) => {
+  const handleDeleteClient = async (id: string, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
     }
-    if (confirm('Remove this client? Their past invoices are kept.')) {
+    if ((await appConfirm('Remove this client? Their past invoices are kept.'))) {
       const updatedClients = data.clients.filter(c => c.id !== id);
       onUpdateData({
         ...data,
@@ -301,15 +303,18 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
     const invoices = clientDocs.filter(d => d.type === 'invoice');
     const targetCurrency = clientCurrency || defaultCurrency;
     
-    const totalBilled = invoices.reduce((acc, d) => acc + d.total, 0);
-    const paidAmount = invoices.filter(d => d.status === 'paid').reduce((acc, d) => acc + d.total, 0);
+    // In the client's currency when every invoice is in it; otherwise converted to the home currency.
+    const sameCurrency = invoices.every(d => (d.currency || defaultCurrency) === targetCurrency);
+    const addUp = (docs: typeof invoices) => sameCurrency ? docs.reduce((acc, d) => acc + d.total, 0) : sumHomeTotals(data, docs);
+    const totalBilled = addUp(invoices);
+    const paidAmount = addUp(invoices.filter(d => d.status === 'paid'));
     const outstanding = Math.max(0, totalBilled - paidAmount);
     
     return {
       totalDocs: clientDocs.length,
       totalBilled,
       outstanding,
-      targetCurrency,
+      targetCurrency: sameCurrency ? targetCurrency : defaultCurrency,
       documents: clientDocs
     };
   };
@@ -318,8 +323,8 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
   const totalClientsCount = data.clients.length;
   const activePortalsCount = data.clients.filter(c => !!c.accessToken).length;
   const allInvoices = data.documents.filter(d => d.type === 'invoice');
-  const totalBilledSum = allInvoices.reduce((sum, d) => sum + d.total, 0);
-  const totalPaidSum = allInvoices.filter(d => d.status === 'paid').reduce((sum, d) => sum + d.total, 0);
+  const totalBilledSum = sumHomeTotals(data, allInvoices);
+  const totalPaidSum = sumHomeTotals(data, allInvoices.filter(d => d.status === 'paid'));
   const totalOutstandingSum = Math.max(0, totalBilledSum - totalPaidSum);
 
   // Filtered clients

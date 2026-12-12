@@ -14,6 +14,7 @@ import { Copy, Globe } from 'lucide-react';
 import { sharedWorkspace } from '../../lib/db';
 import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
+import { appConfirm } from '../../lib/appConfirm';
 
 type Tab = 'calendar' | 'things' | 'places' | 'reports' | 'waitlist';
 
@@ -75,7 +76,7 @@ export default function BookingsView() {
                   <ListingLink resource={r} onChanged={() => load()} />
                   <div className="flex gap-1.5 pt-1">
                     <button type="button" onClick={() => setEditing(r)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">Change</button>
-                    <button type="button" onClick={async () => { if (!window.confirm(`Remove ${r.name}? Its past bookings are removed too.`)) return; try { await engine.deleteResource(r.id); await load(); } catch (e) { setProblem(e instanceof EngineApiError ? e.message : 'Could not remove it.'); } }} aria-label={`Remove ${r.name}`} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={async () => { if (!(await appConfirm(`Remove ${r.name}? Its past bookings are removed too.`))) return; try { await engine.deleteResource(r.id); await load(); } catch (e) { setProblem(e instanceof EngineApiError ? e.message : 'Could not remove it.'); } }} aria-label={`Remove ${r.name}`} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </li>
               ))}

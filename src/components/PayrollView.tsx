@@ -8,6 +8,7 @@ import {
 } from '../lib/payroll';
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Finance → Payroll: employees, pay runs with PAYE and FNPF, payslips, the monthly PAYE and FNPF totals
 // with due dates, and each employee's tax withholding certificate for the year.
@@ -107,8 +108,8 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     onUpdateData({ ...data, employees: e.id ? list.map(x => x.id === e.id ? { ...e, updatedAt: now } : x) : [{ ...e, id: `emp-${Date.now()}`, createdAt: now, updatedAt: now }, ...list] });
     setEditingEmployee(null);
   };
-  const removeEmployee = (e: Employee) => {
-    if (!confirm(`Remove ${e.name}? Their past pay runs stay in your books. To keep them on record, set a finish date instead.`)) return;
+  const removeEmployee = async (e: Employee) => {
+    if (!(await appConfirm(`Remove ${e.name}? Their past pay runs stay in your books. To keep them on record, set a finish date instead.`))) return;
     onUpdateData({ ...data, employees: (data.employees || []).filter(x => x.id !== e.id) });
   };
 
@@ -138,15 +139,15 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     onUpdateData(next);
     setOpenRun(null);
   };
-  const reopenRun = (run: PayRun) => {
-    if (!confirm('Reopen this pay run? Its wages and FNPF expenses are taken out of your books until you mark it paid again.')) return;
+  const reopenRun = async (run: PayRun) => {
+    if (!(await appConfirm('Reopen this pay run? Its wages and FNPF expenses are taken out of your books until you mark it paid again.'))) return;
     const books = withoutRunBookkeeping(data, run);
     const reopened: PayRun = { ...run, status: 'draft', paidAt: undefined, expenseIds: [], updatedAt: new Date().toISOString() };
     onUpdateData({ ...data, ...books, payRuns: allRuns.map(r => r.id === run.id ? reopened : r) });
     setOpenRun(reopened);
   };
-  const deleteRun = (run: PayRun) => {
-    if (!confirm('Delete this draft pay run?')) return;
+  const deleteRun = async (run: PayRun) => {
+    if (!(await appConfirm('Delete this draft pay run?'))) return;
     onUpdateData({ ...data, payRuns: allRuns.filter(r => r.id !== run.id) });
     setOpenRun(null);
   };
@@ -157,8 +158,8 @@ export default function PayrollView({ data, onUpdateData }: Props) {
     trackAction(paying === 'paye' ? 'payroll_paye_paid' : 'payroll_fnpf_paid');
     setPaying(null);
   };
-  const removePayment = (id: string) => {
-    if (!confirm('Remove this payment?')) return;
+  const removePayment = async (id: string) => {
+    if (!(await appConfirm('Remove this payment?'))) return;
     onUpdateData({ ...data, payrollPayments: (data.payrollPayments || []).filter(p => p.id !== id) });
   };
 

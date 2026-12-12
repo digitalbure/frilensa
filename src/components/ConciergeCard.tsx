@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ConciergeBell, ShieldCheck } from 'lucide-react';
 import { CONCIERGE_KINDS, CONCIERGE_KIND_IDS, STATUS_LABEL, canDo, isOpen, type ConciergeEvent, type ConciergeKind, type ConciergeStatus, type Quote } from '../lib/concierge';
 import { trackAction } from '../lib/analytics';
+import { appConfirm } from '../lib/appConfirm';
 
 // Settings → Concierge: ask the Frilensa team to do a job for you. They quote it, you accept (that is your permission
 // for them to work in your books, for a limited time you can end), they deliver, you check it. Payment is arranged by hand.
@@ -92,7 +93,7 @@ function Row({ r, accessDays, onChange }: { r: MyRequest; accessDays: number; on
   const [agree, setAgree] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (path: string, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+    if (confirmText && !(await appConfirm(confirmText))) return;
     setBusy(true); setProblem(null);
     try { onChange((await call<{ request: MyRequest }>(`/${r.id}/${path}`, { method: 'POST', body: '{}' })).request); trackAction(`concierge_${path.replace('-', '_')}`); }
     catch (e: any) { setProblem(e.message); } finally { setBusy(false); }

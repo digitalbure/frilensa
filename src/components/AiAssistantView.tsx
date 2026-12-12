@@ -1,6 +1,7 @@
 import MarkdownText from './MarkdownText';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { appConfirm } from '../lib/appConfirm';
 import { 
   Sparkles, Send, Bot, User, Trash2, HelpCircle, 
   ChevronRight, ArrowRight, ShieldCheck, Scale, FileText, Smartphone,
@@ -204,9 +205,9 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
   };
 
   // Delete session
-  const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
+  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("Delete this consultation?")) return;
+    if (!(await appConfirm("Delete this consultation?"))) return;
 
     const updated = (data.aiConversations || []).filter(s => s.id !== sessionId);
     if (onUpdateData) {

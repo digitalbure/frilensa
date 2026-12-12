@@ -20,6 +20,7 @@ import { documentDefaults } from '../lib/documentTerms';
 import { recalcDocumentTotals } from '../lib/invoiceTotals';
 import { suggestDocumentNumber } from '../lib/documentNumbers';
 import { generateShareToken } from '../lib/documentLinks';
+import { appConfirm } from '../lib/appConfirm';
 
 interface ProjectsViewProps {
   data: CRMData;
@@ -299,9 +300,9 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
   };
 
   // Handle Project Delete
-  const handleDeleteProject = (projId: string, e: React.MouseEvent) => {
+  const handleDeleteProject = async (projId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Delete this project and all its tasks?')) return;
+    if (!(await appConfirm('Delete this project and all its tasks?'))) return;
     
     const updatedProjects = projects.filter(p => p.id !== projId);
     onUpdateData({
@@ -436,9 +437,9 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     setShowAddScopeModal(false);
   };
 
-  const handleDeleteScopeSection = (index: number) => {
+  const handleDeleteScopeSection = async (index: number) => {
     if (!selectedProjectId) return;
-    if (!window.confirm('Delete this scope section?')) return;
+    if (!(await appConfirm('Delete this scope section?'))) return;
 
     const targetProj = projects.find(p => p.id === selectedProjectId);
     if (!targetProj) return;
@@ -784,8 +785,8 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
   };
 
   // Unlink a document from this project
-  const handleUnlinkDocument = (docId: string) => {
-    if (!window.confirm('Unlink this document from the project?')) return;
+  const handleUnlinkDocument = async (docId: string) => {
+    if (!(await appConfirm('Unlink this document from the project?'))) return;
     const updatedDocs = (data.documents || []).map(d => {
       if (d.id === docId) {
         // Remove projectId
@@ -920,9 +921,9 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
   };
 
   // Reset/Clear tracked hours for a task
-  const handleResetTimer = (taskId: string) => {
+  const handleResetTimer = async (taskId: string) => {
     if (!selectedProjectId) return;
-    if (!window.confirm('Clear tracked hours for this task?')) return;
+    if (!(await appConfirm('Clear tracked hours for this task?'))) return;
 
     const updatedProjects = projects.map(p => {
       if (p.id === selectedProjectId) {

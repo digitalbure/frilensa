@@ -9,6 +9,7 @@ import { briefFromIdea, type Idea } from '../lib/marketingIdeas';
 import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
 import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
 import { CampaignDetails, ConceptList } from './MarketingEditor';
+import { appConfirm } from '../lib/appConfirm';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -55,7 +56,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
     catch (e: any) { showToast(e.message); }
   };
   const remove = async (slug: string) => {
-    if (!confirm('Delete this campaign? Its links keep working, but its results disappear from here.')) return;
+    if (!(await appConfirm('Delete this campaign? Its links keep working, but its results disappear from here.'))) return;
     await call(`/campaigns/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => {});
     setSaved(list => (list || []).filter(c => c.slug !== slug)); if (open?.campaign.slug === slug) setOpen(null);
   };

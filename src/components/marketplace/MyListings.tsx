@@ -5,6 +5,7 @@ import ListingCalendar from './ListingCalendar';
 import ListingForm, { bodyFrom, draftFrom, type ListingDraft } from './ListingForm';
 import { createListing, deleteListing, myMarketplace, priceLabel, updateListing, fjd, money, type MarketListing, type SentRequest } from '../../lib/marketplace';
 import { categoryName } from '../../lib/marketplaceTaxonomy';
+import { appConfirm } from '../../lib/appConfirm';
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Waiting for review', cls: 'bg-amber-100 text-amber-800' },
@@ -49,7 +50,7 @@ export default function MyListings({ businesses }: { businesses: { id: string; n
     try { replace((await updateListing(l.id, { resubmit: true })).listing); } catch (err: any) { setProblem(err.message); }
   };
   const remove = async (l: MarketListing) => {
-    if (!confirm(`Delete "${l.title}"? Requests you already received stay in your inbox.`)) return;
+    if (!(await appConfirm(`Delete "${l.title}"? Requests you already received stay in your inbox.`))) return;
     try { await deleteListing(l.id); setListings(list => (list || []).filter(x => x.id !== l.id)); if (editing?.listing?.id === l.id) setEditing(null); } catch (err: any) { setProblem(err.message); }
   };
 
