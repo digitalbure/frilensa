@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { allowAnother } from '../lib/billingClient';
+import FigureValue from './FigureValue';
+import PeriodPicker, { usePeriod } from './PeriodPicker';
+import { collected as collectedFigure, outstanding as outstandingFigure, pnlVat, periodLabel } from '../lib/figures';
 import InboxPanel from './InboxPanel';
 import WhoOwesCard from './WhoOwesCard';
 import TakingsCard from './TakingsCard';
@@ -137,6 +140,14 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       activeBusiness?.customExchangeRates
     );
   }, [data.documents, data.transactions, data.activeBusinessId, activeBusiness?.currency, activeBusiness?.customExchangeRates, data.userProfile.defaultCurrency]);
+
+  // Headline figures come from the shared figures service (same numbers as Profit and loss, Ledger and the VAT return).
+  const periodState = usePeriod(activeBusiness);
+  const figureCtx = React.useMemo(() => ({ data, businessId: data.activeBusinessId, period: { from: periodState.period.from, to: periodState.period.to }, today: periodState.today }), [data, periodState.period.from, periodState.period.to, periodState.today]);
+  const collectedFig = React.useMemo(() => collectedFigure(figureCtx), [figureCtx]);
+  const outstandingFig = React.useMemo(() => outstandingFigure(figureCtx), [figureCtx]);
+  const vatOut = React.useMemo(() => pnlVat(figureCtx).outputVat, [figureCtx]);
+  const openFigureRecord = (r: { docId?: string }) => { if (r.docId) onNavigateToTab('billing', r.docId); };
 
   // Industry dashboard figures. Every number is computed from this workspace; null means "no data yet".
   const ventureMetrics = React.useMemo(() => {
@@ -1157,40 +1168,38 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           </div>
         ) : (
           /* Standard Invoicing / VAT Cards */
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card>
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm text-slate-600">Collected</h3>
+          <div>
+            <PeriodPicker state={periodState} className="mb-3" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <Card>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm text-slate-600">Collected</h3>
+                  {stats.hasForeignIncome && (
+                    <span className="text-xs text-slate-600 flex items-center gap-1"><Globe className="w-3 h-3" aria-hidden="true" /> Multi-currency</span>
+                  )}
+                </div>
+                <div className="mt-1"><FigureValue figure={collectedFig} onOpenRecord={openFigureRecord} /></div>
                 {stats.hasForeignIncome && (
-                  <span className="text-xs text-slate-600 flex items-center gap-1"><Globe className="w-3 h-3" aria-hidden="true" /> Multi-currency</span>
+                  <button onClick={() => setShowFxBreakdownModal(true)} className="mt-2 text-sm text-sky-800 hover:underline text-left" title="See foreign currency breakdown">
+                    Foreign payments: {stats.primaryForeignSummary}
+                  </button>
                 )}
-              </div>
-              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalPaid, data.userProfile.defaultCurrency || 'FJD')}</p>
-              {stats.hasForeignIncome ? (
-                <button onClick={() => setShowFxBreakdownModal(true)} className="mt-2 text-sm text-sky-800 hover:underline text-left" title="See foreign currency breakdown">
-                  Foreign payments: {stats.primaryForeignSummary}
-                </button>
-              ) : (
-                <p className="mt-2 text-sm text-slate-600">Paid invoices and receipts</p>
-              )}
-            </Card>
-            <Card>
-              <h3 className="text-sm text-slate-600">Unpaid invoices</h3>
-              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalPending, data.userProfile.defaultCurrency || 'FJD')}</p>
-              <p className="mt-2 text-sm text-slate-600">Drafts and sent</p>
-            </Card>
-            <Card>
-              <h3 className="text-sm text-slate-600">Open quotes</h3>
-              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalQuotes, data.userProfile.defaultCurrency || 'FJD')}</p>
-              <p className="mt-2 text-sm text-slate-600">Not yet accepted</p>
-            </Card>
-            <Card>
-              <h3 className="text-sm text-slate-600">VAT collected ({data.userProfile.defaultVatRate ?? 12.5}%)</h3>
-              <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalVatCollected, data.userProfile.defaultCurrency || 'FJD')}</p>
-              <p className="mt-2 text-sm text-slate-600">
-                {stats.totalVatCollected === 0 && stats.totalPaid > 0 ? 'No VAT on paid invoices' : 'For your VAT return'}
-              </p>
-            </Card>
+              </Card>
+              <Card>
+                <h3 className="text-sm text-slate-600">Unpaid invoices</h3>
+                <div className="mt-1"><FigureValue figure={outstandingFig} onOpenRecord={openFigureRecord} /></div>
+              </Card>
+              <Card>
+                <h3 className="text-sm text-slate-600">Open quotes</h3>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalQuotes, data.userProfile.defaultCurrency || 'FJD')}</p>
+                <p className="mt-2 text-xs text-slate-600">Not yet accepted · as at {periodLabel({ from: '', to: periodState.today }).replace('up to ', '')}</p>
+              </Card>
+              <Card>
+                <h3 className="text-sm text-slate-600">VAT collected ({data.userProfile.defaultVatRate ?? 12.5}%)</h3>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(vatOut, data.userProfile.defaultCurrency || 'FJD')}</p>
+                <p className="mt-2 text-xs text-slate-600">VAT on money received · {periodLabel(periodState.period)} · {data.userProfile.defaultCurrency || 'FJD'}</p>
+              </Card>
+            </div>
           </div>
         )}
       </div>
