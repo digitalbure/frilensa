@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
 import BooksHealthCard from '../../src/components/BooksHealthCard';
 import InvoicePaymentsModal from '../../src/components/InvoicePaymentsModal';
+import LedgerEditModal from '../../src/components/LedgerEditModal';
+import TypedDateInput from '../../src/components/TypedDateInput';
 import BillingView from '../../src/components/BillingView';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
 
@@ -36,4 +38,28 @@ if (scene === 'books-health') {
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
   root.render(<p>return-to ready</p>);
+}
+
+if (scene === 'ledger-edit') {
+  const withLine = () => { const b = base(); b.transactions = [{ id: 't1', date: '2026-10-01', amount: -112.5, category: 'Office Supplies', description: 'Paper', status: 'reconciled', bankName: 'Cash', businessId: 'b1', vatAmount: 12.5, vatTreatment: 'standard' }]; return b; };
+  root.render(<Stateful>{(d, set) => {
+    if (!d.transactions.length) set(withLine());
+    const tx = d.transactions[0];
+    return tx ? <LedgerEditModal data={d} tx={tx} categories={['Office Supplies', 'Software']} onClose={() => {}} onSave={(next, changes) => { (window as any).__saved = changes; set(next); }} /> : null;
+  }}</Stateful>);
+} else if (scene === 'receipts') {
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.documents = [{ ...b.documents[0], payments: [{ ...b.documents[0].payments[0], receiptId: 'r1' }] }, { id: 'r1', type: 'receipt', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'REC-T1', issueDate: '2026-09-10', currency: 'FJD', total: 900, subtotal: 900, vatAmount: 0, items: [], originalInvoiceId: 'i1' }];
+      b.transactions = [{ id: 't1', date: '2026-09-10', amount: 1000, category: 'Consulting Revenue', description: 'Payment', status: 'reconciled', bankName: 'BSP', businessId: 'b1', documentId: 'i1', paymentId: 'p1' }];
+      b.documents[0].payments[0].transactionId = 't1';
+      set(b);
+      return null;
+    }
+    return <BooksHealthCard data={d} today="2026-12-01" onUpdateData={set} onNavigateToTab={() => {}} />;
+  }}</Stateful>);
+} else if (scene === 'date') {
+  root.render(<Stateful>{(d, set) => <div><TypedDateInput value={d.picked || ''} onChange={e => set({ ...d, picked: e.target.value })} aria-label="Date" className="border p-1" /><button type="button">elsewhere</button></div>}</Stateful>);
 }

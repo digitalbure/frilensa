@@ -115,3 +115,19 @@ console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and
   console.log('   Invoices flagged as missing Ledger amounts:', gapsNow(data, bid).length, '→', gapsNow(fixed, bid).length);
   console.log('   (the personal account is not marked as the owner\'s own in this export; marking it is a button the owner presses)');
 }
+
+// ---- Round 5, phase 2 (read only) ----
+{
+  const { findReceiptMismatches } = await import('../src/lib/paymentEdits');
+  const { effectiveStatus, isOpenQuote } = await import('../src/lib/quoteStatus');
+  const today = new Date().toISOString().slice(0, 10);
+  console.log('\nRound 5 phase 2: receipts that do not match their payment');
+  const rm = findReceiptMismatches(data, bid);
+  if (!rm.length) console.log('   none');
+  for (const r of rm) console.log(`   ${r.receiptNumber}: receipt ${m(r.receiptTotal)} vs payment ${m(r.paymentAmount)} (${r.number})`);
+  const quotes = docs.filter((d: any) => d.type === 'quote');
+  const open = quotes.filter((d: any) => isOpenQuote(d, today));
+  const exp = quotes.filter((d: any) => effectiveStatus(d, today) === 'expired');
+  console.log(`   Quotes: ${quotes.length}; open ${open.length} (${m(open.reduce((s: number, d: any) => s + (d.total || 0), 0))} before currency conversion); would show Expired: ${exp.length}`);
+  for (const d of exp) console.log(`     ${d.documentNumber}: valid until ${d.dueDate}`);
+}

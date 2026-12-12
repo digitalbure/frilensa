@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
 import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
@@ -49,7 +50,7 @@ import { auth } from '../lib/firebase';
 import { restoreDocument, describeDocument } from '../lib/undoDelete';
 import { pageOf, PAGE_SIZE } from '../lib/paging';
 import ShowMore from './ShowMore';
-import { appConfirm, appAlert } from '../lib/appConfirm';
+import { appConfirm, appAlert, appPrompt } from '../lib/appConfirm';
 import Card from './ui/Card';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
@@ -482,15 +483,26 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   };
 
   // Status choices by type: a quote is draft, sent or accepted (never paid); an invoice follows its payments.
-  const statusOptionsFor = (type: CRMDocument['type']): ReadonlyArray<'draft' | 'sent' | 'partial' | 'paid' | 'accepted'> =>
-    type === 'quote' ? ['draft', 'sent', 'accepted'] : ['draft', 'sent', 'partial', 'paid'];
+  const statusOptionsFor = (type: CRMDocument['type']): ReadonlyArray<'draft' | 'sent' | 'partial' | 'paid' | 'accepted' | 'declined'> =>
+    type === 'quote' ? ['draft', 'sent', 'accepted', 'declined'] : ['draft', 'sent', 'partial', 'paid'];
 
   // Direct Document Status Quick Change & Toggle
   const handleDirectStatusChange = (
     doc: CRMDocument, 
-    newStatus: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted',
+    newStatus: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined',
     customPartialAmount?: number
   ) => {
+    if (newStatus === 'declined' && doc.type === 'quote') {
+      void appPrompt(`Why did the client decline quote ${doc.documentNumber}? (optional)`, { title: 'Mark quote declined', label: 'Reason', confirmLabel: 'Mark declined' }).then(reason => {
+        if (reason === null) return;
+        const updated = declineQuote(doc, reason);
+        onUpdateData({ ...data, documents: data.documents.map(d => d.id === doc.id ? updated : d) });
+        if (selectedDoc && selectedDoc.id === doc.id) setSelectedDoc(updated);
+        setShareToast('Quote marked declined.');
+        setTimeout(() => setShareToast(null), 3000);
+      });
+      return;
+    }
     if (newStatus === 'cancelled') {
       handleOpenCancelModal(doc);
       return;
@@ -1795,7 +1807,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 const client = data.clients.find(c => c.id === doc.clientId);
                 const todayStr = new Date().toISOString().split('T')[0];
                 const isOverdue = doc.type === 'invoice' && doc.status !== 'paid' && doc.status !== 'cancelled' && !!doc.dueDate && doc.dueDate < todayStr;
-                const displayStatus: StatusKey = isOverdue ? 'overdue' : (doc.status as StatusKey);
+                const displayStatus: StatusKey = isOverdue ? 'overdue' : (effectiveStatus(doc, todayStr) as StatusKey);
                 const cur = doc.currency || data.userProfile.defaultCurrency || 'FJD';
                 const isStatusMenuOpen = openStatusMenuDocId === doc.id;
                 const paidSoFar = doc.partiallyPaidAmount || 0;
@@ -3218,11 +3230,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         selectedDoc.status === 'partial' ? 'bg-amber-100 text-amber-800' :
                         selectedDoc.status === 'sent' ? 'bg-sky-100 text-sky-800' :
                         selectedDoc.status === 'accepted' ? 'bg-indigo-100 text-indigo-800' :
+                        selectedDoc.status === 'declined' ? 'bg-red-100 text-red-800' :
                         'bg-slate-200 text-slate-700'
                       }`}>
-                        {selectedDoc.status === 'partial' ? 'Partially paid' : selectedDoc.status}
+                        {selectedDoc.status === 'partial' ? 'Partially paid' : effectiveStatus(selectedDoc, new Date().toISOString().slice(0, 10))}
                       </span>
                     </div>
+
+                    {selectedDoc.type === 'quote' && selectedDoc.status === 'declined' && (
+                      <p data-testid="decline-reason" className="text-xs text-slate-600">Declined{selectedDoc.declinedAt ? ` on ${selectedDoc.declinedAt.slice(0, 10)}` : ''}{selectedDoc.declineReason ? `: ${selectedDoc.declineReason}` : '.'}</p>
+                    )}
 
                     {/* 4-State Interactive Stepper Toggle */}
                     <div className="grid grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200/60 shadow-2xs">

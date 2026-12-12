@@ -15,7 +15,7 @@ import {
   Landmark, RefreshCw, Upload, Plus, Search, DollarSign, Tag, Trash2, X, 
   AlertCircle, AlertTriangle, HelpCircle, ArrowUpRight, ArrowDownLeft, Check, Percent, 
   Calculator, FileText, Sparkles, TrendingUp, Calendar, Filter, Briefcase, ChevronRight, Edit3,
-  Camera, Receipt, PieChart, ShieldCheck, ArrowRightLeft, Globe, Building2, RotateCcw, History
+  Camera, Receipt, PieChart, ShieldCheck, ArrowRightLeft, Globe, Building2, RotateCcw, History, Pencil
 } from 'lucide-react';
 import { CRMData, Transaction, RateRule, ProductService, ExpenseRecord } from '../types';
 import { getVentureConfig, VENTURE_MODELS } from '../lib/ventureModels';
@@ -34,6 +34,7 @@ import AiExpenseCategorizationModal from './AiExpenseCategorizationModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import { BankStatementImportModal } from './BankStatementImportModal';
 import { DuplicateAuditModal } from './DuplicateAuditModal';
+import LedgerEditModal from './LedgerEditModal';
 import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
 import { keepPaymentAccounts } from '../lib/ledgerGaps';
@@ -137,6 +138,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   // Deduplication & Undo / Recovery States
   const [showDuplicateAuditModal, setShowDuplicateAuditModal] = useState<boolean>(false);
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
+  const [editTxId, setEditTxId] = useState<string | null>(null);
   const [undoToast, setUndoToast] = useState<{
     pointId: string;
     title: string;
@@ -2091,8 +2093,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             const pay = inv && tx.paymentId ? (inv.payments || []).find(x => x.id === tx.paymentId) : undefined;
                             return inv ? <span data-testid="ledger-linked-invoice" className="text-[8px] bg-sky-50 text-sky-700 px-1 py-0.5 rounded font-bold">Linked: {inv.documentNumber}{pay ? ` · payment of ${pay.date}` : ''}</span> : null;
                           })()}
-                          {tx.vatAmount !== 0 && (
-                            <span className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
+                          {(tx.vatAmount !== 0 || isEditableVatLine(tx) || isInvoicePaymentLine(tx)) && (
+                            <span data-testid="ledger-vat-amount" className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}
                             </span>
                           )}
@@ -2114,6 +2116,13 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         </div>
                       </div>
 
+                      <button
+                        onClick={() => setEditTxId(tx.id)}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-400 hover:text-sky-700 hover:bg-sky-50 rounded transition-all shrink-0 self-center"
+                        title="Edit entry" aria-label={`Edit ${tx.description}`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
                       <button
                         onClick={() => handleDeleteTransaction(tx.id)}
                         className="opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-all shrink-0 self-center"
@@ -2275,6 +2284,18 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         transactions={transactions}
         onResolveDuplicates={handleResolveDuplicates}
       />
+
+      {editTxId && (() => {
+        const etx = transactions.find(t => t.id === editTxId);
+        if (!etx) return null;
+        return <LedgerEditModal data={data} tx={etx} categories={categoryOptions as string[]} onClose={() => setEditTxId(null)}
+          onSave={(next, changes, before) => {
+            const point = saveLedgerRestorePoint(userEmail, `Edit of "${before.description}"`, 'manual_change', transactions, next.transactions, changes.join('; '));
+            onUpdateData(next);
+            setEditTxId(null);
+            triggerUndoToast(point.id, 'Entry changed', `"${before.description}": ${changes.join('; ')}`);
+          }} />;
+      })()}
 
       {/* Ledger History & Rollback / Undo Modal */}
       <LedgerHistoryModal

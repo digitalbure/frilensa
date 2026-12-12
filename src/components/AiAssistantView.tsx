@@ -2,6 +2,7 @@ import MarkdownText from './MarkdownText';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { appConfirm, appAlert } from '../lib/appConfirm';
+import { fetchWithRetry, explainAssistantFailure } from '../lib/assistantRetry';
 import { 
   Sparkles, Send, Bot, User, Trash2, HelpCircle, 
   ChevronRight, ArrowRight, ShieldCheck, Scale, FileText, Smartphone,
@@ -110,6 +111,7 @@ export default function AiAssistantView({ data, onUpdateData }: AiAssistantViewP
   const [input, setInput] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<AiAttachment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
   
@@ -427,11 +429,12 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
         summaryContext
       };
 
-      const res = await fetch('/api/ai/assistant', {
+      const res = await fetchWithRetry(() => fetch('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      });
+      }), { onRetry: () => setRetrying(true) });
+      setRetrying(false);
 
       const replyData = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -490,14 +493,16 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
       }
 
     } catch (err: any) {
-      console.error(err);
+      console.error('[assistant] request failed', { status: err?.status, message: err?.message });
+      setRetrying(false);
       const fallbackAiMsg: AiChatMessage = {
         id: `msg-err-${Date.now()}`,
         sender: 'ai',
         text: err?.unavailable
           ? `### The assistant isn't set up yet\n\nIt needs an Anthropic API key on the server. If you run this Frilensa, add the key and deploy again (the deploy script asks for it).`
-          : `### The assistant didn't respond\n\n${err?.status === 429 && err?.monthly ? err.message : err?.status === 429 ? 'You have reached the limit of questions for this hour. Try again later.' : err?.status === 503 ? 'It is busy right now. Send your message again in a minute.' : 'This is usually a connection problem. Send your message again to retry.'}`,
+          : `### No answer yet\n\n${explainAssistantFailure(err)}`,
         isFallback: true,
+        retryText: userMessageText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
@@ -1041,7 +1046,10 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
                   <span className="font-mono">{m.timestamp}</span>
                   <div className="flex items-center gap-2">
                     {m.sender === 'ai' && m.isFallback && (
-                      <span className="bg-amber-100 text-amber-800 px-1 py-0.5 rounded font-bold">Offline reply</span>
+                      <span className="bg-amber-100 text-amber-800 px-1 py-0.5 rounded font-bold" title="This is not an answer from the assistant. It is a notice that your question did not get through.">Not answered</span>
+                    )}
+                    {m.sender === 'ai' && m.isFallback && m.retryText && !isLoading && (
+                      <button onClick={() => handleSendMessage(m.retryText as string, [])} className="bg-slate-900 text-white px-1.5 py-0.5 rounded font-bold" data-testid="assistant-retry">Try again</button>
                     )}
                     <button
                       onClick={() => handleCopyMessage(m.id, m.text)}
@@ -1066,7 +1074,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
                 </span>
                 <span className="text-[10.5px] text-slate-600 font-bold font-mono animate-pulse">
-                  Thinking…
+                  {retrying ? 'Connection dropped, trying again…' : 'Thinking…'}
                 </span>
               </div>
             </div>
