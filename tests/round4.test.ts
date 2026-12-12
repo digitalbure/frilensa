@@ -110,3 +110,13 @@ console.log('round4 tests (matching) passed');
   assert.equal(findPaymentLinkProposals({ ...d, documents: [{ ...d.documents[0], payments: [{ ...d.documents[0].payments[0], transactionId: 'auto' }] }] }, 'b1').length, 0);
 }
 console.log('round4 tests (28, 2) passed');
+
+// Item 29: the fee and what was received are shown as a note only; nothing is computed from it.
+{
+  const { feeNote } = await import('../src/lib/paymentFee');
+  const note = feeNote({ bankFee: 25, netReceived: 7760, exchangeRate: 1.485, currency: 'AUD' } as any);
+  assert.ok(note.includes('FJD 7,760.00 received') && note.includes('bank fee FJD 25.00') && note.includes('rate 1.485'), note);
+  assert.equal(feeNote({ amount: 100 } as any), '');
+  assert.equal(feeNote(undefined), '');
+  console.log('round4: fee note ok');
+}

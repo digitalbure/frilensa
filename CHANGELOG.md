@@ -19,7 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.66.0] - 2026-12-12
+
 ### Added
+- A foreign payment now shows its bank fee and the amount that reached your account, as a note on the payment and on its Ledger line. It is for reference only: your reports and balances are unchanged.
 - Books health: "Split the difference" for an invoice whose Ledger line is more than what was received (for example a client who also refunded an airfare). You say what the extra is, see the line before and after, and the extra becomes its own line with no VAT.
 - Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
 - Saving a document whose total has changed (new client, tax or currency) now says "Total will change from X to Y" and asks first.

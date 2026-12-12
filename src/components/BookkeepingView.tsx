@@ -1,4 +1,5 @@
 import { plural } from '../lib/plural';
+import { feeNote } from '../lib/paymentFee';
 import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
@@ -2072,6 +2073,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             {tx.amount > 0 ? '+' : ''}FJD ${tx.amount.toFixed(2)}
                           </span>
                         </div>
+                        {feeNote(tx) && <p className="text-[9px] text-zinc-500 mt-0.5" data-testid="ledger-fee-note">{feeNote(tx)}</p>}
 
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           <span className="text-[8px] font-mono text-zinc-400">{tx.date}</span>

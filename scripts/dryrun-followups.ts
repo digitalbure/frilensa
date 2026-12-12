@@ -70,3 +70,22 @@ const vr = (d: any) => computeVatReturn(d, { from: `${year}-01-01`, to: `${year}
 const v1 = vr(data), v2 = vr(added.data);
 console.log(`   VAT return ${year} (invoice basis): net VAT ${v1.netVat.toFixed(2)} → ${v2.netVat.toFixed(2)}`);
 console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and "Correct VAT" buttons; press them once you have approved this report.');
+
+// ---- Round 4 additions (also read only) ----
+{
+  const { findPaymentLinkProposals, findLedgerMismatches } = await import('../src/lib/ledgerGaps');
+  console.log('\nRound 4: payments whose Ledger line exists but is not linked (item 2; "Link them" adds only the link)');
+  const links = findPaymentLinkProposals(data, bid);
+  if (!links.length) console.log('   none');
+  for (const l of links) console.log(`   ${l.number}: payment ${l.paymentDate} ${l.amount.toFixed(2)} → "${(l.txDescription || '').slice(0, 50)}"`);
+
+  console.log('\nRound 4: invoices where the Ledger lines differ from what was received (items 5, 6)');
+  const mm = bid ? findLedgerMismatches(data, bid) : [];
+  if (!mm.length) console.log('   none');
+  for (const x of mm) console.log(`   ${x.number}: Ledger ${x.currency} ${x.inLedger.toFixed(2)} vs received ${x.currency} ${x.received.toFixed(2)} (${x.kind}${x.kind === 'over' ? '; can be split' : ''})`);
+
+  console.log('\nRound 4: VAT shown on Exempt / zero-rated / out-of-scope lines (item 11)');
+  const stale = (data.transactions || []).filter(inBiz).filter((t: any) => t.vatTreatment && t.vatTreatment !== 'standard' && (t.vatAmount || 0) > 0);
+  if (!stale.length) console.log('   none');
+  for (const t of stale) console.log(`   ${t.date} ${(t.description || '').slice(0, 40)}: VAT ${t.vatAmount} on a ${t.vatTreatment} line (now counted as 0)`);
+}
