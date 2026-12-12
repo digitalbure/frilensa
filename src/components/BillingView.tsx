@@ -20,6 +20,7 @@ import OnlineDocumentModal from './OnlineDocumentModal';
 import SubscriptionPaywallModal from './SubscriptionPaywallModal';
 import { suggestDocumentNumber as suggestNextDocumentNumber } from '../lib/documentNumbers';
 import { documentPublicUrl, generateShareToken } from '../lib/documentLinks';
+import { paymentSavedMessage } from '../lib/paymentMessage';
 import { paymentsOf } from '../lib/documentPayments';
 import { applyConfirmedPayment, addReceiptForInvoice, applyPartialPayment } from '../lib/payments';
 import { withPaymentTotals } from '../lib/documentPayments';
@@ -726,16 +727,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       return;
     }
     onUpdateData(withReceipt);
-    if (receipt) {
-      setShareToast(`Payment recorded. Receipt ${receipt.documentNumber} was created.`);
-      setTimeout(() => setShareToast(null), 4000);
-    }
 
     setPaymentModalDoc(null);
     setSelectedDoc(prev => prev && prev.id === targetDoc.id && afterDoc ? afterDoc : prev);
 
-    setShareToast(`Payment of ${docCur} ${(paymentDetails.paidAmountForeign || afterDoc?.balanceDue || targetDoc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })} recorded${afterDoc?.status === 'partial' ? `. ${docCur} ${(afterDoc.balanceDue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} still owed` : ''}`);
-    setTimeout(() => setShareToast(null), 5000);
+    // The message states what was actually saved: the new payment on the invoice, not what was typed
+    // or the balance that is left.
+    setShareToast(paymentSavedMessage(targetDoc, afterDoc, receipt?.documentNumber));
+    setTimeout(() => setShareToast(null), 6000);
   };
 
   // Handler when user chooses to Draft Invoice with FX calculations from FX Calculator

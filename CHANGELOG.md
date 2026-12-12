@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Money entered as owner drawings, funding or repayments (including older lines typed with an "Owner Drawings" category) is left out of income and costs in profit and loss and the Finance totals.
 
 ### Fixed
+- **What a form shows is what it saves.** "Suggest" on a category could save "Hardware & Equipment" while the box still showed "Consulting Revenue", because the suggestion wasn't in the list. A suggested or existing value is now always in the dropdown, in both the Ledger and expense forms.
+- **Deleted entries stay deleted.** Deleting a Ledger line, expense or invoice on its own could be undone by the next sync with the cloud copy, so it reappeared. Every deletion is now remembered (and forgotten again if you press Undo).
+- **The "payment recorded" message states what was saved.** It could show the balance left (or half the total) instead of the amount that went on the invoice. It now reads the payment that was saved, and says what is still owed and which receipt was made.
+- **Importing a statement never saves something different from what you ticked.** If the AI was slow or unavailable, the importer quietly added other rows (or guessed amounts such as 75.00 for lines it couldn't read). Now the AI only suggests categories and VAT: dates, descriptions and amounts are exactly the rows you ticked or edited. If it can't answer in 45 seconds, nothing is imported, you are told, and "Import" still adds the exact rows. A pasted statement that can't be read exactly is refused instead of guessed.
+- **Home's welcome popup uses the same figures as the dashboard** (money received counted once per payment, AUD and other currencies converted), instead of its own sums.
 - Foreign-currency invoices (for example AUD) were added up as if they were FJD in the welcome pop-up, the client totals and the overdue total. They are now converted to FJD, using the amount received once an invoice is settled.
 - The home page no longer shows an error if the settings it reads can't be loaded; it falls back to the built-in text and the app still opens.
 

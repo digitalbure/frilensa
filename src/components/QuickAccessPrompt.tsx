@@ -1,4 +1,4 @@
-import { sumHomeTotals } from '../lib/currencies';
+import { calculateBusinessFinancialStats } from '../lib/currencies';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -39,9 +39,16 @@ export default function QuickAccessPrompt({
   
   const pendingInvoices = bizDocs.filter(d => d.type === 'invoice' && (d.status === 'sent' || d.status === 'draft'));
   const paidInvoices = bizDocs.filter(d => d.type === 'invoice' && d.status === 'paid');
-  // Foreign-currency invoices (AUD, USD…) are converted to the home currency before they are added up.
-  const totalCollected = sumHomeTotals(data, paidInvoices);
-  const totalOutstanding = sumHomeTotals(data, pendingInvoices);
+  // The same figures as the Home dashboard, from the one shared service: money received counted once (each
+  // payment on an invoice; receipts are evidence, not extra money) and foreign amounts converted to the home
+  // currency. Nothing here is added up locally.
+  const activeBiz = data.businesses.find(b => b.id === data.activeBusinessId);
+  const shared = calculateBusinessFinancialStats(
+    data.documents, data.transactions, data.activeBusinessId,
+    activeBiz?.currency || data.userProfile.defaultCurrency || 'FJD', activeBiz?.customExchangeRates
+  );
+  const totalCollected = shared.totalPaid;
+  const totalOutstanding = shared.totalPending;
 
   const activeProjects = (data.projects || []).filter(p => !p.businessId || p.businessId === data.activeBusinessId);
   const ongoingProjectsCount = activeProjects.filter(p => p.status === 'in_progress' || p.status === 'not_started').length;

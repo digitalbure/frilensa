@@ -32,6 +32,7 @@ import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
+import { optionsWithCurrent, matchOption } from '../lib/formOptions';
 import { appConfirm } from '../lib/appConfirm';
 
 interface BookkeepingViewProps {
@@ -278,6 +279,10 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       });
       const parsed = await res.json();
       if (res.status === 402 && parsed.upgrade) { openUpgrade(parsed.error); throw new Error(parsed.error); }
+      if (!res.ok || !Array.isArray(parsed.categorized)) {
+        // Nothing is added when the statement can't be read exactly; say so instead of failing quietly.
+        throw new Error(parsed.error || "Couldn't read that statement, so nothing was added. Please try again.");
+      }
 
       const itemsWithIds: Transaction[] = parsed.categorized.map((item: any, i: number) => ({
         id: `upload-${Date.now()}-${i}`,
@@ -718,7 +723,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       if (res.ok) {
         const json = await res.json();
         if (json.category) {
-          setManualCategory(json.category);
+          // Use the listed category it means; a suggestion outside the list is added to the dropdown, so what is
+          // shown is always what is saved.
+          setManualCategory(matchOption(categoryOptions, json.category) || String(json.category).trim());
         }
       }
     } catch (e) {
@@ -1985,7 +1992,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           onChange={(e) => setManualCategory(e.target.value)}
                           className="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px]"
                         >
-                          {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                          {optionsWithCurrent(categoryOptions, manualCategory).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
                       <div className="space-y-1">

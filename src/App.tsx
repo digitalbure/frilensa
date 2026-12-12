@@ -74,6 +74,7 @@ import { registerAccount, AccessDenied } from './lib/api';
 import LegalPage from './components/LegalPage';
 import MarketplaceView from './components/marketplace/MarketplaceView';
 import PublicMarketplace from './components/marketplace/PublicMarketplace';
+import { withDeletionMarkers } from './lib/removeBusiness';
 
 type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 const QUICK_TABS = ['billing', 'clients', 'services'];
@@ -451,7 +452,8 @@ export default function App() {
       setCrmData(newData);
       return;
     }
-    saveLocalBackup(applyData(newData));
+    // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
+    saveLocalBackup(applyData(withDeletionMarkers(crmDataRef.current, newData)));
     scheduleCloudSave();
   };
 

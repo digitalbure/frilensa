@@ -1202,6 +1202,7 @@ export default function ExpenseLoggingModal({
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-900 cursor-pointer"
               >
+                {!expenseCategories.some(c => c.name === category) && category && <option value={category}>{category}</option>}
                 {expenseCategories.map(cat => (
                   <option key={cat.name} value={cat.name}>
                     {cat.label}
