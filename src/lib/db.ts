@@ -13,6 +13,7 @@ import {
   deleteDoc,
   onSnapshot
 } from './firebase';
+import { cleanLocks } from './periodLocks';
 import { CRMData, CRMDocument, SupportMessage } from '../types';
 import { sanitizeForFirestore, flatDocumentId, buildFlatDocumentRow, FLAT_ROW_META_KEYS } from './flatDocuments';
 import { documentsSaved } from './documentEvents';
@@ -221,6 +222,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
     payRuns: mergedPayRuns,
     suppliers: mergedSuppliers,
     bankAccounts: mergedBankAccounts,
+    periodLocks: remoteData.periodLocks || localData.periodLocks || {},
     payrollPayments: mergedPayrollPayments,
     ptRemittances: mergedPtRemittances,
     vatFilings: mergedVatFilings,
@@ -280,6 +282,7 @@ function toCRMData(raw: any): CRMData {
     payRuns: raw.payRuns || [],
     suppliers: raw.suppliers || [],
     bankAccounts: raw.bankAccounts || [],
+    periodLocks: cleanLocks(raw.periodLocks),
     payrollPayments: raw.payrollPayments || [],
     ptRemittances: raw.ptRemittances || [],
     vatFilings: raw.vatFilings || [],
@@ -419,6 +422,7 @@ export async function saveConsultantData(data: CRMData) {
     employees: data.employees || [],
     payrollPayments: data.payrollPayments || [],
     bankAccounts: data.bankAccounts || [],
+    periodLocks: data.periodLocks || {},
     ptRemittances: data.ptRemittances || [],
     vatFilings: data.vatFilings || [],
     deletedIds: data.deletedIds || {},

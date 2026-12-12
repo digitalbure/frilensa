@@ -55,7 +55,9 @@ const OWNED: [collection: string, field: string][] = [
   ["be_bookings", "ownerUid"],
   ["business_transfers", "fromUid"],
   ["business_transfers", "toUid"],
-  ["concierge_requests", "uid"]
+  ["concierge_requests", "uid"],
+  ["pending_changes", "uid"],
+  ["audit_log", "uid"]
 ];
 /** Documents keyed by the user's id. */
 const KEYED_BY_UID = ["directory_listings", "automation_runs", "account_access", "subscriptions", "gear_settings", "webhook_doc_states", "analytics_users", "be_profiles"];

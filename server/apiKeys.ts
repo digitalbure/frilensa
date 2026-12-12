@@ -10,7 +10,8 @@ import { verifyAccessToken, publicOrigin } from "./oauth";
 const KEYS = "api_keys";
 const MAX_KEYS_PER_USER = 10;
 /** "payments" is opt-in and never granted by default: it lets a key record a payment received against an invoice. */
-export type ApiScope = "read" | "draft" | "payments";
+/** "bookkeeping" lets a key PROPOSE changes to the books (pending until a person approves); a personal key with it may also confirm. */
+export type ApiScope = "read" | "draft" | "bookkeeping" | "payments";
 
 export interface ApiKeyRecord {
   uid: string;
@@ -64,6 +65,7 @@ export function requireApiKey(scope: ApiScope = "read") {
       if (!key.scopes.includes(scope)) {
         return res.status(403).json({ error: scope === "payments"
           ? "This API key can't record payments. Create a key with \"Read, drafts and record payments\" access in Settings → API keys."
+          : scope === "bookkeeping" ? "This API key can't propose changes to your books. Create a key with bookkeeping access in Settings → API keys."
           : "This API key is read-only. Create a key with draft access in Settings → API keys." });
       }
       req.apiKey = { id, uid: key.uid, name: key.name, scopes: key.scopes };
@@ -109,7 +111,9 @@ export function createApiKeysRouter() {
   router.post("/", async (req: AuthedRequest, res, next) => {
     try {
       const name = String(req.body?.name || "").trim().slice(0, 60) || "API key";
-      const scopes: ApiScope[] = req.body?.access === "read" ? ["read"] : req.body?.access === "payments" ? ["read", "draft", "payments"] : ["read", "draft"];
+      const access = req.body?.access;
+      const scopes: ApiScope[] = access === "read" ? ["read"] : access === "payments" ? ["read", "draft", "payments"]
+        : access === "bookkeeping" ? ["read", "draft", "bookkeeping"] : access === "full" ? ["read", "draft", "bookkeeping", "payments"] : ["read", "draft"];
       const db = getAdminDb();
       const existing = await db.collection(KEYS).where("uid", "==", req.user!.uid).get();
       const apiModule = (await moduleSettings()).api;

@@ -26,6 +26,7 @@ import SubscriptionPaywallModal from './SubscriptionPaywallModal';
 import ReleaseNotes from './ReleaseNotes';
 import HelpCenter from './HelpCenter';
 import AutomationSettingsCard from './AutomationSettingsCard';
+import PeriodLocksCard from './PeriodLocksCard';
 import ApiKeysCard from './ApiKeysCard';
 import WebhooksCard from './WebhooksCard';
 import PayNowSettingsCard from './PayNowSettingsCard';
@@ -2378,6 +2379,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       ) },
       { id: 'data', label: 'Sync and backups', icon: Cloud, group: 'Data', description: 'Cloud sync, backup download and restore', keywords: 'sync backup restore export import download', render: () => (
 <>
+<PeriodLocksCard data={data} onUpdateData={onUpdateData} readOnly={!!sharedWorkspace()} />
       {/* Google Cloud Firestore Synchronization Card */}
       <div className="bg-white rounded-xl p-5 border border-sky-100 shadow-xs space-y-3.5 text-xs text-zinc-600">
         <div className="flex items-center justify-between pb-2 border-b border-sky-50">
