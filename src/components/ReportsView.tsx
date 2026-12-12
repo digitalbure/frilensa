@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Download, FileBarChart, Printer } from 'lucide-react';
 import type { CRMData } from '../types';
 import { buildJournal } from '../lib/journal';
+import FigureValue from './FigureValue';
+import { financialYearStart, journalFigures } from '../lib/figures';
 import { AGE_BUCKETS, agedReceivables, balanceSheet, cashFlow, generalLedger, money, salesByClient, toCsv, trialBalance } from '../lib/reports';
 import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
@@ -44,9 +46,10 @@ export default function ReportsView({ data }: { data: CRMData }) {
   const business = data.businesses.find(b => b.id === businessId);
   const [report, setReport] = useState<ReportId>('balance');
   const [asOf, setAsOf] = useState(today());
-  const [from, setFrom] = useState(`${today().slice(0, 4)}-01-01`);
+  const [from, setFrom] = useState(financialYearStart(business, today()));
   const [to, setTo] = useState(today());
   const meta = REPORTS.find(r => r.id === report)!;
+  const jf = useMemo(() => journalFigures({ data, businessId, period: { from, to }, today: today() }), [data, businessId, from, to]);
   const journal = useMemo(() => buildJournal(data, { businessId }), [data, businessId]);
 
   const table: Table = useMemo(() => {
@@ -144,6 +147,16 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
 
   return (
     <div className="space-y-4" data-testid="reports-view">
+      <div className="bg-white border border-slate-200 rounded-xl p-4" data-testid="reports-figures">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[jf.revenue, jf.costs, jf.receivables, jf.cash].map(f => (
+            <div key={f.key}>
+              <p className="text-sm text-slate-600">{f.label}</p>
+              <FigureValue figure={f} className="text-xl font-semibold text-slate-900 num" bracketsForNegative />
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-black text-zinc-900 flex items-center gap-2"><FileBarChart className="w-4 h-4 text-emerald-600" /> Reports</h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist">

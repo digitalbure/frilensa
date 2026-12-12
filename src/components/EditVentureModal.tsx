@@ -44,6 +44,7 @@ export default function EditVentureModal({
   const [brandSlogan, setBrandSlogan] = useState(business.brandSlogan || '');
   const [category, setCategory] = useState(business.saasAppCategory || business.category || '');
   const [logoUrl, setLogoUrl] = useState(business.logoUrl || '');
+  const [fyMonth, setFyMonth] = useState<number>(business.financialYearStartMonth || 1);
   const [isExtractingColors, setIsExtractingColors] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
@@ -103,6 +104,7 @@ export default function EditVentureModal({
       mPaisaId: mPaisaId.trim() || undefined,
       myCashId: myCashId.trim() || undefined,
       colorTheme,
+      financialYearStartMonth: fyMonth >= 2 && fyMonth <= 12 ? fyMonth : undefined,
       type,
       saasAppCategory: category.trim() || ventureConfig.defaultCategories[0] || 'General',
       brandSlogan: brandSlogan.trim() || undefined,
@@ -279,6 +281,15 @@ export default function EditVentureModal({
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
             />
             <p className="text-[10px] text-slate-400 mt-1">For a registered business name owned by a company or person. Documents show "{legalName.trim() || 'SLEDIEN Pte Ltd'} trading as {name.trim() || 'this name'}", with the owner's TIN.</p>
+          </div>
+
+          <div>
+            <label htmlFor="fy-start" className="text-[10.5px] uppercase tracking-wider font-bold text-slate-300 block mb-1">Financial year starts</label>
+            <select id="fy-start" value={fyMonth} onChange={(e) => setFyMonth(Number(e.target.value))}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-500 cursor-pointer">
+              {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+            <p className="text-[10px] text-slate-400 mt-1">Home, Profit and loss, the Ledger and Reports open on your financial year to date. January means the calendar year.</p>
           </div>
 
           {/* Contact Details (Email, Phone, Address) */}
