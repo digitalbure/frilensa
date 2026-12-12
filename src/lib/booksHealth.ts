@@ -1,3 +1,4 @@
+import { findPaymentLinkProposals } from './ledgerGaps';
 import type { CRMData } from '../types';
 import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
 import { latestUnfiledPeriod } from './vatFilings';
@@ -42,6 +43,13 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     title: `${vatBad.length} payment${vatBad.length === 1 ? ' shows' : 's show'} too much VAT`,
     detail: 'Part payments carry the whole invoice\'s VAT instead of their share. You see each line before anything changes.',
     action: { kind: 'review', label: 'Review the lines' } });
+
+  const unlinked = findPaymentLinkProposals(data, businessId);
+  if (unlinked.length) gaps.push({ id: 'paymentLinks', count: unlinked.length,
+    title: `${unlinked.length} payment${unlinked.length === 1 ? ' has' : 's have'} a Ledger line that isn't linked`,
+    detail: 'The Ledger line for the payment is there, but the payment window says there is none. Linking changes no amounts.',
+    items: unlinked.slice(0, 8).map(u => ({ label: `${u.number}: ${u.paymentDate} · ${u.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} → ${u.txDescription || 'Ledger line'}`, docId: u.docId })),
+    action: { kind: 'fix', label: 'Link them' } });
 
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,

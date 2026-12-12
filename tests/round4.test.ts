@@ -78,3 +78,35 @@ console.log('round4 tests passed');
   assert.equal(findLedgerCandidates(d, d.documents[0], d.documents[0].payments[0]).length, 0, 'without the number, 40 days apart is not a match');
 }
 console.log('round4 tests (matching) passed');
+
+// 28. Money above the invoice: the invoice is paid in full and the extra is its own line
+{
+  const d = base();
+  d.documents = [{ id: 'i1', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-X', issueDate: '2026-09-01', currency: 'FJD', items: [], total: 1000, vatAmount: 0, payments: [] }];
+  const r = applyConfirmedPayment(d, 'i1', { paymentMethod: 'Bank Transfer', paidAmountForeign: 1000, paymentDate: '2026-09-10', extra: { amount: 191.78, kind: 'expense_refund' } });
+  const doc = r.documents[0];
+  assert.equal(doc.status, 'paid'); assert.equal(doc.amountPaid, 1000);
+  const extra = r.transactions.find((t: any) => String(t.id).startsWith('tx-extra-'));
+  assert.equal(extra.amount, 191.78); assert.equal(extra.documentId, undefined); assert.equal(extra.vatAmount, 0);
+  const inv = r.transactions.find((t: any) => t.documentId === 'i1');
+  assert.equal(inv.amount, 1000, 'the invoice line is exactly the invoice');
+  assert.equal(findLedgerMismatches(r, 'b1').length, 0);
+}
+
+// 2. A payment whose Ledger line exists but was never linked gets linked, and only linked
+{
+  const { findPaymentLinkProposals, applyPaymentLinks } = await import('../src/lib/ledgerGaps');
+  const d = base();
+  d.documents = [{ id: 'i9', type: 'invoice', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-2026-1009', issueDate: '2026-09-01', currency: 'FJD', items: [], total: 4218.75, vatAmount: 0, payments: [{ id: 'p', date: '2026-09-24', amount: 4218.75, method: 'Bank Transfer' }] }];
+  d.transactions = [{ id: 'auto', date: '2026-09-24', amount: 4218.75, category: 'Consulting Revenue', description: 'Payment received for INVOICE #INV-2026-1009', documentId: 'i9', businessId: 'b1', status: 'reconciled', confidence: 100 }];
+  const props = findPaymentLinkProposals(d, 'b1');
+  assert.equal(props.length, 1); assert.equal(props[0].txId, 'auto');
+  const r = applyPaymentLinks(d);
+  assert.equal(r.linked, 1);
+  assert.equal(r.data.documents[0].payments[0].transactionId, 'auto');
+  assert.equal(r.data.transactions[0].paymentId, 'p');
+  assert.equal(r.data.transactions[0].amount, 4218.75, 'no amount changed');
+  assert.equal(findPaymentLinkProposals(r.data, 'b1').length, 0, 'nothing left to link');
+  assert.equal(findPaymentLinkProposals({ ...d, documents: [{ ...d.documents[0], payments: [{ ...d.documents[0].payments[0], transactionId: 'auto' }] }] }, 'b1').length, 0);
+}
+console.log('round4 tests (28, 2) passed');

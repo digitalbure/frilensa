@@ -3,6 +3,7 @@ import { paymentsOf, round2, TOLERANCE } from './documentPayments';
 import { invoiceTreatment, isInvoicePaymentLine, paymentVatShare } from './vatTreatment';
 import { convertCurrency } from './currencies';
 import { ledgerEntryFor } from './paymentEdits';
+import { EXTRA_KINDS, extraLine, type ExtraKind } from './extraMoney';
 
 // Paid invoices that never reached the Ledger (a status changed by hand, or an old import) are found here and can be
 // added with one press. Nothing is changed on its own: `findLedgerGaps` only reports, `addMissingLedgerEntries` adds.
@@ -218,13 +219,8 @@ export function findLedgerMismatches(data: CRMData, businessId?: string | null):
 }
 
 
-export type ExtraKind = 'expense_refund' | 'tip' | 'overpayment' | 'fx';
-export const EXTRA_KINDS: { id: ExtraKind; label: string; category: string }[] = [
-  { id: 'expense_refund', label: 'Refund of expenses (e.g. an airfare)', category: 'Other Income' },
-  { id: 'tip', label: 'Tip or extra payment', category: 'Other Income' },
-  { id: 'overpayment', label: 'Overpayment to return to the client', category: 'Other Income' },
-  { id: 'fx', label: 'Exchange rate difference', category: 'Other Income' },
-];
+export { EXTRA_KINDS };
+export type { ExtraKind };
 
 /**
  * Splits the extra out of an invoice's single Ledger line when it is larger than what was received: the line keeps the
@@ -242,19 +238,55 @@ export function splitLedgerDifference(data: CRMData, docId: string, kind: ExtraK
   const received = round2(paymentsOf(doc).reduce((s, p) => s + p.amount, 0));
   const diff = round2(tx.amount - received);
   if (diff <= 0.01) return { data, error: 'The Ledger line is not larger than what was received.' };
-  const label = EXTRA_KINDS.find(k => k.id === kind)!;
   const treatment = tx.vatTreatment ?? invoiceTreatment(doc);
   const kept: Transaction = {
     ...tx, amount: received, originalAmount: received,
     vatAmount: treatment === 'standard' && doc.total > 0 ? Math.min(round2(received * (doc.vatAmount / doc.total)), round2(doc.vatAmount || 0)) : 0,
   };
-  const extra: Transaction = {
-    id: `${tx.id}-extra`, date: tx.date, amount: diff, category: label.category, status: 'reconciled', confidence: 100,
-    description: `${label.label.split(' (')[0]} received with INVOICE #${doc.documentNumber}`,
-    bankName: tx.bankName, paymentMethod: tx.paymentMethod, accountId: tx.accountId, businessId: tx.businessId, clientId: tx.clientId, projectId: tx.projectId,
-    vatAmount: 0, vatTreatment: 'out_of_scope',
-    ...(kind === 'overpayment' ? { notes: 'Owed back to the client.' } : {}),
-  } as Transaction;
+  const extra = extraLine({ id: `${tx.id}-extra`, date: tx.date, amount: diff, kind, docNumber: doc.documentNumber, bankName: tx.bankName, paymentMethod: tx.paymentMethod, accountId: tx.accountId, businessId: tx.businessId, clientId: tx.clientId, projectId: tx.projectId });
   const transactions = (data.transactions || []).flatMap(t => t.id === tx.id ? [kept, extra] : [t]);
   return { data: { ...data, transactions }, difference: diff };
+}
+
+
+export interface PaymentLinkProposal { docId: string; number: string; paymentId: string; paymentDate: string; amount: number; txId: string; txDescription: string }
+
+/**
+ * Payments whose Ledger line exists (it names the invoice, on the same day or within a week, for the same amount) but was never linked
+ * to the payment, which is why the payment window said "no Ledger line". Only reports; `applyPaymentLinks` writes the links, and only
+ * the links: no amount, date or category changes.
+ */
+export function findPaymentLinkProposals(data: CRMData, businessId?: string | null): PaymentLinkProposal[] {
+  const out: PaymentLinkProposal[] = [];
+  const claimed = new Set<string>();
+  for (const d of data.documents || []) {
+    if (d.type !== 'invoice' || (businessId && d.businessId !== businessId)) continue;
+    for (const p of paymentsOf(d)) {
+      if (p.transactionId || !(p.amount > 0)) continue;
+      const tx = ledgerEntryFor(data, d, p);
+      if (!tx || claimed.has(tx.id) || tx.paymentId) continue;
+      claimed.add(tx.id);
+      out.push({ docId: d.id, number: d.documentNumber, paymentId: p.id, paymentDate: p.date, amount: p.amount, txId: tx.id, txDescription: tx.description || '' });
+    }
+  }
+  return out;
+}
+
+/** Writes the proposed links (all of them, or only the named payments). Nothing else about the payment or the line changes. */
+export function applyPaymentLinks(data: CRMData, only?: string[]): { data: CRMData; linked: number } {
+  const picks = findPaymentLinkProposals(data).filter(x => !only || only.includes(`${x.docId}:${x.paymentId}`));
+  let next = data;
+  let linked = 0;
+  for (const x of picks) {
+    const doc = next.documents.find(d => d.id === x.docId);
+    const tx = (next.transactions || []).find(t => t.id === x.txId);
+    if (!doc || !tx) continue;
+    next = {
+      ...next,
+      documents: next.documents.map(d => d.id !== x.docId ? d : { ...d, payments: paymentsOf(d).map(p => p.id === x.paymentId ? { ...p, transactionId: x.txId, ledgered: true } : p) }),
+      transactions: (next.transactions || []).map(t => t.id !== x.txId ? t : { ...t, paymentId: x.paymentId }),
+    };
+    linked++;
+  }
+  return { data: next, linked };
 }

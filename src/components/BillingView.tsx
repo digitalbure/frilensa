@@ -42,6 +42,8 @@ import { depositFor } from '../lib/bookings';
 import { tradingAsLine } from '../lib/businessName';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { showToast } from '../lib/toast';
+import { saveDraft, loadDraft, clearDraft } from '../lib/formDraft';
+import { auth } from '../lib/firebase';
 import { restoreDocument, describeDocument } from '../lib/undoDelete';
 import { pageOf, PAGE_SIZE } from '../lib/paging';
 import ShowMore from './ShowMore';
@@ -286,8 +288,28 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     ];
     setSelectedFeeIds(defaultFeeIds);
 
+    // Anything typed into a new document before a sign-out or a closed tab comes back (only when no client was forced by a link).
+    const saved = forcedClientId || forcedProjectId ? null : loadDraft<any>(auth.currentUser?.uid, `doc-new-${type}`);
+    if (saved && Array.isArray(saved.items) && saved.items.length) {
+      if (saved.clientId && data.clients.some(c => c.id === saved.clientId)) setClientId(saved.clientId);
+      setItems(saved.items);
+      if (typeof saved.notes === 'string') setNotes(saved.notes);
+      if (saved.issueDate) setIssueDate(saved.issueDate);
+      if (saved.dueDate) setDueDate(saved.dueDate);
+      if (saved.docCurrency) setDocCurrency(saved.docCurrency);
+      showToast('Restored what you were typing.');
+    }
+
     setShowEditor(true);
   };
+
+  // Keep a new document's lines and details on this device while it is open, so a sign-out doesn't lose them.
+  useEffect(() => {
+    if (!showEditor || editingDoc) return;
+    const uid = auth.currentUser?.uid;
+    if (!items.length) return;
+    saveDraft(uid, `doc-new-${docType}`, { items, clientId, notes, issueDate, dueDate, docCurrency });
+  }, [showEditor, editingDoc, docType, items, clientId, notes, issueDate, dueDate, docCurrency]);
 
   // Populate editor with existing document (Full Document Editing)
   const handleEditDocument = (doc: CRMDocument) => {
@@ -1085,6 +1107,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items)
     });
 
+    clearDraft(auth.currentUser?.uid, `doc-new-${docType}`);
     setShowEditor(false);
     setSelectedDoc(docPayload); // Open details preview of the newly saved document!
   };
@@ -2992,7 +3015,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
             {/* Fixed Bottom Action Bar */}
             <div className="p-4 bg-white border-t border-slate-200 shrink-0 flex justify-end gap-2 z-10">
-              <Button onClick={() => setShowEditor(false)}>Cancel</Button>
+              <Button onClick={() => { if (!editingDoc) clearDraft(auth.currentUser?.uid, `doc-new-${docType}`); setShowEditor(false); }}>Cancel</Button>
               <Button type="submit" form="doc-editor-form" variant="primary">{editingDoc ? 'Save changes' : docType === 'invoice' ? 'Save invoice' : `Save ${docType}`}</Button>
             </div>
           </motion.div>

@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
 - Saving a document whose total has changed (new client, tax or currency) now says "Total will change from X to Y" and asks first.
 
+- Recording a payment for more than the invoice now asks "What is the extra?" (refund of expenses, tip, overpayment to return, exchange difference). The invoice is paid in full and the extra becomes its own Ledger line with no VAT. Home-currency invoices only.
+- Books health: "Link them" joins payments to the Ledger lines already recorded for them, so the payment window no longer says "no Ledger line". Only the link is added; no amount, date or category changes.
+- A new invoice, quote or receipt you are typing is kept on this device and comes back if you are signed out or close the tab.
+
 ### Fixed
 - Record payment no longer drops the Reference. What you type is kept on the payment and shows on its receipt.
 - Opening a document that was saved without tax no longer turns tax back on, so changing its client no longer changes the total.

@@ -4,6 +4,7 @@ import { suggestDocumentNumber } from './documentNumbers';
 import { generateShareToken } from './documentLinks';
 import { convertCurrency } from './currencies';
 import { invoiceTreatment } from './vatTreatment';
+import { extraLine, type ExtraKind } from './extraMoney';
 
 export interface ConfirmedPaymentDetails {
   paymentMethod: string;
@@ -25,6 +26,8 @@ export interface ConfirmedPaymentDetails {
   accountId?: string;
   /** What the person typed in Reference (a bank reference, "Second half"…): kept on the payment itself. */
   reference?: string;
+  /** Money received on top of the invoice (home-currency invoices): its own Ledger line of this kind, never counted as the invoice's payment. */
+  extra?: { amount: number; kind: ExtraKind };
 }
 
 export interface PaymentInput {
@@ -200,7 +203,7 @@ export function applyConfirmedPayment(data: CRMData, docId: string, paymentDetai
   if (amount <= 0) return data;
   const scale = requested > 0 ? amount / requested : 1;
   const scaled = (n?: number) => (n === undefined ? undefined : round2(n * scale));
-  return recordPayment(data, docId, {
+  const result = recordPayment(data, docId, {
     amount,
     date: paymentDetails.paymentDate,
     method: paymentDetails.paymentMethod,
@@ -218,7 +221,16 @@ export function applyConfirmedPayment(data: CRMData, docId: string, paymentDetai
     accountId: paymentDetails.accountId,
     autoLogTransaction: paymentDetails.autoLogTransaction,
     makeReceipt: paymentDetails.makeReceipt
-  }).data;
+  });
+  const extra = paymentDetails.extra;
+  const home = data.userProfile.defaultCurrency || 'FJD';
+  if (!extra || !(extra.amount > 0) || result.error || (doc.currency || home) !== home || paymentDetails.autoLogTransaction === false) return result.data;
+  // The extra is its own Ledger line, dated with the payment, so the invoice's line stays exactly the invoice's amount.
+  const date = (paymentDetails.paymentDate || new Date().toISOString().split('T')[0]).slice(0, 10);
+  const line = extraLine({ id: `tx-extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, date, amount: round2(extra.amount), kind: extra.kind, docNumber: doc.documentNumber,
+    paymentMethod: paymentDetails.paymentMethod, bankName: paymentDetails.paymentMethod.includes('Bank') ? 'Bank Transfer' : paymentDetails.paymentMethod,
+    accountId: paymentDetails.accountId, businessId: doc.businessId || data.activeBusinessId, clientId: doc.clientId, projectId: doc.projectId });
+  return { ...result.data, transactions: [line, ...(result.data.transactions || [])] };
 }
 
 /**

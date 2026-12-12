@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { HeartPulse, ChevronRight } from 'lucide-react';
 import type { CRMData } from '../types';
 import { booksHealth, type HealthTab } from '../lib/booksHealth';
-import { addMissingLedgerEntries } from '../lib/ledgerGaps';
+import { addMissingLedgerEntries, applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
 import LedgerReviewModal from './LedgerReviewModal';
 import PaymentVatFixModal from './PaymentVatFixModal';
 import SplitDifferenceModal from './SplitDifferenceModal';
@@ -19,6 +19,14 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
   if (!gaps.length) return null;
 
   const fix = async (id: string) => {
+    if (id === 'paymentLinks') {
+      const n = findPaymentLinkProposals(data, data.activeBusinessId).length;
+      if (!(await appConfirm(`Link ${n} payment${n === 1 ? '' : 's'} to the Ledger line${n === 1 ? '' : 's'} already recorded for ${n === 1 ? 'it' : 'them'}? Only the link is added. No amount, date or category changes.`, { confirmLabel: 'Link them', danger: false, title: 'Link payments to the Ledger' }))) return;
+      const r = applyPaymentLinks(data);
+      onUpdateData(r.data);
+      showToast(`Linked ${r.linked} payment${r.linked === 1 ? '' : 's'}.`);
+      return;
+    }
     if (id === 'ledger') {
       if (!(await appConfirm('Add the missing Ledger entries for your paid invoices? Each is dated on the day the payment was recorded. Invoices with a possible match already in your Ledger are left for you to review. Nothing else changes.', { confirmLabel: 'Add to Ledger', danger: false, title: 'Add missing entries' }))) return;
       const r = addMissingLedgerEntries(data);
