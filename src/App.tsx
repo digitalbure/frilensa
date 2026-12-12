@@ -1,5 +1,6 @@
 import GlobalSearch from './components/GlobalSearch';
 import ViewModeCard from './components/ViewModeCard';
+import { stampChanged } from './lib/stampUpdates';
 import { openSection } from './components/SectionedLayout';
 import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
@@ -529,7 +530,7 @@ export default function App() {
     }
     // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
     const before = crmDataRef.current;
-    saveLocalBackup(applyData(withDeletionMarkers(before, newData)));
+    saveLocalBackup(applyData(withDeletionMarkers(before, stampChanged(before, newData))));
     scheduleCloudSave();
     // "Saved. Undo": a save that changed money can be reversed for 10 seconds (deleting shows its own Undo).
     offerUndo(before, newData, ownUndo, () => crmDataRef.current, handleUpdateData);
