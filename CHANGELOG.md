@@ -28,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Record payment: when the payment method points to one account but you chose another, it says so, and "Money went into" follows the method until you pick an account yourself.
 
 ### Changed
+- Assistant: if a question doesn't get through, it now retries up to three times on its own ("Connection dropped, trying again…"). If it still fails, you get a plain explanation and a "Try again" button instead of "didn't respond", and the grey "Offline reply" tag is now "Not answered" with a note that it isn't an answer.
+- Assistant: answers no longer show internal ids (like exp-1796952367918); they name the invoice number, or the vendor and date. Every answer says which business it covers, and VAT and profit figures default to the business you have open unless you ask for another.
 - Dates you type are kept when you click away, and common forms work: 12/11/2026, 12 Nov 2026, 12 November 2026, 12-Nov-26, Nov 12, 2026.
 - Every Ledger line that has a VAT setting now shows its VAT amount beside it, even when it is nil.
 

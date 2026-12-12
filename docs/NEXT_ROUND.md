@@ -51,3 +51,6 @@ Test on a test business, never SLEDIEN's real data.
 - 63 scripted CI test suite of risky prompts on a test business.
 - 64 one agent core on the server shared by the app assistant, the MCP and later WhatsApp/Viber; no surface gets its own write path.
 - 65 "AI bookkeeper" paid add-on with a monthly usage cap per business, usage in Settings, warning at 80%.
+
+
+- [x] Assistant items 59, 60, 61 (pulled into Phase 2): retry with Try again and plain failure notice, no internal ids in answers, answers name the business and default to the active one. Done in code and prompt; checking live answers needs a test business.

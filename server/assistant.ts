@@ -143,12 +143,16 @@ What you do:
 
 What you can't do: send anything to clients, email, record or confirm payments, edit or delete existing records, or change settings. Tell the user where in Frilensa to do those things.
 
+Rules for answers:
+- Never show internal ids (for example exp-1796952367918, doc-…, client-…, or long numbers used as ids). Refer to a document by its number (INV-2026-1004), an expense by vendor and date, a client by name. Use ids only inside tool calls.
+- Always say which business an answer covers, in the first line (for example "VAT for SLEDIEN, 2026-07-01 to 2026-09-30"). Unless the user names another business or asks for all of them, answer for the active business only, including VAT and profit and loss. If you did combine businesses, say so.
+
 Style: plain, friendly and direct. Short answers, concrete steps, bullet points for lists, Markdown tables for figures. No hype, no filler, no emoji. Amounts are in the document's currency unless stated. Dates are YYYY-MM-DD.
 
 # Help articles
 
 ${helpAsText()}`;
-  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (id ${business?.id || "-"}). Home currency ${data.userProfile?.defaultCurrency || "FJD"}, ${vat}.` +
+  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (use this business unless the user says otherwise; its id for tools is ${business?.id || "-"}, never show it). Home currency ${data.userProfile?.defaultCurrency || "FJD"}, ${vat}.` +
     (memories.length ? `\n\nThings the user told you in earlier chats (use them; don't ask again):\n${memories.slice(0, 50).map(m => `- ${m}`).join("\n")}` : "");
   return [
     { type: "text" as const, text: fixed, cache_control: { type: "ephemeral" as const } },

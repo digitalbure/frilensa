@@ -749,6 +749,8 @@ export interface AiChatMessage {
   text: string;
   timestamp: string;
   isFallback?: boolean;
+  /** On a "no answer" notice: the question to send again with Try again. */
+  retryText?: string;
   attachments?: AiAttachment[];
   memoryExtracted?: string[];
   proposals?: AiProposal[]; // Things the assistant suggested creating, waiting for the user to confirm
