@@ -6,19 +6,23 @@ import type { CRMData } from '../types';
 import { buildJournal } from '../lib/journal';
 import FigureValue from './FigureValue';
 import { financialYearStart, journalFigures } from '../lib/figures';
+import { incomeByKind } from '../lib/catalogue';
 import { AGE_BUCKETS, agedReceivables, balanceSheet, cashFlow, generalLedger, money, salesByClient, toCsv, trialBalance } from '../lib/reports';
 import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
+import { useSimple } from './ViewModeContext';
+import { plain } from '../lib/simpleMode';
 
 // Finance → Reports: the reports an accountant asks for, all from the journal (lib/journal.ts).
 
-type ReportId = 'balance' | 'cashflow' | 'trial' | 'ledger' | 'receivables' | 'payables' | 'sales';
+type ReportId = 'balance' | 'cashflow' | 'trial' | 'ledger' | 'receivables' | 'payables' | 'sales' | 'kinds';
 const REPORTS: { id: ReportId; name: string; hint: string; dates: 'asOf' | 'range' }[] = [
   { id: 'balance', name: 'Balance sheet', hint: 'What you own and owe', dates: 'asOf' },
   { id: 'cashflow', name: 'Cash flow', hint: 'Money in and out', dates: 'range' },
   { id: 'receivables', name: 'Who owes you', hint: 'By how late', dates: 'asOf' },
   { id: 'payables', name: 'What you owe', hint: 'Bills, by how late', dates: 'asOf' },
   { id: 'sales', name: 'Sales by client', hint: 'Invoiced and received', dates: 'range' },
+  { id: 'kinds', name: 'Income by kind', hint: 'Services, rentals, products, packages', dates: 'range' },
   { id: 'trial', name: 'Trial balance', hint: 'For your accountant', dates: 'asOf' },
   { id: 'ledger', name: 'General ledger', hint: 'Every entry', dates: 'range' }
 ];
@@ -44,6 +48,7 @@ function presets() {
 }
 
 export default function ReportsView({ data }: { data: CRMData }) {
+  const simple = useSimple();
   const businessId = data.activeBusinessId || data.businesses[0]?.id || '';
   const business = data.businesses.find(b => b.id === businessId);
   const [report, setReport] = useState<ReportId>('balance');
@@ -109,6 +114,14 @@ export default function ReportsView({ data }: { data: CRMData }) {
           { cells: ['Total', ...AGE_BUCKETS.map(b => total(b.key)), total('total')], strong: true }
         ], note: 'Unpaid supplier bills (Finance → Bills).' };
       }
+      case 'kinds': {
+        const k = incomeByKind(data.documents, data.services, from, to, { homeCurrency: data.userProfile.defaultCurrency || 'FJD', businessId });
+        return { title: 'Income by kind', subtitle: period, columns: ['Kind or category', 'Lines', 'Income excl. VAT'], rows: [
+          ...k.kinds.map(r => ({ cells: [r.label, String(r.lines), r.net] as Cell[] })),
+          { cells: ['Total', '', k.net], strong: true },
+          ...k.categories.map(r => ({ cells: [`Category: ${r.label}`, String(r.lines), r.net] as Cell[] }))
+        ], note: 'Invoice lines in the period before VAT, less credit notes, in your home currency. The kind is the one the item had when the line was made.' };
+      }
       case 'sales': {
         const s = salesByClient(data, journal, from, to);
         return { title: 'Sales by client', subtitle: period, columns: ['Client', 'Invoices', 'Sales excl. VAT', 'VAT', 'Total', 'Received'], rows: [
@@ -165,8 +178,8 @@ ${table.note ? `<p class="muted">${esc(table.note)}</p>` : ''}<p class="muted">P
           {REPORTS.map(r => (
             <button key={r.id} role="tab" aria-selected={report === r.id} onClick={() => setReport(r.id)}
               className={`text-left rounded-xl border px-2.5 py-2 ${report === r.id ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 hover:border-zinc-400'}`}>
-              <span className="block text-xs font-bold">{r.name}</span>
-              <span className={`block text-[10px] ${report === r.id ? 'text-zinc-300' : 'text-zinc-500'}`}>{r.hint}</span>
+              <span className="block text-xs font-bold">{plain(r.name, simple)}</span>
+              <span className={`block text-[10px] ${report === r.id ? 'text-zinc-300' : 'text-zinc-500'}`}>{plain(r.hint, simple)}</span>
             </button>
           ))}
         </div>

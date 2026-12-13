@@ -1,10 +1,11 @@
+import { formatMoney } from '../lib/format';
 import React from 'react';
 import { Clock, Sparkles } from 'lucide-react';
 import type { CRMData } from '../types';
 import { usePlatformConfig } from '../lib/platformConfig';
 import { LIMIT_NAMES, openPlanReceipt, openUpgrade, usageOf, useBilling, type LimitKind } from '../lib/billingClient';
 
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const KINDS: LimitKind[] = ['invoices', 'clients', 'businesses', 'services', 'projects', 'aiScans'];
 
 /** Settings → Plan: your plan, how long it's paid for, payments waiting, and what you've used. */

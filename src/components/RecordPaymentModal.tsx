@@ -407,7 +407,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                     </span>
                     {fxResult.bankFeesDeduction > 0 && (
                       <span className="text-sm text-slate-600 num">
-                        (-{homeCurrency} ${fxResult.bankFeesDeduction.toFixed(2)} fee)
+                        (-{formatMoney(fxResult.bankFeesDeduction, homeCurrency)} fee)
                       </span>
                     )}
                   </div>
@@ -468,7 +468,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                       className="w-36 bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-right num font-medium text-slate-900"
                     />
                     <button type="button" onClick={() => setWithheld(ptSuggestion)} className="text-sm text-sky-800 border border-sky-200 bg-white rounded-lg px-2 py-1.5 cursor-pointer">
-                      {ptRate}% of {homeCurrency} ${ptBase.toLocaleString(undefined, { minimumFractionDigits: 2 })} excl. VAT
+                      {ptRate}% of {formatMoney(ptBase, homeCurrency)} excl. VAT
                     </button>
                   </div>
                   {withheld > 0 && (

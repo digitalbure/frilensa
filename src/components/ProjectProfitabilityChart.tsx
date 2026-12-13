@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useMemo } from 'react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -175,7 +176,7 @@ export default function ProjectProfitabilityChart({
             <div className="bg-slate-50/80 border border-slate-150/60 p-3 rounded-xl">
               <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">Estimated budget</span>
               <span className="text-sm font-extrabold text-slate-800 font-mono mt-0.5 block">
-                {defaultCurrency} ${portfolioSummary.totalEstimated.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(portfolioSummary.totalEstimated, defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-slate-400 mt-0.5 block">Planned project cost</span>
             </div>
@@ -183,7 +184,7 @@ export default function ProjectProfitabilityChart({
             <div className="bg-amber-50/60 border border-amber-200/60 p-3 rounded-xl">
               <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-700 block">Actual costs</span>
               <span className="text-sm font-extrabold text-amber-900 font-mono mt-0.5 block">
-                {defaultCurrency} ${portfolioSummary.totalActual.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(portfolioSummary.totalActual, defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-amber-700/80 mt-0.5 block">Expenses so far</span>
             </div>
@@ -191,7 +192,7 @@ export default function ProjectProfitabilityChart({
             <div className="bg-emerald-50/60 border border-emerald-200/60 p-3 rounded-xl">
               <span className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-700 block">Gross profit</span>
               <span className="text-sm font-extrabold text-emerald-900 font-mono mt-0.5 block flex items-center gap-1">
-                <span>{defaultCurrency} ${portfolioSummary.totalProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span>{formatMoney(portfolioSummary.totalProfit, defaultCurrency)}</span>
                 <span className="text-[10px] font-bold px-1 rounded bg-emerald-200/70 text-emerald-900">
                   {portfolioSummary.overallMargin}%
                 </span>
@@ -296,7 +297,7 @@ export default function ProjectProfitabilityChart({
                                 <span className="font-mono font-bold text-white">${item?.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {defaultCurrency}</span>
                                 {item?.isForeign && (
                                   <span className="block text-[9px] font-mono text-sky-300">
-                                    (Original: {item.currency} ${item.rawEstimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                    (Original: {formatMoney(item.rawEstimatedCost, item.currency)})
                                   </span>
                                 )}
                               </div>

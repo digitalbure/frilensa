@@ -22,6 +22,7 @@ export interface UserProfile {
   accountType?: 'free' | 'business';
   inactivityTimeoutMinutes?: number; // Minutes of inactivity before auto-logout (e.g. 5, 15, 30, 60, or 0 for disabled)
   emailNotifications?: boolean; // Email me when clients act (payments, quotes, messages, bookings). Default on.
+  catalogueRules?: { word: string; kind: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; category?: string }[]; // sorting rules remembered from the catalogue review
   viewMode?: 'simple' | 'accountant'; // Simple mode (new businesses) shows only what a small business needs; missing means Accountant mode
   otherCurrencies?: string[]; // Other currencies this business invoices in (asked at sign-up), shown first in currency lists
   focus?: import("./lib/focusProfile").FocusProfile; // First-login walkthrough choices: which parts of the app to show
@@ -405,7 +406,7 @@ export interface ProductService {
   billingInterval?: 'monthly' | 'annual' | 'one-time';
   businessId?: string; // Links this service/SaaS plan to a specific business venture
   category?: string; // e.g. "Cinematography", "Mechanical Labor", "Legal Advisory", "Web Dev", "Parts", etc.
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   industryId?: string; // e.g. "film_audio_av", "web_digital", "legal_medical_pro", "automotive_mechanics", "construction_trades", "creative_events"
   
   // Enhanced Rates Management & Costing
@@ -413,6 +414,17 @@ export interface ProductService {
   sku?: string; // SKU code / Part # (e.g. "SRV-001", "PT-882")
   stockQuantity?: number; // Stock count for physical items/materials
   isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
+  priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
+  currency?: string; // The currency the rate is in (default: the business's)
+  kind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // What sort of thing it is (lib/catalogue.ts); missing = worked out from itemType
+  group?: string; // optional heading inside a category
+  weeklyRate?: number; // rentals: price for a week when not simply 7 days
+  replacementValue?: number; // rentals: what it costs to replace
+  serialNumber?: string; // rentals: serial or asset number
+  bookableId?: string;
+  /** Package only: the items it is made of. Each becomes its own line under the package heading, at the item's current price. */
+  packageItems?: { serviceId: string; quantity: number }[]; // rentals: the bookable thing (Bookings module) this is hired through
+  source?: { app: string; itemId: string }; // imported from another app (Packer Tools, CSV), kept so a re-import updates it
   
   // Rate Tier Variants
   rushRate?: number; // Urgent/Rush job rate
@@ -475,8 +487,10 @@ export interface DocumentItem {
   total: number;
   unit?: string; // e.g. "Hour", "Day", "Shoot Day", "Part", "Sprint", "m²", "Brief"
   category?: string; // e.g. "Labor", "Parts", "Equipment", "Legal Counsel"
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   partNumber?: string; // Useful for auto mechanics / hardware parts
+  groupName?: string; // heading this line sits under (a package's name); lines with the same heading are shown together with a subtotal
+  catalogueKind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // the item's Kind when the line was made, for reports
   // Reimbursable expense billed to the client (see lib/invoiceTotals.ts)
   kind?: 'reimbursement';
   expenseId?: string;       // the expense this line recovers
@@ -729,6 +743,7 @@ export interface CRMData {
   contractors?: import('./lib/withholding').Contractor[]; // people the business pays for services (provisional tax)
   vatFilings?: import('./lib/vatFilings').VatFiling[]; // VAT periods the person marked as filed with FRCS
   ptRemittances?: import('./lib/withholding').PtRemittance[]; // provisional tax paid to FRCS, by month
+  statementMatches?: import('./lib/statementMatch').StatementMatch[]; // bank statement lines the person confirmed against a recorded entry (notes only, never amounts)
   employees?: import('./lib/payroll').Employee[]; // people on the payroll (PAYE and FNPF)
   payRuns?: import('./lib/payroll').PayRun[]; // pay runs with each employee's pay line
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month

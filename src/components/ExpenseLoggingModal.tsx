@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useRef, useEffect } from 'react';
 import AccountSelect from './AccountSelect';
 import { openUpgrade } from '../lib/billingClient';
@@ -432,7 +433,7 @@ export default function ExpenseLoggingModal({
         }
 
         const vendorDisplay = ext.vendor || ext.description || 'Receipt';
-        const amountDisplay = ext.amount ? `FJD $${Math.abs(Number(ext.amount)).toFixed(2)}` : '';
+        const amountDisplay = ext.amount ? `${formatMoney(Math.abs(Number(ext.amount)), 'FJD')}` : '';
         const dateDisplay = ext.date || '';
 
         setOcrSuccessMessage(
@@ -1173,7 +1174,7 @@ export default function ExpenseLoggingModal({
                       Converted: <strong className="num text-slate-900">{getCurrencyConfig(expenseCurrency).symbol}{parseFloat(foreignAmount).toFixed(2)} {expenseCurrency}</strong> × <span className="num">{parseFloat(fxExchangeRate || '1').toFixed(4)}</span>
                     </span>
                     <span className="num font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      = {baseCurrency} ${amount || '0.00'}
+                      = {formatMoney(amount || '0.00', baseCurrency)}
                     </span>
                   </div>
                 )}

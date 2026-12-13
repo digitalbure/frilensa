@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Minus, Plus, Printer } from 'lucide-react';
 import { fetchPublicRateCard, sendQuoteRequest, type PublicRateCard } from '../lib/rateCards';
@@ -10,7 +11,7 @@ interface RateCardPublicViewProps {
 const INTERVAL: Record<string, string> = { monthly: ' / month', annual: ' / year' };
 
 function money(currency: string, value: number) {
-  return `${currency} $${(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatMoney(value || 0, currency);
 }
 
 /** Public rate card at /?rates=<token>: a business's services and rates, and a quote request form. */

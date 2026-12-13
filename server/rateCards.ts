@@ -39,7 +39,10 @@ function onErrors(router: express.Router, name: string) {
 
 /** Services the business lists on its rate card: active, for this business (or all), not hidden. */
 export function rateCardServices(data: any, businessId: string) {
-  return libRateCardServices(data.services, businessId);
+  const profile = data.userProfile || {};
+  const vat = profile.enableTax !== false ? Number(profile.defaultVatRate) || 0 : 0;
+  // Rates are before VAT; an item marked "price includes VAT" is divided down so VAT is added on top, once.
+  return libRateCardServices(data.services, businessId, vat);
 }
 
 async function loadCard(token: string) {

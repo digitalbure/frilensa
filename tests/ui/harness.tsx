@@ -15,6 +15,8 @@ import CatalogueView from '../../src/components/CatalogueView';
 import ClientsView from '../../src/components/ClientsView';
 import { ViewModeContext } from '../../src/components/ViewModeContext';
 import ToastHost from '../../src/components/ToastHost';
+import AccountsView from '../../src/components/AccountsView';
+import ServicesView from '../../src/components/ServicesView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
@@ -120,4 +122,78 @@ if (scene === 'decline') {
     return <div className="p-6"><DeclineQuoteButton onDecline={async r => { (window as any).__declined = r; setDone(r || '(no reason)'); }} />{done !== null && <p data-testid="declined-done">Declined: {done}</p>}</div>;
   }
   root.render(<DeclineApp />);
+}
+
+if (scene === 'statement') {
+  function StatementApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base();
+      b.documents = [];
+      b.bankAccounts = [{ id: 'acct1', name: 'BSP', kind: 'bank', businessId: 'b1', openingBalance: 1000, openingDate: '2026-01-01', matchWords: ['bank'], isDefault: true }];
+      b.transactions = [
+        { id: 't1', date: '2026-09-10', description: 'Payment received for INVOICE #INV-1', amount: 500, category: 'Consulting Revenue', status: 'pending', bankName: 'BSP', businessId: 'b1', accountId: 'acct1' },
+        { id: 't2', date: '2026-09-12', description: 'Office rent', amount: -200, category: 'Rent', status: 'pending', bankName: 'BSP', businessId: 'b1', accountId: 'acct1' }
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <><AccountsView data={data} onUpdateData={setData} /><ToastHost /></>;
+  }
+  root.render(<StatementApp />);
+}
+
+if (scene === 'preview-aud') {
+  function PreviewApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ id: 'i2', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T2', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'AUD', items: [{ id: 'l1', name: 'Sound day', quantity: 2, rate: 500, total: 1000, unit: 'Day' }], subtotal: 1000, vatRate: 12.5, vatAmount: 125, total: 1125, payments: [] }]; return b; });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<PreviewApp />);
+}
+
+if (scene === 'package-doc') {
+  function PackageApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base();
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', isActive: true, ...extra });
+      b.services = [mk('s1', 'Sound day', { itemType: 'labor', category: 'Crew', rate: 500 }), mk('s2', 'Boom pole', { itemType: 'equipment_rental', category: 'Audio kit', rate: 50 }),
+        mk('pk', 'Documentary Sound Day', { kind: 'package', packageItems: [{ serviceId: 's1', quantity: 1 }, { serviceId: 's2', quantity: 2 }] })];
+      b.documents = [{ id: 'i9', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-PK', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'FJD',
+        items: [{ id: 'l1', name: 'Sound day', quantity: 1, rate: 500, total: 500, groupName: 'Documentary Sound Day' }, { id: 'l2', name: 'Boom pole', quantity: 2, rate: 50, total: 100, groupName: 'Documentary Sound Day' }, { id: 'l3', name: 'Taxi', quantity: 1, rate: 30, total: 30 }],
+        subtotal: 630, vatRate: 12.5, vatAmount: 78.75, total: 708.75, payments: [] }];
+      return b;
+    });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<PackageApp />);
+}
+
+if (scene === 'record-payment') {
+  function RecordApp() {
+    const [data, setData] = useState<any>(() => { const b = base(); b.documents = [{ id: 'i3', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-T3', issueDate: '2026-11-01', dueDate: '2026-12-01', currency: 'AUD', items: [{ id: 'l1', name: 'Sound day', quantity: 1, rate: 1000, total: 1000 }], subtotal: 1000, vatRate: 12.5, vatAmount: 125, total: 1125, payments: [] }]; return b; });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<RecordApp />);
+}
+
+if (scene === 'catalogue') {
+  function CatalogueApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = [];
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', ...extra });
+      b.services = [
+        mk('s1', 'Sound day', { itemType: 'labor', category: 'Crew' }),
+        mk('s2', 'Boom pole', { itemType: 'equipment_rental', category: 'Audio kit', serialNumber: 'SN-44' }),
+        mk('s3', 'Radio mic kit', { itemType: 'equipment_rental', category: 'Audio kit' }),
+        mk('s4', 'Cable', { itemType: 'parts', category: 'Audio kit' }),
+        mk('s5', 'Old rate', { isActive: false, category: 'Crew' })
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <ServicesView data={data} onUpdateData={setData} />;
+  }
+  root.render(<CatalogueApp />);
 }

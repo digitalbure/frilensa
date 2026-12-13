@@ -21,6 +21,25 @@ export interface HealthGap {
 
 export const RECEIPT_MIN_AMOUNT = 100;
 
+/** How urgent a gap is: figures that are probably wrong, then things not yet connected, then reminders. */
+export type HealthUrgency = 'wrong' | 'links' | 'warning';
+export const URGENCY_ORDER: HealthUrgency[] = ['wrong', 'links', 'warning'];
+export const URGENCY_TITLE: Record<HealthUrgency, { title: string; help: string }> = {
+  wrong: { title: 'Money that looks wrong', help: 'Amounts that disagree with each other. Your totals can be off until these are sorted.' },
+  links: { title: 'Things not connected yet', help: 'Records that should be tied together, or are missing a line. Totals are mostly right, but reports are less complete.' },
+  warning: { title: 'Worth a look', help: 'Reminders and missing details. Nothing is wrong with your figures.' }
+};
+const URGENCY_OF: Record<string, HealthUrgency> = {
+  mismatch: 'wrong', homeAmounts: 'wrong', paymentVat: 'wrong', receipts_mismatch: 'wrong', ledgerMatch: 'wrong',
+  ledger: 'links', paymentLinks: 'links', accounts: 'links',
+  details: 'warning', receipts: 'warning', overdue: 'warning', vat: 'warning'
+};
+export const urgencyOf = (id: string): HealthUrgency => URGENCY_OF[id] || 'warning';
+/** The gaps grouped by urgency (most urgent first, empty groups left out). */
+export function groupByUrgency<T extends { id: string }>(gaps: T[]): { urgency: HealthUrgency; gaps: T[] }[] {
+  return URGENCY_ORDER.map(urgency => ({ urgency, gaps: gaps.filter(g => urgencyOf(g.id) === urgency) })).filter(g => g.gaps.length);
+}
+
 export function booksHealth(data: CRMData, businessId: string | undefined, today: string): HealthGap[] {
   if (!businessId) return [];
   const biz = data.businesses.find(b => b.id === businessId);

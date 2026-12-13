@@ -8,7 +8,7 @@ import type { CRMData } from '../types';
 export const BUSINESS_LISTS = [
   'documents', 'services', 'projects', 'transactions', 'expenses', 'recurringInvoices',
   'businessTaxes', 'businessFees', 'contractors', 'ptRemittances', 'employees', 'payRuns',
-  'payrollPayments', 'suppliers', 'bankAccounts', 'escrowContracts'
+  'payrollPayments', 'suppliers', 'bankAccounts', 'escrowContracts', 'statementMatches'
 ] as const;
 type BusinessList = typeof BUSINESS_LISTS[number];
 

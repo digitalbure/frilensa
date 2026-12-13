@@ -50,7 +50,7 @@ export default function VatReturnView({ data, onUpdateData }: { data: CRMData; o
     [data, period.from, period.to, basis, businessId, validPeriod]
   );
 
-  const money = (n: number) => `${vat?.currency || 'FJD'} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n: number) => formatMoney(n, vat?.currency || 'FJD');
   const businessName = businessId ? data.businesses.find(b => b.id === businessId)?.name || '' : 'All businesses';
   const netFigure = useMemo(() => (validPeriod ? vatReturnNet({ data, businessId: businessId || null, period: { from: period.from, to: period.to }, today }, basis) : null), [data, businessId, period.from, period.to, basis, validPeriod, today]);
   const fileStem = `${(businessId ? businessName : 'all').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${period.from}-to-${period.to}`;

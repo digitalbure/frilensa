@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -132,7 +133,7 @@ export default function EmailDocumentModal({
                   Email {docTypeLabel} #{document.documentNumber}
                 </h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                  {document.currency || userProfile.defaultCurrency || 'FJD'} ${document.total.toFixed(2)}
+                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -352,7 +353,7 @@ export default function EmailDocumentModal({
                     Total due
                   </span>
                   <span className="font-mono font-black text-sky-700 text-sm">
-                    {document.currency || userProfile.defaultCurrency || 'FJD'} ${document.total.toFixed(2)}
+                    {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
                   </span>
                 </div>
               </div>

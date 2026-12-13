@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { lineFromService, rateExVat, currencyNote } from '../lib/serviceModel';
+import { groupLines, packageLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
+import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
 import { takePendingDialog } from '../lib/returnTo';
@@ -39,7 +41,7 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
-import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency } from '../lib/currencies';
+import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
 import { depositFor } from '../lib/bookings';
@@ -871,8 +873,27 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setItemConditionNote(notes.join(' ') || null);
   };
 
+  const [pickerKind, setPickerKind] = useState<'all' | (typeof KINDS)[number]['id']>('all');
+  const pickerRecent = useMemo(() => recentItemIds(data.documents), [data.documents]);
+  // The picker's items: the chosen Kind only, items you used lately first, then by name. Archived items are left out.
+  const pickerServices = (businessId?: string) => recentFirst(
+    filterCatalogue(data.services.filter(x => !x.businessId || x.businessId === businessId), { kind: pickerKind, status: 'active' }), pickerRecent);
+
   // Handle Catalog Item Selection change in builder
   const handleCatalogSelect = (id: string) => {
+    // A package adds each of its items as its own line under the package's name, at the items' prices today.
+    const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
+    if (pkg && kindOf(pkg) === 'package') {
+      const lines = packageLines(pkg, data.services, data.userProfile.defaultVatRate ?? 12.5, `item-${Date.now()}`);
+      if (lines.length) {
+        setItems([...items, ...lines]);
+        setSelectedCatalogItemId(''); setCustomItemName(''); setItemRate(0); setItemQty(1);
+        setItemConditionNote(null);
+        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.`);
+        return;
+      }
+    }
+
     setSelectedCatalogItemId(id);
     setItemConditionId('');
     setItemSplit(false);
@@ -884,7 +905,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const catalogItem = data.services.find(s => s.id === id);
       if (catalogItem) {
         setCustomItemName(catalogItem.name);
-        setItemRate(catalogItem.rate);
+        setItemRate(rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? 12.5));
+        setItemConditionNote(currencyNote(catalogItem, docCurrency));
         // Items with rates by condition start on the first condition they have a rate for.
         const first = docBusinessConditions.find(c => catalogItem.conditionRates?.some(r => r.conditionId === c.id));
         if (first) applyCatalogCondition(catalogItem.id, first.id);
@@ -905,7 +927,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const stamp = Date.now();
       const lines: DocumentItem[] = priced.parts.map((p, i) => {
         const rate = Math.round(p.rate * scale * 100) / 100;
-        return { id: `item-${stamp}-${i}`, itemId: srv.id, name: `${customItemName} – ${p.label}`, quantity: itemQty, rate, total: Math.round(itemQty * rate * 100) / 100 };
+        return lineFromService(srv, itemQty, rate, `item-${stamp}-${i}`, `${customItemName} – ${p.label}`);
       });
       setItems([...items, ...lines]);
       setSelectedCatalogItemId(''); setCustomItemName(''); setItemQty(1); setItemRate(0);
@@ -913,14 +935,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       return;
     }
 
-    const newItem: DocumentItem = {
-      id: `item-${Date.now()}`,
-      itemId: selectedCatalogItemId !== 'custom' ? selectedCatalogItemId : undefined,
-      name: customItemName,
-      quantity: itemQty,
-      rate: itemRate,
-      total: itemQty * itemRate
-    };
+    const newItem: DocumentItem = srv
+      ? lineFromService(srv, itemQty, itemRate, `item-${Date.now()}`, customItemName)
+      : {
+        id: `item-${Date.now()}`,
+        itemId: selectedCatalogItemId !== 'custom' ? selectedCatalogItemId : undefined,
+        name: customItemName,
+        quantity: itemQty,
+        rate: itemRate,
+        total: itemQty * itemRate
+      };
 
     setItems([...items, newItem]);
     
@@ -1791,7 +1815,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </Card>
           ) : (
             <Card padded={false} className="overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto relative">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1944,14 +1968,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             <div className="bg-white p-3 rounded-2xl border border-slate-100 shadow-xs">
               <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Monthly</span>
               <span className="text-xs font-black text-sky-700 mt-0.5 block font-mono">
-                {data.userProfile.defaultCurrency} ${retainerMetrics.mrr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(retainerMetrics.mrr, data.userProfile.defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-emerald-600 font-bold mt-0.5 block">Recurring revenue</span>
             </div>
             <div className="bg-white p-3 rounded-2xl border border-slate-100 shadow-xs">
               <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Yearly</span>
               <span className="text-xs font-black text-slate-800 mt-0.5 block font-mono">
-                {data.userProfile.defaultCurrency} ${retainerMetrics.arr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(retainerMetrics.arr, data.userProfile.defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-slate-400 mt-0.5 block">Projected</span>
             </div>
@@ -2121,7 +2145,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="text-right">
                         <span className="text-slate-400 block uppercase text-[8px] font-black tracking-wider">Amount</span>
                         <span className="font-black text-slate-900 mt-0.5 block font-mono text-xs text-sky-700">
-                          {data.userProfile.defaultCurrency} ${totalWithVat.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(totalWithVat, data.userProfile.defaultCurrency)}
                         </span>
                         <span className="text-[8.5px] text-slate-400 block mt-0.5">
                           incl. {vatRate}% Fiji VAT
@@ -2169,7 +2193,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         <div key={item.id || idx} className="flex justify-between text-[10px] text-slate-600">
                           <span className="truncate pr-2 font-medium">• {item.name} ({item.quantity}x)</span>
                           <span className="font-mono font-bold shrink-0">
-                            {data.userProfile.defaultCurrency} ${(item.total || item.quantity * item.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatMoney((item.total || item.quantity * item.rate), data.userProfile.defaultCurrency)}
                           </span>
                         </div>
                       ))}
@@ -2213,7 +2237,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                     {gDoc.status}
                                   </span>
                                   <span className="font-mono font-bold text-slate-700">
-                                    {data.userProfile.defaultCurrency} ${gDoc.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatMoney(gDoc.total, data.userProfile.defaultCurrency)}
                                   </span>
                                   <ArrowUpRight className="w-3 h-3 text-slate-400" />
                                 </div>
@@ -2438,7 +2462,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </optgroup>
                       )}
                       <optgroup label="All currencies">
-                        {SUPPORTED_CURRENCIES.map(c => (
+                        {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                           <option key={c.code} value={c.code}>
                             {c.flag} {c.code} ({c.symbol}) - {c.name}
                           </option>
@@ -2570,15 +2594,23 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-sm font-medium text-slate-700">From catalog</label>
+                      <div className="flex gap-1 mt-0.5 overflow-x-auto" role="tablist" aria-label="Kind of item" data-testid="picker-kinds">
+                        {([{ id: 'all', label: 'All' }, ...KINDS.map(k => ({ id: k.id, label: k.plural }))] as { id: typeof pickerKind; label: string }[]).map(k => (
+                          <button key={k.id} type="button" role="tab" aria-selected={pickerKind === k.id} data-testid={`picker-kind-${k.id}`}
+                            onClick={() => setPickerKind(k.id)}
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${pickerKind === k.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{k.label}</button>
+                        ))}
+                      </div>
                       <select
                         value={selectedCatalogItemId}
                         onChange={(e) => handleCatalogSelect(e.target.value)}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
+                        data-testid="picker-select"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-1"
                       >
                         <option value="">Choose an item</option>
                         <option value="custom">Custom item</option>
-                        {data.services.filter(s => s.isActive !== false && (!s.businessId || s.businessId === data.activeBusinessId)).map(s => (
-                          <option key={s.id} value={s.id}>{s.name} (${s.rate})</option>
+                        {pickerServices(data.activeBusinessId).map(s => (
+                          <option key={s.id} value={s.id}>{kindOf(s) === 'package' ? `${s.name} (package of ${(s.packageItems || []).length})` : `${s.name} (${formatMoney(s.rate, s.currency || docCurrency)})`}</option>
                         ))}
                       </select>
                     </div>
@@ -2691,7 +2723,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 <span className="font-semibold">{e.vendor}</span> · {e.date}{e.description && e.description !== e.vendor ? ` · ${e.description}` : ''}
                                 {!e.receiptFile && <span className="text-amber-700"> · no receipt</span>}
                               </span>
-                              <span className="num shrink-0">{e.currency || docCurrency} ${e.amount.toFixed(2)}</span>
+                              <span className="num shrink-0">{formatMoney(e.amount, e.currency || docCurrency)}</span>
                             </label>
                           ))}
                           <div className="flex flex-wrap items-center gap-3 pt-1 text-sm text-slate-700">
@@ -3203,13 +3235,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Amount received</span>
                         <span className="font-extrabold text-emerald-700">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD'} ${(selectedDoc.partiallyPaidAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney((selectedDoc.partiallyPaidAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
                         </span>
                       </div>
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Balance due</span>
                         <span className="font-extrabold text-amber-800">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD'} ${Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
                         </span>
                       </div>
                     </div>
@@ -3455,7 +3487,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <span>Total</span>
                     </div>
 
-                    {selectedDoc.items.map((it, idx) => (
+                    {groupLines<DocumentItem>(selectedDoc.items).map((g, gi) => (<Fragment key={gi}>
+                    {g.heading && <div className="pt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500" data-testid="doc-group-heading">{g.heading}</div>}
+                    {g.lines.map((it, idx) => (
                       <div key={it.id || idx} className="flex justify-between items-center py-1 border-b border-slate-50">
                         <div>
                           <span className="font-bold text-slate-700 block">{it.name}</span>
@@ -3466,21 +3500,23 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                               {it.receiptFileId && <> · <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => void appAlert(err.message))} className="underline text-sky-700 cursor-pointer">receipt</button></>}
                             </span>
                           ) : (
-                            <span className="text-[9.5px] text-slate-400">{it.quantity} x {selectedDoc.currency || data.userProfile.defaultCurrency} ${it.rate}</span>
+                            <span className="text-[9.5px] text-slate-400">{it.quantity} x {formatMoney(it.rate, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                           )}
                         </div>
                         <span className="font-mono font-bold text-slate-800">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency} ${it.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(it.total, selectedDoc.currency || data.userProfile.defaultCurrency)}
                         </span>
                       </div>
                     ))}
+                    {g.heading && <div className="flex justify-between text-[10px] font-bold text-slate-500 pb-1" data-testid="doc-group-subtotal"><span>{g.heading} subtotal</span><span className="font-mono">{formatMoney(g.subtotal || 0, selectedDoc.currency || data.userProfile.defaultCurrency)}</span></div>}
+                    </Fragment>))}
                   </div>
 
                   {/* Totals Calculation */}
                   <div className="space-y-1.5 pt-2 border-t border-slate-200 text-[10px]">
                     <div className="flex justify-between text-slate-500">
                       <span>Subtotal:</span>
-                      <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${selectedDoc.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="font-mono">{formatMoney(selectedDoc.subtotal, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                     </div>
                     <DocAdjustmentRows doc={selectedDoc} currency={selectedDoc.currency || data.userProfile.defaultCurrency} position="before" colon />
 
@@ -3488,13 +3524,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       selectedDoc.appliedTaxes.map((tax) => (
                         <div key={tax.id} className="flex justify-between text-sky-800">
                           <span>{chargeLabel(tax)}:</span>
-                          <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${tax.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          <span className="font-mono">{formatMoney(tax.amount, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                         </div>
                       ))
                     ) : (
                       <div className="flex justify-between text-slate-500">
                         <span>Fiji VAT ({selectedDoc.vatRate || 12.5}%):</span>
-                        <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${(selectedDoc.vatAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                        <span className="font-mono">{formatMoney((selectedDoc.vatAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                       </div>
                     )}
 
@@ -3502,7 +3538,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       selectedDoc.appliedFees.map((fee) => (
                         <div key={fee.id} className="flex justify-between text-emerald-800">
                           <span>{fee.name} ({fee.rateType === 'flat' ? `$${fee.rate}` : `${fee.rate}%`}):</span>
-                          <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${fee.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          <span className="font-mono">{formatMoney(fee.amount, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                         </div>
                       ))
                     )}
@@ -3510,8 +3546,21 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <DocAdjustmentRows doc={selectedDoc} currency={selectedDoc.currency || data.userProfile.defaultCurrency} position="after" colon />
                     <div className="flex justify-between text-slate-900 font-black text-xs pt-1.5 border-t border-slate-200">
                       <span>Total due:</span>
-                      <span className="font-mono text-sky-700">{selectedDoc.currency || data.userProfile.defaultCurrency} ${selectedDoc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="font-mono text-sky-700">{formatMoney(selectedDoc.total, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                     </div>
+                    {(() => {
+                      const home = data.userProfile.defaultCurrency || 'FJD';
+                      const cur = selectedDoc.currency || home;
+                      if (cur === home || !(selectedDoc.total > 0)) return null;
+                      const homeTotal = docHomeTotal(data, selectedDoc);
+                      const homeVat = selectedDoc.total ? (selectedDoc.vatAmount || 0) * (homeTotal / selectedDoc.total) : 0;
+                      return (
+                        <div className="text-[10px] text-slate-500 pt-1 space-y-0.5" data-testid="home-equivalent">
+                          <div className="flex justify-between"><span>About {home} (at the current rate{selectedDoc.status === 'paid' ? ', as received' : ''}):</span><span className="font-mono">{formatMoney(homeTotal, home)}</span></div>
+                          {(selectedDoc.vatAmount || 0) > 0 && <div className="flex justify-between"><span>of which VAT ({home}):</span><span className="font-mono">{formatMoney(homeVat, home)}</span></div>}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Bank Details */}
@@ -3708,7 +3757,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     onChange={(e) => setRetCurrency(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-150 rounded-xl py-2 px-3 text-xs mt-1 font-bold text-sky-800"
                   >
-                    {SUPPORTED_CURRENCIES.map(c => (
+                    {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                       <option key={c.code} value={c.code}>
                         {c.flag} {c.code} ({c.symbol}) - {c.name}
                       </option>
@@ -3901,7 +3950,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="min-w-0 pr-2">
                         <span className="font-bold text-slate-800 block truncate">{it.name}</span>
                         <span className="text-[9px] text-slate-400">
-                          {it.quantity} x {data.userProfile.defaultCurrency} ${Number(it.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {it.quantity} x {formatMoney(Number(it.rate), data.userProfile.defaultCurrency)}
                         </span>
                         {it.description && <span className="text-[9px] text-slate-500 block line-clamp-2">{it.description}</span>}
                       </div>
@@ -3938,15 +3987,15 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1 text-xs">
                   <div className="flex justify-between text-slate-500 text-[10.5px]">
                     <span>Subtotal</span>
-                    <span className="font-mono font-bold">{data.userProfile.defaultCurrency} ${retCalculatedTotals.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono font-bold">{formatMoney(retCalculatedTotals.subtotal, data.userProfile.defaultCurrency)}</span>
                   </div>
                   <div className="flex justify-between text-slate-500 text-[10.5px]">
                     <span>Fiji {retCalculatedTotals.vatRate}% VAT</span>
-                    <span className="font-mono">{data.userProfile.defaultCurrency} ${retCalculatedTotals.vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono">{formatMoney(retCalculatedTotals.vatAmount, data.userProfile.defaultCurrency)}</span>
                   </div>
                   <div className="flex justify-between font-black text-slate-900 pt-1 border-t border-slate-200">
                     <span>Amount per invoice</span>
-                    <span className="font-mono text-sky-700">{data.userProfile.defaultCurrency} ${retCalculatedTotals.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-sky-700">{formatMoney(retCalculatedTotals.total, data.userProfile.defaultCurrency)}</span>
                   </div>
                 </div>
               </div>
@@ -4051,7 +4100,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </label>
             <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
               <input type="checkbox" checked={generateCreditNote} onChange={e => setGenerateCreditNote(e.target.checked)} className="mt-0.5" />
-              <span>Issue a credit note for {docToCancel.currency || data.userProfile.defaultCurrency || 'FJD'} ${docToCancel.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span>Issue a credit note for {formatMoney(docToCancel.total, docToCancel.currency || data.userProfile.defaultCurrency || 'FJD')}</span>
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setShowCancelModal(false)} className="text-xs font-bold px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">

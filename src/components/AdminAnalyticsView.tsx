@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Download, RefreshCw } from 'lucide-react';
@@ -46,7 +47,7 @@ const entriesOf = (o: Record<string, number>): [string, number][] => Object.keys
 const catName = (id: string) => { const g = categoriesFor('gear').find(c => c.id === id) || categoriesFor('service').find(c => c.id === id); return g ? g.name : id; };
 const label = (s: string) => LABELS[s] || s.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const n = (v: number) => v.toLocaleString();
-const money = (cur: string, v: number) => `${cur} ${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (cur: string, v: number) => formatMoney(v, cur);
 
 /** Admin → Analytics: how Frilensa is used, by whom, and what flows through it; with anonymised exports for studies. */
 export default function AdminAnalyticsView() {

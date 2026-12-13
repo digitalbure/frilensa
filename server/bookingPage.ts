@@ -121,7 +121,7 @@ export function createPublicBookingRouter() {
     let checked;
     try {
       const base = data.userProfile.defaultCurrency || "FJD";
-      checked = checkBooking(bookableServices(data.services, business), bookingQuestions(business), {
+      checked = checkBooking(bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0), bookingQuestions(business), {
         items: Array.isArray(body.items) ? body.items : [],
         answers: Array.isArray(body.answers) ? body.answers : [],
         ...(body.conditionId ? { conditionId: String(body.conditionId).slice(0, 60) } : {})

@@ -72,3 +72,17 @@ Test on a test business, never SLEDIEN's real data.
 ## Phase 3 progress
 - [x] 9. Undo ("Saved. Undo", 10 s, reversal on top of the latest data, restores the payment's amountHome, History entry) in `src/lib/moneyUndo.ts`, `src/lib/undoSave.ts`, wired in `App.handleUpdateData`
 - [x] Client can decline a quote on the portal and the public link, with an optional reason (`declineClientQuote`, 215 e2e checks, UI test).
+- [x] Item 10 Money screen: per-account activity with Matched/Not matched, CSV or pasted statement import that suggests matches and saves only on Confirm (`statementMatches` head field, `src/lib/statementMatch.ts`), bank balance check. Lines only on the bank's side are listed, not created (use the existing Import statement or record them).
+- [x] Item 11 structured services (model part): types Surcharge and Travel, currency, "Price includes VAT" (`src/lib/serviceModel.ts`, lines keep itemType/unit/category). Packages come with item 20.
+- [x] Item 12 preview shows the FJD equivalent and the VAT in FJD for foreign-currency documents.
+- [x] Item 13 one money formatter (`formatMoney`): ~130 hand-made spots replaced, `tests/moneyFormat.test.ts` fails on new ones.
+- [x] Item 14 Books health grouped by urgency (`groupByUrgency`).
+- [x] Item 15 mobile: phone-size UI checks for payment form, payment editor, Ledger editor and statement panel; fixed sideways scroll in the invoice list.
+- [x] Item 16 Kind/Category, tabs, Active/Archived, bulk select (`src/lib/catalogue.ts`; archive = inactive, never deleted).
+- [x] Item 17 rentals: weekly rate, replacement value, serial number. Not yet: Bookable link, hire dates on lines.
+- [x] Item 26 rates VAT-exclusive unless "Price includes VAT"; rate card, booking page and rate sheet add VAT on top (`exVatService`, tests in `tests/serviceModel.test.ts`); rate sheet includes terms or the rate card link.
+- [x] Item 27 items with no price can be saved and are never listed publicly (`isListable`).
+- [x] Items 18-22 (v4.73.0): packages (own line per item under a heading, `packageLines`), picker with Kind tabs and recents first, document preview and PDF grouping under headings with subtotals, Reports → Income by kind (`incomeByKind`), migration/review screen (`CatalogueReviewModal`, `catalogueMigration.ts`, remembered rules in `userProfile.catalogueRules`), CSV / Packer Tools import with review and re-import by `source`.
+- [x] Simple mode plain words on Settings/reports and currency list order (4.74.0).
+- [ ] Still open in Phase 3: assistant items 59-61 against a test business, Bookable link and hire dates on rental lines.
+

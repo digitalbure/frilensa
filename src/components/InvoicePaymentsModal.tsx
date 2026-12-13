@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { useEffect, useMemo, useState } from 'react';
 import { setOpenDialog } from '../lib/returnTo';
 import { noEnterSubmit } from '../lib/enterGuard';
@@ -12,7 +13,7 @@ import { appConfirm } from '../lib/appConfirm';
 import { findLedgerCandidates, linkPaymentToLedger, unlinkPaymentFromLedger } from '../lib/ledgerGaps';
 
 const METHODS = ['Vodafone M-PAiSA', 'Digicel MyCash', 'Westpac Fiji Bank Transfer', 'BSP Fiji Bank Transfer', 'ANZ Fiji Bank Transfer', 'HFC Bank Transfer', 'Credit / Debit Card', 'Cash / Cheque', 'Direct Bank Deposit', 'PayPal / Payoneer'];
-const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (n: number, cur: string) => formatMoney(n, cur);
 
 /** The payments on one invoice, each with Edit and Remove. Changes go through lib/paymentEdits (ledger, receipt, status and the audit log). */
 export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClose }: { data: CRMData; docId: string; onUpdateData: (d: CRMData) => void; onClose: () => void }) {

@@ -19,6 +19,49 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.74.0] - 2026-12-12
+
+### Added
+- Currency lists now put your own currency first, then the other currencies you said you invoice in, then the rest. Nothing is hidden. This applies to the document currency, the client filter, the report currency and contractors.
+
+### Changed
+- Simple mode now uses plain words on Settings and on the reports list (for example "Trial balance" shows as "Account totals" and "General ledger" as "Every money entry"). Accountant mode is unchanged.
+
+## [4.73.0] - 2026-12-12
+
+### Added
+- Packages: a catalogue item of Kind Package is made of other items. Choosing it on a quote or invoice adds each item as its own line under the package's name, at the items' prices that day (before VAT). Changing an item's price later changes the next package you add, never a document already made. On screen and in the PDF, lines under a package heading are shown together with a subtotal.
+- The item picker on a quote or invoice has the same Kind tabs as the catalogue, shows items you used lately first, and leaves out archived items.
+- Reports → Income by kind: what you earned from services, rentals, products, packages and passed-on costs, and by category, before VAT, for any dates (credit notes taken off, foreign invoices at the rate they were made with).
+- Sort your catalogue: items with no Kind get a suggestion from their name (a boom pole is a rental, a taxi is a pass-through cost). You see every suggestion, change any, and nothing is saved until you press Confirm; prices never change. "Do this for similar names" remembers your choice for next time.
+- Import items from a file (Catalogue → Import from a file): a CSV (for example an export from Packer Tools) is read into the same review screen. Importing the same file again updates the items already imported instead of adding them twice, and keeps the Kind and category you chose.
+
+## [4.72.0] - 2026-12-12
+
+### Added
+- Catalogue: every item now has a Kind (Service, Rental, Product, Package or Pass-through) and, separately, your own Category with an optional Group. Tabs by Kind with counts, an Active / Archived switch, a category filter and search (which also finds serial numbers). Tick items to archive, restore, change their Kind or set a category on many at once. Archiving never deletes: archived items drop out of the picker, rate card and booking page, and stay on old documents.
+- Rentals can carry a weekly rate, a replacement value and a serial number.
+- Items with no price (or a price of 0) can now be saved, for example kit you quote on request. They are never shown on the public rate card, the printable rate sheet or the booking page.
+- The printable and copied rate sheet now ends with your terms (or, if you have none, a link to your rate card where they are shown).
+
+### Changed
+- Rates are always before VAT on the rate card, booking page, calculator and rate sheet. An item marked "Price includes VAT" is divided down first, so the VAT added on top comes to the price you entered.
+
+## [4.71.0] - 2026-12-12
+
+### Added
+- Catalogue items can now be Surcharge or Travel as well as Labour, Kit hire, Parts, Service and the rest, can carry the currency their rate is in, and can be marked "Price includes VAT". Rates stay VAT-exclusive unless you tick that box; VAT is then worked out from the price and added on top like any other line. Adding an item to a quote or invoice keeps its type, unit and category on the line, so labour and kit can be told apart.
+- Invoice and quote preview in a foreign currency now shows the amount in FJD (and the VAT in FJD) under the total.
+- Books health is grouped by how urgent things are: "Money that looks wrong", then "Things not connected yet", then "Worth a look", each with a short explanation.
+
+### Fixed
+- Amounts no longer show a stray "$" after the currency code ("AUD $1,000.00" is now "AUD 1,000.00") or long decimals such as "FJD $12096.560000000001". Every screen now uses one money format. A test fails if hand-made money text comes back.
+- On a phone, the invoice list no longer makes the whole page scroll sideways, which pushed the payment form partly off screen.
+
+## [4.70.0] - 2026-12-12
+### Added
+- Check an account against your bank statement (Finance → Accounts → pick an account): load a CSV or paste the lines and Frilensa shows which statement lines are already in your books, suggests the match for each (same amount, nearest date), lists what is only on the bank's side, and compares the bank's closing balance with yours. Nothing is saved until you press Confirm, and confirming only notes the match; it never changes an amount. Each line of the account's activity now shows Matched or Not matched, and a match can be taken back.
+
 ## [4.69.1] - 2026-12-12
 
 ### Fixed

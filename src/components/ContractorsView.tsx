@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useMemo, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { AlertTriangle, Download, FileText, Globe, HandCoins, Pencil, Plus, Printer, ShieldCheck, Trash2, Users, X } from 'lucide-react';
@@ -9,7 +10,7 @@ import {
 } from '../lib/withholding';
 import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
-import { SUPPORTED_CURRENCIES, getCurrencyConfig } from '../lib/currencies';
+import { SUPPORTED_CURRENCIES, getCurrencyConfig, orderedCurrencies } from '../lib/currencies';
 import { appConfirm, appAlert } from '../lib/appConfirm';
 
 // Finance → Contractors: people a business pays for services, provisional tax (PT) withheld from them,
@@ -23,7 +24,7 @@ interface Props {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const input = 'w-full bg-white border border-zinc-300 rounded-xl py-2 px-3 text-xs text-zinc-900 focus:outline-none focus:border-emerald-600';
@@ -633,7 +634,7 @@ function NrPayForm({ data, contractor, business, settings, vatRate, onCancel, on
           <div className="col-span-2"><label className={label} htmlFor="nr-desc">What for</label><input id="nr-desc" className={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Colour grading, 3 days" /></div>
           <div><label className={label} htmlFor="nr-currency">Invoice currency</label>
             <select id="nr-currency" className={input} value={currency} onChange={e => { setCurrency(e.target.value); setRate(getCurrencyConfig(e.target.value).approxFjdMultiplier || 1); }}>
-              {SUPPORTED_CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code}</option>)}
+              {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => <option key={c.code} value={c.code}>{c.code}</option>)}
             </select></div>
           <div><label className={label} htmlFor="nr-amount">Invoice amount ({currency}) *</label><input id="nr-amount" type="number" min="0" step="0.01" required className={input} value={foreign || ''} onChange={e => setForeign(Number(e.target.value) || 0)} /></div>
           {currency !== 'FJD' && <div><label className={label} htmlFor="nr-rate">FJD per {currency}</label><input id="nr-rate" type="number" min="0" step="0.0001" className={input} value={rate} onChange={e => setRate(Number(e.target.value) || 0)} /></div>}
