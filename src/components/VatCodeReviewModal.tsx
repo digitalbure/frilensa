@@ -26,7 +26,7 @@ export default function VatCodeReviewModal({ data, onClose, onUpdateData }: { da
         <div className="flex items-start justify-between gap-3 p-4 border-b border-slate-100">
           <div>
             <h2 className="text-base font-bold text-slate-900">Choose VAT codes</h2>
-            <p className="text-xs text-slate-500 mt-0.5">These were marked "No VAT". Pick Zero-rated (a sale at 0%, such as work for overseas clients), Exempt or Out of scope. Nothing is saved until you press Confirm, and no price or total changes.</p>
+            <p className="text-xs text-slate-500 mt-0.5">These were marked "No VAT" or made with tax off. Pick Zero-rated (a sale at 0%, such as work for overseas clients), Exempt or Out of scope. Nothing is saved until you press Confirm, and no price or total changes. Documents from 2025 are filed and are never changed.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
@@ -37,7 +37,7 @@ export default function VatCodeReviewModal({ data, onClose, onUpdateData }: { da
                 <li key={p.id} className="py-2 grid grid-cols-[auto_1fr] gap-x-2 items-start">
                   <input type="checkbox" checked={!!on[p.id]} onChange={e => setOn({ ...on, [p.id]: e.target.checked })} aria-label={`Include ${p.name}`} className="mt-1" />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">{p.name} <span className="text-[10px] font-bold text-slate-400 uppercase">{p.kind === 'service' ? 'item' : 'rate condition'}</span></p>
+                    <p className="text-sm font-semibold text-slate-900 truncate">{p.name} <span className="text-[10px] font-bold text-slate-400 uppercase">{p.kind === 'service' ? 'item' : p.kind === 'document' ? 'document' : 'rate condition'}</span></p>
                     <p className="text-[11px] text-slate-400">Suggested because: {p.why}.</p>
                     <select value={codes[p.id]} onChange={e => setCodes({ ...codes, [p.id]: e.target.value as VatCode })} aria-label={`VAT code for ${p.name}`} className="mt-1 border border-slate-200 rounded-lg py-1 px-1.5 text-xs">
                       {VAT_CODES.map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}

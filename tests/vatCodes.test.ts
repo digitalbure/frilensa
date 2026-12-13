@@ -24,10 +24,16 @@ const books = (docs: any[]): any => ({ userProfile: { defaultCurrency: "FJD" }, 
 const ret = (docs: any[]) => computeVatReturn(books(docs), { from: "2026-04-01", to: "2026-04-30", businessId: "b1" } as any);
 
 // The return shows zero-rated, exempt and out-of-scope apart; the old combined figure is still their sum
-const r = ret([std, zero, exempt, oos, explicitZero]);
+const codedExempt = { ...exempt, vatCode: "exempt" };
+const r = ret([std, zero, codedExempt, oos, explicitZero]);
 assert.equal(r.sales.standardRated, 1000);
 assert.equal(r.sales.zeroRated, 2000, "zero-rated: the derived one and the explicit one");
 assert.equal(r.sales.exempt, 1000);
+assert.equal(r.sales.uncoded, 0);
+// A document made with the tax switch off and no code is not guessed: it sits on its own line until the owner chooses
+const u = ret([std, exempt]);
+assert.equal(u.sales.uncoded, 1000); assert.equal(u.sales.exempt, 0); assert.equal(u.sales.zeroRated, 0);
+assert.equal(u.sales.zeroRatedOrExempt, 1000, "the combined figure is the same as before");
 assert.equal(r.sales.outOfScope, 1000, "out of scope is a memo");
 assert.equal(r.sales.zeroRatedOrExempt, r.sales.zeroRated + r.sales.exempt);
 assert.equal(r.sales.outputVat, 125);
@@ -39,6 +45,21 @@ const after = ret([std, { ...zero, ...docFieldsForCode("zero_rated") }, { ...exe
 assert.equal(after.sales.outputVat, before.sales.outputVat);
 assert.equal(after.sales.zeroRatedOrExempt, before.sales.zeroRatedOrExempt);
 assert.equal(after.netVat, before.netVat);
+
+// Which documents are offered for a code: only issued, tax-off, uncoded ones from 2026; 2025 is filed and never touched
+const docsData: any = { ...books([]), documents: [
+  inv("A26", { isTaxExempt: true, currency: "AUD", clientId: "c1" }), inv("B26", { isTaxExempt: true }),
+  inv("A25", { isTaxExempt: true, issueDate: "2025-11-01" }), inv("D26", { isTaxExempt: true, status: "draft" }), inv("C26", { isTaxExempt: true, vatCode: "exempt" })
+] };
+const dprops = vatCodeProposals(docsData, "b1").filter(p => p.kind === "document");
+assert.deepEqual(dprops.map(p => [p.id, p.suggested]), [["A26", "zero_rated"], ["B26", "exempt"]]);
+const applied: any = applyVatCodes(docsData, { A26: "zero_rated", A25: "zero_rated", B26: "exempt" });
+assert.equal(applied.documents.find((d: any) => d.id === "A26").vatCode, "zero_rated");
+assert.equal(applied.documents.find((d: any) => d.id === "A25").vatCode, undefined, "2025 is never changed");
+assert.equal(applied.documents.find((d: any) => d.id === "A26").total, 1000, "no amount changes");
+const afterCode = computeVatReturn(applied, { from: "2026-04-01", to: "2026-04-30", businessId: "b1" } as any);
+assert.equal(afterCode.sales.uncoded, 0, "everything in the period is coded now");
+assert.equal(afterCode.sales.outputVat, 0);
 
 // The journal reads the VAT amount, not the code, so no balance changes
 const jb = (docs: any[]) => [...balances(buildJournal(books(docs) as any, { businessId: "b1" })).entries()].map(([k, v]: any) => [k, v.balance]);

@@ -30,6 +30,11 @@ export function docVatCode(d: Pick<CRMDocument, 'vatCode' | 'vatAmount' | 'isTax
   return invoiceTreatment(d);
 }
 
+/** True for a document made with the tax switch off and no VAT code yet: whether it is zero-rated or exempt is not known. */
+export function isVatDocUncoded(d: Pick<CRMDocument, 'vatCode' | 'isTaxExempt'>): boolean {
+  return !isVatCode(d.vatCode) && d.isTaxExempt === true;
+}
+
 /** The fields to save on a document for a chosen code. Standard turns VAT on; any other code turns it off. */
 export function docFieldsForCode(code: VatCode): Pick<CRMDocument, 'vatCode' | 'isTaxExempt'> {
   return code === 'standard' ? { vatCode: 'standard', isTaxExempt: false } : { vatCode: code, isTaxExempt: true };
@@ -48,7 +53,7 @@ export function serviceVatCode(s?: Pick<ProductService, 'isTaxable' | 'vatCode'>
 }
 
 export interface VatCodeProposal {
-  kind: 'service' | 'condition';
+  kind: 'service' | 'condition' | 'document';
   id: string;
   name: string;
   from: string;
@@ -68,7 +73,7 @@ export function suggestCode(name: string, currency: string | undefined, home: st
  * Items still on the old "No VAT" tick box (and with no code yet), each with a suggested code. Nothing is proposed for items
  * that already have a code or that charge VAT. The owner reviews them and confirms; nothing is changed until then.
  */
-export function vatCodeProposals(data: Pick<CRMData, 'services' | 'userProfile' | 'businesses'>, businessId?: string | null): VatCodeProposal[] {
+export function vatCodeProposals(data: Pick<CRMData, 'services' | 'userProfile' | 'businesses'> & { documents?: CRMDocument[]; clients?: CRMData['clients'] }, businessId?: string | null): VatCodeProposal[] {
   const home = data.userProfile?.defaultCurrency || 'FJD';
   const out: VatCodeProposal[] = [];
   for (const s of data.services || []) {
@@ -85,11 +90,29 @@ export function vatCodeProposals(data: Pick<CRMData, 'services' | 'userProfile' 
       out.push({ kind: 'condition', id: `${b.id}:${c.id}`, name: `${c.name} (${b.name})`, from: 'No VAT', suggested: g.code, why: g.why });
     }
   }
+  // Issued documents made with the tax switch off. Only from 2026: earlier years are filed and are never touched.
+  const cname = (id: string) => (data as any).clients?.find((c: any) => c.id === id);
+  for (const d of (data as any).documents || []) {
+    if (d.status === 'draft' || d.status === 'cancelled' || (d.type !== 'invoice' && d.type !== 'receipt' && d.type !== 'credit_note')) continue;
+    if (businessId && d.businessId && d.businessId !== businessId) continue;
+    if (!isVatDocUncoded(d) || (d.issueDate || '') < FILED_BEFORE) continue;
+    const cl = cname(d.clientId);
+    const overseas = (d.currency && d.currency !== home) || (cl?.currency && cl.currency !== home);
+    out.push({
+      kind: 'document', id: d.id, name: `${d.documentNumber}${cl?.name ? ` (${cl.name})` : ''}`, from: 'Tax off',
+      suggested: overseas ? 'zero_rated' : 'exempt',
+      why: overseas ? 'the client is billed in another currency, so this is usually an export at 0%' : 'it has no VAT and nothing says it is for an overseas client'
+    });
+  }
   return out;
 }
 
+/** Documents issued before this date belong to filed years and are never offered for a change. */
+export const FILED_BEFORE = '2026-01-01';
+
 /** Applies confirmed codes (id → code). Keeps the old fields in step so rate cards and booking pages keep working. Prices are never touched. */
 export function applyVatCodes<T extends Pick<CRMData, 'services' | 'businesses'>>(data: T, chosen: Record<string, VatCode>): T {
+  const documents = (data as any).documents as CRMDocument[] | undefined;
   const services = (data.services || []).map(s => {
     const code = chosen[s.id];
     if (!code) return s;
@@ -103,5 +126,6 @@ export function applyVatCodes<T extends Pick<CRMData, 'services' | 'businesses'>
       return code ? { ...c, vatCode: code, noVat: code !== 'standard' ? true : undefined } : c;
     }) };
   });
-  return { ...data, services, businesses };
+  const docs = documents?.map(d => chosen[d.id] && isVatDocUncoded(d) && (d.issueDate || '') >= FILED_BEFORE ? { ...d, vatCode: chosen[d.id] } : d);
+  return { ...data, services, businesses, ...(docs ? { documents: docs } : {}) };
 }

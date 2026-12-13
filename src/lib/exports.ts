@@ -115,6 +115,7 @@ export function vatReturnCsv(v: VatReturn): string {
     ['Summary', 'Standard-rated sales (excl. VAT)', '', '', '', v.sales.standardRated, '', ''],
     ['Summary', 'Zero-rated sales (0%)', '', '', '', v.sales.zeroRated, '', ''],
     ['Summary', 'Exempt sales', '', '', '', v.sales.exempt, '', ''],
+    ...(v.sales.uncoded ? [['Summary', 'Zero-rated or exempt, no VAT code chosen yet', '', '', '', v.sales.uncoded, '', ''] as Cell[]] : []),
     ...(v.sales.outOfScope ? [['Summary', 'Out of scope (not on the return)', '', '', '', v.sales.outOfScope, '', ''] as Cell[]] : []),
     ['Summary', 'Costs reimbursed by clients without VAT (not sales)', '', '', '', v.sales.reimbursedNoVat, '', ''],
     ['Summary', 'Output VAT', '', '', '', '', v.sales.outputVat, ''],

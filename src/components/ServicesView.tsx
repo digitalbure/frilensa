@@ -613,7 +613,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
           )}
           {vatToReview > 0 && (
             <button type="button" onClick={() => setVatReview(true)} data-testid="review-vat-codes" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
-              {vatToReview} item{vatToReview === 1 ? ' is' : 's are'} marked "No VAT": choose a VAT code
+              {vatToReview} item{vatToReview === 1 ? ' needs' : 's need'} a VAT code (marked "No VAT" or made with tax off): review
             </button>
           )}
           <button type="button" onClick={() => setReview('import')} data-testid="import-catalogue" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Import from a file</button>

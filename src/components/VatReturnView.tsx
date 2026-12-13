@@ -62,6 +62,7 @@ export default function VatReturnView({ data, onUpdateData }: { data: CRMData; o
     { label: 'Standard-rated sales (excl. VAT)', amount: vat.sales.standardRated },
     { label: 'Zero-rated sales (0%)', amount: vat.sales.zeroRated },
     { label: 'Exempt sales', amount: vat.sales.exempt },
+    ...(vat.sales.uncoded ? [{ label: 'Zero-rated or exempt: choose a VAT code (Services → review)', amount: vat.sales.uncoded }] : []),
     ...(vat.sales.outOfScope ? [{ label: 'Out of scope (not on the return)', amount: vat.sales.outOfScope }] : []),
     ...(vat.sales.reimbursedNoVat ? [{ label: 'Costs reimbursed by clients, no VAT (not sales)', amount: vat.sales.reimbursedNoVat }] : []),
     { label: 'Output VAT on sales', amount: vat.sales.outputVat, strong: true },
