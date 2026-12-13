@@ -413,7 +413,8 @@ export interface ProductService {
   costPrice?: number; // Internal unit cost (for profit margin calculations)
   sku?: string; // SKU code / Part # (e.g. "SRV-001", "PT-882")
   stockQuantity?: number; // Stock count for physical items/materials
-  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
+  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true); kept in step with vatCode
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // The item's VAT code (see lib/vatCodes.ts)
   priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
   currency?: string; // The currency the rate is in (default: the business's)
   kind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // What sort of thing it is (lib/catalogue.ts); missing = worked out from itemType
@@ -559,6 +560,7 @@ export interface CRMDocument {
   vatRate: number; // e.g., 12.5 for 12.5% VAT (decimal support)
   vatAmount: number;
   isTaxExempt?: boolean; // Toggle to turn off tax component completely
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // How VAT applies to the whole document (see lib/vatCodes.ts); absent = worked out from isTaxExempt and the VAT charged
   appliedTaxes?: AppliedChargeItem[]; // itemized taxes (VAT, ECAL, STT, Levies)
   taxBreakdown?: Array<{ name: string; amount: number; rate?: number }>; // Compatibility tax breakdown
   appliedFees?: AppliedChargeItem[]; // itemized fees (Handling, Service Fee, Processing)

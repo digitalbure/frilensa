@@ -60,7 +60,9 @@ export default function VatReturnView({ data, onUpdateData }: { data: CRMData; o
   const show = (n: number) => formatMoney(Math.abs(n) < 0.005 ? 0 : n, vat?.currency || 'FJD', { brackets: true });
   const rows = vat ? [
     { label: 'Standard-rated sales (excl. VAT)', amount: vat.sales.standardRated },
-    { label: 'Zero-rated or exempt sales', amount: vat.sales.zeroRatedOrExempt },
+    { label: 'Zero-rated sales (0%)', amount: vat.sales.zeroRated },
+    { label: 'Exempt sales', amount: vat.sales.exempt },
+    ...(vat.sales.outOfScope ? [{ label: 'Out of scope (not on the return)', amount: vat.sales.outOfScope }] : []),
     ...(vat.sales.reimbursedNoVat ? [{ label: 'Costs reimbursed by clients, no VAT (not sales)', amount: vat.sales.reimbursedNoVat }] : []),
     { label: 'Output VAT on sales', amount: vat.sales.outputVat, strong: true },
     ...(vat.creditNotes.count ? [{ label: `Less VAT on credit notes (${vat.creditNotes.count})`, amount: -vat.creditNotes.vat }] : []),

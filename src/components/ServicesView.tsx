@@ -1,4 +1,5 @@
 import { showToast } from '../lib/toast';
+import { serviceVatCode, VAT_CODES, VAT_CODE_LABEL, type VatCode } from '../lib/vatCodes';
 import { KINDS, countsByKind, filterCatalogue, kindOf, isArchived, setArchived, bulkPatch, categoriesOf, packageSubtotal, type Kind } from '../lib/catalogue';
 import { formatMoney } from '../lib/format';
 import { plural } from '../lib/plural';
@@ -16,6 +17,8 @@ import { INDUSTRY_PRESETS, IndustryPreset } from '../lib/industryPresets';
 import { getCurrencyConfig } from '../lib/currencies';
 import RateSheetModal from './RateSheetModal';
 import CatalogueReviewModal from './CatalogueReviewModal';
+import VatCodeReviewModal from './VatCodeReviewModal';
+import { vatCodeProposals } from '../lib/vatCodes';
 import { migrationProposals } from '../lib/catalogueMigration';
 import BulkRateAdjustModal from './BulkRateAdjustModal';
 import { RateConditionsManager, ConditionRatesEditor } from './RateConditionsEditor';
@@ -70,6 +73,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [showPresetModal, setShowPresetModal] = useState(false);
   const [showRateSheetModal, setShowRateSheetModal] = useState(false);
   const [review, setReview] = useState<'migrate' | 'import' | null>(null);
+  const [vatReview, setVatReview] = useState(false);
+  const vatToReview = useMemo(() => vatCodeProposals(data, data.activeBusinessId).length, [data]);
   const unsorted = useMemo(() => migrationProposals(data.services, data.userProfile?.catalogueRules || []).length, [data.services, data.userProfile?.catalogueRules]);
   const [showBulkAdjustModal, setShowBulkAdjustModal] = useState(false);
   const [presetToImport, setPresetToImport] = useState<IndustryPreset | null>(null);
@@ -100,6 +105,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [minQuantity, setMinQuantity] = useState<number>(1);
   const [stockQuantity, setStockQuantity] = useState<number | undefined>(undefined);
   const [isTaxable, setIsTaxable] = useState<boolean>(true);
+  const [svcVatCode, setSvcVatCode] = useState<VatCode>('standard');
+  const pickVatCode = (c: VatCode) => { setSvcVatCode(c); setIsTaxable(c === 'standard'); };
   const [priceIncludesVat, setPriceIncludesVat] = useState<boolean>(false);
   const [kind, setKind] = useState<Kind>('service');
   const [group, setGroup] = useState('');
@@ -236,6 +243,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setStockQuantity(srv.stockQuantity);
     setConditionRates(srv.conditionRates || []);
     setIsTaxable(srv.isTaxable !== false);
+    setSvcVatCode(serviceVatCode(srv));
     setPriceIncludesVat(!!srv.priceIncludesVat);
     setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || ''); setPkgItems(srv.packageItems || []);
     setRateCurrency(srv.currency || '');
@@ -297,6 +305,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       minQuantity: Number(minQuantity) || 1,
       stockQuantity: stockQuantity !== undefined && stockQuantity >= 0 ? Number(stockQuantity) : undefined,
       isTaxable,
+      vatCode: svcVatCode === 'standard' && !isTaxable ? 'zero_rated' : (isTaxable ? 'standard' : svcVatCode),
       priceIncludesVat: isTaxable && priceIncludesVat ? true : undefined,
       kind,
       group: group.trim() || undefined,
@@ -586,6 +595,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
           {unsorted > 0 && (
             <button type="button" onClick={() => setReview('migrate')} data-testid="sort-catalogue" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
               {unsorted} item{unsorted === 1 ? ' has' : 's have'} no Kind yet: review suggestions
+            </button>
+          )}
+          {vatToReview > 0 && (
+            <button type="button" onClick={() => setVatReview(true)} data-testid="review-vat-codes" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
+              {vatToReview} item{vatToReview === 1 ? ' is' : 's are'} marked "No VAT": choose a VAT code
             </button>
           )}
           <button type="button" onClick={() => setReview('import')} data-testid="import-catalogue" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Import from a file</button>
@@ -1422,14 +1436,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                   </div>
 
                   <div className="flex items-center sm:pt-5">
-                    <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
-                      <input
-                        type="checkbox"
-                        checked={isTaxable}
-                        onChange={(e) => setIsTaxable(e.target.checked)}
-                        className="rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
-                      />
-                      <span>Charge VAT ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
+                    <label className="block w-full">
+                      <span className={labelClass}>VAT code</span>
+                      <select data-testid="service-vat-code" value={isTaxable ? 'standard' : (svcVatCode === 'standard' ? 'zero_rated' : svcVatCode)} onChange={(e) => pickVatCode(e.target.value as VatCode)} className={inputClass}>
+                        {VAT_CODES.map(v => <option key={v} value={v}>{v === 'standard' ? `Standard (${data.userProfile.defaultVatRate ?? 12.5}%)` : VAT_CODE_LABEL[v]}</option>)}
+                      </select>
                     </label>
                   </div>
                   {isTaxable && (
@@ -1642,6 +1653,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         />
       )}
 
+      {vatReview && <VatCodeReviewModal data={data} onClose={() => setVatReview(false)} onUpdateData={onUpdateData} />}
       {review && <CatalogueReviewModal data={data} mode={review} onClose={() => setReview(null)} onUpdateData={onUpdateData} />}
       {showRateSheetModal && (
         <RateSheetModal

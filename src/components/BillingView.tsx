@@ -41,6 +41,7 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
+import { docVatCode, conditionVatCode, VAT_CODE_LABEL, VAT_CODE_HINT, type VatCode } from '../lib/vatCodes';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
@@ -165,6 +166,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Tax Component ON / OFF Toggle
   const [isTaxExempt, setIsTaxExempt] = useState(false);
+  const [exemptCode, setExemptCode] = useState<VatCode>('exempt'); // which code applies while tax is off
 
   // New Item Temporary Input in Document Builder
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
@@ -283,6 +285,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setPaymentMethod('Bank Transfer');
     setDocStatus(type === 'receipt' || type === 'credit_note' ? 'paid' : 'draft');
     setIsTaxExempt(data.userProfile.enableTax === false);
+    setExemptCode('exempt');
     
     // Reset item picker
     setSelectedCatalogItemId('');
@@ -357,6 +360,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setDocStatus(doc.status);
     const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
     setIsTaxExempt(taxState.exempt);
+    setExemptCode(docVatCode(doc) === 'standard' ? 'exempt' : docVatCode(doc));
     setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
     if (doc.appliedFees && doc.appliedFees.length > 0) {
@@ -403,6 +407,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         : { items: doc.items, subtotal: doc.subtotal, vatRate: doc.vatRate, vatAmount: doc.vatAmount, appliedTaxes: doc.appliedTaxes, appliedFees: doc.appliedFees, taxTotal: doc.taxTotal, feeTotal: doc.feeTotal, discount: doc.discount, roundingAdjustment: doc.roundingAdjustment, roundingRule: doc.roundingRule, total: doc.total };
       const newInv: CRMDocument = {
         isTaxExempt: doc.isTaxExempt,
+        ...(doc.vatCode ? { vatCode: doc.vatCode } : {}),
         id: `doc-${Date.now()}`,
         type: 'invoice',
         documentNumber: suggestDocumentNumber('invoice', doc.businessId),
@@ -471,6 +476,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       dueDate: defaults.dueDate,
       ...totals,
       isTaxExempt: quote.isTaxExempt,
+      ...(quote.vatCode ? { vatCode: quote.vatCode } : {}),
       status: 'draft',
       notes: `Deposit to confirm the booking in quote #${quote.documentNumber}. The rest is invoiced later.`,
       sourceQuoteId: quote.id,
@@ -648,7 +654,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         status: 'paid',
         notes: `Credit note for cancelled invoice #${docToCancel.documentNumber}.\nReason: ${cancelReason}${cancelNotes ? ` (${cancelNotes})` : ''}`,
         originalInvoiceId: docToCancel.id,
-        isTaxExempt: docToCancel.isTaxExempt
+        isTaxExempt: docToCancel.isTaxExempt,
+        ...(docToCancel.vatCode ? { vatCode: docToCancel.vatCode } : {})
       };
       newDocs = [creditNoteDoc, ...newDocs];
     }
@@ -866,7 +873,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
     if (condition?.noVat && !isTaxExempt) {
       setIsTaxExempt(true);
-      notes.push(`${condition.name} is VAT-free, so tax is off for this ${docType}.`);
+      const cc = conditionVatCode(condition);
+      setExemptCode(cc === 'standard' ? 'zero_rated' : cc);
+      notes.push(`${condition.name} is ${VAT_CODE_LABEL[cc === 'standard' ? 'zero_rated' : cc].toLowerCase()}, so VAT is off for this ${docType}.`);
     }
     if (priced.parts.length) notes.push(partsLabel(priced.parts, priced.currency));
     setItemRate(rate);
@@ -1124,6 +1133,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
       isTaxExempt: isTaxExempt || data.userProfile.enableTax === false,
+      ...((isTaxExempt || data.userProfile.enableTax === false) ? { vatCode: exemptCode } : {}),
       cancelledAt: editingDoc?.cancelledAt,
       cancellationReason: editingDoc?.cancellationReason,
       cancelledBy: editingDoc?.cancelledBy,
@@ -2869,8 +2879,17 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 {isTaxExempt && (
                   <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs text-amber-900">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold">Tax exempt:</span>
-                      <span>No VAT or other taxes will be added to this document.</span>
+                      <span className="font-bold">VAT code:</span>
+                      <select
+                        data-testid="doc-vat-code"
+                        value={exemptCode}
+                        onChange={e => setExemptCode(e.target.value as VatCode)}
+                        className="bg-white border border-amber-300 rounded px-1.5 py-0.5 text-xs font-bold text-amber-900"
+                        title={VAT_CODE_HINT[exemptCode]}
+                      >
+                        {(['zero_rated', 'exempt', 'out_of_scope'] as VatCode[]).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                      </select>
+                      <span>No VAT or other taxes will be added. {VAT_CODE_HINT[exemptCode]}.</span>
                     </div>
                     <button
                       type="button"

@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.75.0] - 2026-12-13
+
+### Added
+- VAT codes: Standard (12.5%), Zero-rated (0%), Exempt and Out of scope. They replace the "No VAT" tick box on items, rate conditions and quotes and invoices (a quote or invoice has one code for the whole document). The code only decides where a sale sits on the VAT return; it never changes a price or total.
+- The VAT return now lists zero-rated sales and exempt sales on their own lines (also in the CSV). Sales that are out of scope are shown as a note and kept off the return.
+- Catalogue → "items are marked No VAT: choose a VAT code": a review screen that suggests Zero-rated for overseas work or clients and Exempt otherwise. You change any and press Confirm; nothing is saved before that.
+
 ## [4.74.0] - 2026-12-12
 
 ### Added
