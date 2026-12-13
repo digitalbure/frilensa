@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Response } from "express";
+import { publicTerms } from "../src/lib/terms";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, randomToken, type AuthedRequest } from "./security";
 import { notifyConsultant, later } from "./notify";
@@ -83,7 +84,8 @@ export function publicCard(data: any, business: any) {
     terms: {
       text: business.quoteTerms || "",
       paymentTermsDays: Number(business.paymentTermsDays) || 14,
-      quoteValidDays: Number(business.quoteValidDays) || 30
+      quoteValidDays: Number(business.quoteValidDays) || 30,
+      ...(Object.keys(publicTerms(business as any)).length ? { full: publicTerms(business as any) } : {})
     },
     services: rateCardServices(data, business.id).map((s: any) => ({
       id: s.id, name: s.name || "", description: s.description || "", rate: Number(s.rate) || 0, unit: s.unit || "",

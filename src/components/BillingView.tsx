@@ -1,5 +1,8 @@
 import { lineFromService, rateExVat, currencyNote } from '../lib/serviceModel';
-import { groupLines, packageLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
+import { packageDocLines } from '../lib/packages';
+import { snapshotTerms, termsForSave } from '../lib/terms';
+import { templateToDraft, templateFromQuote } from '../lib/quoteTemplates';
+import { groupLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
 import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
@@ -253,6 +256,34 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const suggestDocumentNumber = (type: 'quote' | 'invoice' | 'receipt', targetBusinessId?: string) =>
     suggestNextDocumentNumber(data, type, targetBusinessId || activeBusiness?.id);
 
+  // Quote templates: start a new quote from a saved one, or save the quote being written as a template (they live on the business).
+  const quoteTemplates = activeBusiness?.quoteTemplates || [];
+  const applyTemplate = (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    const d = templateToDraft(tpl, data.services, activeBusiness, new Date().toISOString().split('T')[0], { vatRate: data.userProfile.defaultVatRate ?? 12.5, baseCurrency: data.userProfile.defaultCurrency || 'FJD', idPrefix: `item-${Date.now()}` });
+    setItems(d.items);
+    setNotes(d.notes);
+    setDueDate(d.dueDate);
+    if (d.currency) setDocCurrency(d.currency);
+    showToast(`Started from "${tpl.name}".${d.warnings.length ? ' ' + d.warnings.join(' ') : ''}`);
+  };
+  const saveAsTemplate = async () => {
+    if (!activeBusiness || !items.length) return;
+    const name = await appPrompt('Name this template. It keeps the lines, notes and how long the quote is valid, so you can start a new quote from it.', { title: 'Save as template', label: 'Template name', confirmLabel: 'Save template', required: true });
+    if (!name?.trim()) return;
+    const days = Math.max(1, Math.round((new Date(dueDate).getTime() - new Date(issueDate).getTime()) / 86400000)) || undefined;
+    const tpl = templateFromQuote(name, `tpl-${Date.now()}`, items, { currency: docCurrency, validDays: days, notes }, data.services);
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: [...(b.quoteTemplates || []), tpl] } : b) });
+    showToast(`Saved the template "${tpl.name}".`);
+  };
+  const deleteTemplate = async (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    if (!(await appConfirm(`Delete the template "${tpl.name}"? Quotes already made from it are not changed.`, { confirmLabel: 'Delete template', title: 'Delete template' }))) return;
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: (b.quoteTemplates || []).filter(t => t.id !== tplId) } : b) });
+  };
+
   const handleNewDocument = (type: 'quote' | 'invoice' | 'receipt' | 'credit_note', forcedClientId: string = '', forcedProjectId: string = '') => {
     setEditingDoc(null);
     setDiscountDraft(NO_DISCOUNT);
@@ -406,6 +437,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         ? recalcDocumentTotals(doc, finalItems, data.userProfile.enableTax === false, { keepAdjustments: true })
         : { items: doc.items, subtotal: doc.subtotal, vatRate: doc.vatRate, vatAmount: doc.vatAmount, appliedTaxes: doc.appliedTaxes, appliedFees: doc.appliedFees, taxTotal: doc.taxTotal, feeTotal: doc.feeTotal, discount: doc.discount, roundingAdjustment: doc.roundingAdjustment, roundingRule: doc.roundingRule, total: doc.total };
       const newInv: CRMDocument = {
+        ...(snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) ? { terms: snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) } : {}),
         isTaxExempt: doc.isTaxExempt,
         ...(doc.vatCode ? { vatCode: doc.vatCode } : {}),
         id: `doc-${Date.now()}`,
@@ -893,12 +925,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // A package adds each of its items as its own line under the package's name, at the items' prices today.
     const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
     if (pkg && kindOf(pkg) === 'package') {
-      const lines = packageLines(pkg, data.services, data.userProfile.defaultVatRate ?? 12.5, `item-${Date.now()}`);
+      const res = packageDocLines(pkg, data.services, { vatRate: data.userProfile.defaultVatRate ?? 12.5, currency: docCurrency || data.userProfile.defaultCurrency || 'FJD', baseCurrency: data.userProfile.defaultCurrency || 'FJD', business: activeBusiness, units: itemQty > 0 ? itemQty : 1, idPrefix: `item-${Date.now()}` });
+      const lines = res.lines;
       if (lines.length) {
         setItems([...items, ...lines]);
         setSelectedCatalogItemId(''); setCustomItemName(''); setItemRate(0); setItemQty(1);
         setItemConditionNote(null);
-        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.`);
+        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.${res.converted.length ? ` ${res.converted.join(', ')} had no price in ${docCurrency}: converted, check it.` : ''}${res.missingFixed ? ` No fixed price in ${docCurrency}, so the items' prices are charged.` : ''}`);
         return;
       }
     }
@@ -1132,6 +1165,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       notes,
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
+      terms: termsForSave(editingDoc, snapshotTerms(activeBusiness, docType, items, activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : undefined)),
       isTaxExempt: isTaxExempt || data.userProfile.enableTax === false,
       ...((isTaxExempt || data.userProfile.enableTax === false) ? { vatCode: exemptCode } : {}),
       cancelledAt: editingDoc?.cancelledAt,
@@ -2344,6 +2378,24 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
               )}
 
+              {docType === 'quote' && !editingDoc && (quoteTemplates.length > 0 || items.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2" data-testid="quote-templates">
+                  {quoteTemplates.length > 0 && (
+                    <>
+                      <label className="text-xs font-semibold text-slate-600" htmlFor="tpl-pick">Start from a template</label>
+                      <select id="tpl-pick" data-testid="template-pick" value="" onChange={(e) => { if (e.target.value) applyTemplate(e.target.value); }} className="border border-slate-300 rounded-lg h-8 px-2 text-xs bg-white">
+                        <option value="">Choose…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                      <select aria-label="Delete a template" value="" onChange={(e) => { if (e.target.value) void deleteTemplate(e.target.value); }} className="border border-slate-200 rounded-lg h-8 px-2 text-[11px] text-slate-500 bg-white">
+                        <option value="">Delete a template…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {items.length > 0 && <button type="button" onClick={() => void saveAsTemplate()} data-testid="save-template" className="text-xs font-bold text-sky-700 hover:underline cursor-pointer">Save as template</button>}
+                </div>
+              )}
               {/* Number and Client row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">

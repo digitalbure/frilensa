@@ -67,7 +67,7 @@ const TOK_INV = 'invTokenAAAAAAAAAAAAAAAA', TOK_DRAFT = 'draftTokenBBBBBBBBBBBBB
 const docs = [
   { id: 'd1', type: 'invoice', status: 'sent', documentNumber: 'INV-2026-1001', total: 112.5, subtotal: 100, vatRate: 12.5, vatAmount: 12.5, shareToken: TOK_INV, clientId: 'c1', businessId: 'b1', items: [] },
   { id: 'd2', type: 'invoice', status: 'draft', documentNumber: 'INV-2026-1002', total: 50, subtotal: 50, vatRate: 0, vatAmount: 0, shareToken: TOK_DRAFT, clientId: 'c1', businessId: 'b1', items: [] },
-  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [] }
+  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [], terms: { version: 'T-0a1b2c3d', summary: 'Terms apply.' } }
 ];
 await put(`consultants/${A.uid}`, { consultantEmail: A.email, userProfile: { email: A.email }, platformSettings: { activePlan: 'pro' }, clients: [{ id: 'c1', name: 'Client One', email: 'client@one.fj' }], businesses: [{ id: 'b1', name: 'Alice Studio', isPrimary: true }], documents: docs, projects: [] });
 for (const d of docs) await put(`documents/${A.uid}_${d.id}`, { ...d, consultantId: A.uid, clientEmail: 'client@one.fj', clientName: 'Client One', businessName: 'Alice Studio', businessBankDetails: 'BSP 123' });
@@ -259,6 +259,10 @@ try {
     assert.equal((await fetch(`${API}/api/public/documents/${TOK_QUOTE}/accept`, { method: 'POST' })).status, 200);
     assert.equal((await get(`documents/${A.uid}_d3`)).status, 'accepted');
     assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').status, 'accepted');
+  });
+  await check('accepting a quote records the version of the terms it carried', async () => {
+    assert.equal((await get(`documents/${A.uid}_d3`)).acceptedTermsVersion, 'T-0a1b2c3d');
+    assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').acceptedTermsVersion, 'T-0a1b2c3d');
   });
   await check('a server write moves the old documents list into records', async () => {
     const head = await getHead(`consultants/${A.uid}`);

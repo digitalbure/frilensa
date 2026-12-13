@@ -18,6 +18,8 @@ import { getCurrencyConfig } from '../lib/currencies';
 import RateSheetModal from './RateSheetModal';
 import CatalogueReviewModal from './CatalogueReviewModal';
 import VatCodeReviewModal from './VatCodeReviewModal';
+import StarterPackagesModal from './StarterPackagesModal';
+import { starterProposals } from '../lib/packages';
 import { vatCodeProposals } from '../lib/vatCodes';
 import { migrationProposals } from '../lib/catalogueMigration';
 import BulkRateAdjustModal from './BulkRateAdjustModal';
@@ -74,6 +76,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [showRateSheetModal, setShowRateSheetModal] = useState(false);
   const [review, setReview] = useState<'migrate' | 'import' | null>(null);
   const [vatReview, setVatReview] = useState(false);
+  const [starterOpen, setStarterOpen] = useState(false);
+  const starterReady = useMemo(() => starterProposals(data.services, data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0], data.userProfile.defaultCurrency || 'FJD', data.userProfile.defaultVatRate ?? 12.5, i => `s${i}`).filter(p => p.pkg).length, [data]);
   const vatToReview = useMemo(() => vatCodeProposals(data, data.activeBusinessId).length, [data]);
   const unsorted = useMemo(() => migrationProposals(data.services, data.userProfile?.catalogueRules || []).length, [data.services, data.userProfile?.catalogueRules]);
   const [showBulkAdjustModal, setShowBulkAdjustModal] = useState(false);
@@ -112,6 +116,9 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [group, setGroup] = useState('');
   const [weeklyRate, setWeeklyRate] = useState<number | undefined>(undefined);
   const [pkgItems, setPkgItems] = useState<{ serviceId: string; quantity: number }[]>([]);
+  const [pkgPricing, setPkgPricing] = useState<'sum' | 'fixed'>('sum');
+  const [pkgPrices, setPkgPrices] = useState<{ currency: string; price: number }[]>([]);
+  const [pkgUnit, setPkgUnit] = useState('');
   const [replacementValue, setReplacementValue] = useState<number | undefined>(undefined);
   const [serialNumber, setSerialNumber] = useState('');
   const [rateCurrency, setRateCurrency] = useState<string>('');
@@ -246,6 +253,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setSvcVatCode(serviceVatCode(srv));
     setPriceIncludesVat(!!srv.priceIncludesVat);
     setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || ''); setPkgItems(srv.packageItems || []);
+    setPkgPricing(srv.packagePricing === 'fixed' ? 'fixed' : 'sum'); setPkgPrices(srv.packagePrices || []); setPkgUnit(srv.packageUnit || '');
     setRateCurrency(srv.currency || '');
     setShowOnRateCard(srv.showOnRateCard !== false);
     setTagsInput(srv.tags ? srv.tags.join(', ') : '');
@@ -289,8 +297,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       name: name.trim(),
       sku: sku.trim() || undefined,
       description: description.trim(),
-      rate: kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5) : Number(rate),
+      rate: kind === 'package' && pkgPricing === 'fixed' && (pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))?.price || 0) > 0 ? pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))!.price : kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5) : Number(rate),
       packageItems: kind === 'package' && pkgItems.length ? pkgItems.filter(p => p.quantity > 0) : undefined,
+      packagePricing: kind === 'package' && pkgPricing === 'fixed' ? 'fixed' as const : undefined,
+      packagePrices: kind === 'package' && pkgPricing === 'fixed' ? pkgPrices.filter(p => p.price > 0) : undefined,
+      packageUnit: kind === 'package' && pkgUnit.trim() ? pkgUnit.trim().slice(0, 30) : undefined,
       costPrice: costPrice > 0 ? Number(costPrice) : undefined,
       unit: finalUnit,
       type: srvType,
@@ -596,6 +607,9 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
             <button type="button" onClick={() => setReview('migrate')} data-testid="sort-catalogue" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
               {unsorted} item{unsorted === 1 ? ' has' : 's have'} no Kind yet: review suggestions
             </button>
+          )}
+          {starterReady > 0 && (
+            <button type="button" onClick={() => setStarterOpen(true)} data-testid="starter-packages-btn" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Add starter packages ({starterReady})</button>
           )}
           {vatToReview > 0 && (
             <button type="button" onClick={() => setVatReview(true)} data-testid="review-vat-codes" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
@@ -1244,6 +1258,26 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                         </div>
                       ))}
                       <button type="button" data-testid="package-add-item" onClick={() => { const first = data.services.find(x => kindOf(x) !== 'package' && x.id !== editingService?.id); if (first) setPkgItems([...pkgItems, { serviceId: first.id, quantity: 1 }]); }} className="text-xs font-semibold text-sky-700">+ Add an item</button>
+                      <div className="mt-2 space-y-1.5" data-testid="package-pricing">
+                        <label className={labelClass}>One package is</label>
+                        <input aria-label="Package unit" value={pkgUnit} onChange={(e) => setPkgUnit(e.target.value)} maxLength={30} placeholder="e.g. shoot day. Selling 3 multiplies every item by 3" className={inputClass} data-testid="package-unit" />
+                        <label className={labelClass}>Price</label>
+                        <div className="flex gap-3 text-xs">
+                          <label className="flex items-center gap-1"><input type="radio" name="pkg-pricing" checked={pkgPricing === 'sum'} onChange={() => setPkgPricing('sum')} data-testid="package-pricing-sum" /> Add up the items</label>
+                          <label className="flex items-center gap-1"><input type="radio" name="pkg-pricing" checked={pkgPricing === 'fixed'} onChange={() => setPkgPricing('fixed')} data-testid="package-pricing-fixed" /> Fixed price (the difference shows as a package discount)</label>
+                        </div>
+                        {pkgPricing === 'fixed' && (
+                          <div className="space-y-1" data-testid="package-prices">
+                            {[...new Set([rateCurrency || currencyConfig.code, ...(data.userProfile.otherCurrencies || []), ...pkgPrices.map(p => p.currency)])].map(cur => (
+                              <div key={cur} className="flex items-center gap-2 text-xs">
+                                <span className="w-10 font-mono font-bold">{cur}</span>
+                                <input aria-label={`Fixed price in ${cur}`} type="number" min={0} step="0.01" value={pkgPrices.find(p => p.currency === cur)?.price ?? ''}
+                                  onChange={(e) => setPkgPrices([...pkgPrices.filter(p => p.currency !== cur), ...(e.target.value ? [{ currency: cur, price: Number(e.target.value) }] : [])])} className={`${inputClass} w-32 font-mono`} placeholder="before VAT" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       {pkgItems.length > 0 && <p className="text-xs text-slate-600 mt-1" data-testid="package-total">Comes to {formatMoney(packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5), currencyConfig.code)} before VAT.</p>}
                     </div>
                   )}
@@ -1653,6 +1687,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         />
       )}
 
+      {starterOpen && <StarterPackagesModal data={data} onClose={() => setStarterOpen(false)} onUpdateData={onUpdateData} />}
       {vatReview && <VatCodeReviewModal data={data} onClose={() => setVatReview(false)} onUpdateData={onUpdateData} />}
       {review && <CatalogueReviewModal data={data} mode={review} onClose={() => setReview(null)} onUpdateData={onUpdateData} />}
       {showRateSheetModal && (

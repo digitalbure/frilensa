@@ -178,6 +178,26 @@ if (scene === 'record-payment') {
   root.render(<RecordApp />);
 }
 
+if (scene === 'starter') {
+  function StarterApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = [];
+      b.businesses = [{ ...b.businesses[0], rateConditions: [{ id: 'intl', name: 'International production in Fiji', description: '', currency: 'AUD' }] }];
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', isActive: true, ...extra });
+      b.services = [
+        mk('rec', 'Location Sound Recordist (Documentary and Factual)', { itemType: 'labor', rate: 600, conditionRates: [{ conditionId: 'intl', rate: 700 }] }),
+        mk('kit', 'Documentary Sound Package (per shoot day)', { itemType: 'equipment_rental', rate: 300, conditionRates: [{ conditionId: 'intl', rate: 300 }] }),
+        mk('trv', 'Travel Day', { itemType: 'service', rate: 450, conditionRates: [{ conditionId: 'intl', rate: 500 }] }),
+        mk('exp', 'Export edit', { rate: 800, isTaxable: false })
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <ServicesView data={data} onUpdateData={setData} />;
+  }
+  root.render(<StarterApp />);
+}
+
 if (scene === 'catalogue') {
   function CatalogueApp() {
     const [data, setData] = useState<any>(() => {

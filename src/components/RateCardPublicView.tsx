@@ -192,6 +192,8 @@ export default function RateCardPublicView({ token }: RateCardPublicViewProps) {
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Terms</h2>
           <p>{vatRate > 0 ? `Rates exclude VAT (${vatRate}%) unless marked "no VAT".` : 'No VAT is charged.'} Quotes are valid for {card.terms.quoteValidDays} days. Invoices are due {card.terms.paymentTermsDays} days after issue.</p>
           {card.terms.text && <p className="whitespace-pre-line">{card.terms.text}</p>}
+          {card.terms.full?.services && <div data-testid="rate-card-full-terms"><p className="font-bold text-slate-500">{card.terms.full.rentals ? 'Services' : 'Terms and conditions'}</p><p className="whitespace-pre-line">{card.terms.full.services}</p></div>}
+          {card.terms.full?.rentals && <div><p className="font-bold text-slate-500">Rentals</p><p className="whitespace-pre-line">{card.terms.full.rentals}</p></div>}
         </section>
 
         <section className="print:hidden border-t border-slate-100 pt-5 space-y-3">

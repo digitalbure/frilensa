@@ -19,6 +19,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.77.0] - 2026-12-13
+
+### Added
+- Terms and conditions by document: separate terms for quotes, invoices and receipts, each with a Services block, a Rentals block and a one-line summary (Services → Rate card and terms). The Rentals block prints only on a document that has a rental line. The summary prints near the total and the full terms go on a final page in smaller type. You can instead print only the summary with a link to the full terms on your rate card page.
+- A document keeps the terms it was saved with, so changing your terms never changes an invoice or quote you already issued. When a client accepts a quote, Frilensa records which version of the terms they saw.
+
+## [4.76.0] - 2026-12-13
+
+### Added
+- Packages can have a fixed price (in each currency you use, such as FJD and AUD) instead of adding up their items. The quote or invoice still lists every item, with the difference as a "Package discount" line.
+- A package can say what one unit is (for example "shoot day"). Selling 3 multiplies every item in it by 3.
+- Quote templates: save the quote you are writing as a template (items, packages, valid-until days, notes) and start new quotes from it. A template can also carry a deposit percentage, payment terms and a kit list, which are written into the quote's notes.
+- Starter packages for a sound recordist (Documentary Sound Day, Documentary Sound Day Marine, Travel Day), offered on a review screen only when the items they are made from are already in your catalogue. They are priced by those items (Fiji prices from your base rates, International prices from your International production rates). Nothing is added until you press Confirm.
+- When a package is added to a quote in another currency, each item uses its own price from your rate conditions in that currency where there is one, and you are told if a price had to be converted.
+
+### Changed
+- Editing a package or a template never changes a quote or invoice already made from it.
+
 ## [4.75.0] - 2026-12-13
 
 ### Added

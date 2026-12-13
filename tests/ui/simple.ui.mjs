@@ -193,6 +193,30 @@ await check('Catalogue review: suggestions are only proposals until Confirm, the
   assert.ok((d.userProfile.catalogueRules || []).some(r => r.word === 'boom' && r.kind === 'product'), 'the rule is remembered');
 });
 
+await check('Starter packages and VAT codes: both are reviews that save nothing until Confirm', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=starter');
+  await page.getByTestId('starter-packages-btn').click();
+  await page.getByTestId('starter-rows').waitFor();
+  const text = await page.getByTestId('starter-rows').innerText();
+  assert.match(text, /Documentary Sound Day/); assert.match(text, /Travel Day/);
+  assert.match(text, /Needs these items/, 'the marine package says what is missing');
+  const n = (await data(page)).services.length;
+  await page.getByTestId('starter-confirm').click();
+  const d = await data(page);
+  assert.equal(d.services.length, n + 2, 'only the two packages that can be made are added');
+  assert.equal(d.services.find(s => s.name === 'Documentary Sound Day').rate, 900, 'priced by its items');
+  assert.ok(d.services.every(s => ['rec', 'kit', 'trv', 'exp'].includes(s.id) ? s.rate > 0 : true));
+  // VAT codes: the "No VAT" item is only a suggestion until Confirm
+  await page.getByTestId('review-vat-codes').click();
+  await page.getByTestId('review-rows').waitFor();
+  assert.equal((await data(page)).services.find(s => s.id === 'exp').vatCode, undefined, 'opening the review changes nothing');
+  await page.getByRole('combobox', { name: /VAT code for Export edit/ }).selectOption('exempt');
+  await page.getByTestId('vat-review-confirm').click();
+  const after = await data(page);
+  const e = after.services.find(s => s.id === 'exp');
+  assert.equal(e.vatCode, 'exempt'); assert.equal(e.isTaxable, false); assert.equal(e.rate, 800, 'price untouched');
+});
+
 await check('Catalogue import: a CSV is read into a review, then added on Confirm', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
   await page.getByTestId('import-catalogue').click();
