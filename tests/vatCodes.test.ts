@@ -1,6 +1,6 @@
 // VAT codes (round 5, item 23): the code decides which line of the VAT return a sale sits on, and never changes an amount.
 import assert from "node:assert/strict";
-import { docVatCode, docFieldsForCode, conditionVatCode, serviceVatCode, vatCodeProposals, vatCodeReview, applyVatCodes, suggestCode, markVatMissed, vatCodePreview } from "../src/lib/vatCodes";
+import { docVatCode, docFieldsForCode, conditionVatCode, serviceVatCode, vatCodeProposals, vatCodeReview, applyVatCodes, suggestCode, markVatMissed, vatCodePreview, docCodeChangeEntries } from "../src/lib/vatCodes";
 import { docInFiledPeriod, filedReason, vatCodeChangeRefusal } from "../src/lib/vatFilings";
 import { computeVatReturn } from "../src/lib/vatReturn";
 import { buildJournal, balances } from "../src/lib/journal";
@@ -213,4 +213,13 @@ assert.equal(vatCodePreview(pv as any, bad as any, ["P1"], "b1")[0].netVatMoved,
 const pp = books([taxOff("PP", { issueDate: "2026-03-30", status: "paid", payments: [{ id: "p", date: "2026-04-05", amount: 1000, method: "Bank" }] })]);
 assert.deepEqual(vatCodePreview(pp as any, applyVatCodes(pp, { PP: "exempt" }) as any, ["PP"], "b1", "payments").map(r => r.from), ["2026-04-01"]);
 assert.deepEqual(vatCodePreview(pp as any, applyVatCodes(pp, { PP: "exempt" }) as any, ["PP"], "b1", "invoice").map(r => r.from), ["2026-03-01"]);
+// editor changes on an issued sale are logged (who, when, doc, old, new, screen); drafts and unchanged saves are not
+const ed = taxOff("ED", { vatCode: "zero_rated" } as any) as any;
+const edNew = { ...ed, vatCode: "exempt", items: (ed.items || []).map((it: any, i: number) => i === 0 ? { ...it, vatCode: "out_of_scope" } : it) };
+const edLogs = docCodeChangeEntries(ed, edNew, { by: "me", screen: "Document editor" });
+assert.equal(edLogs.length, (ed.items || []).length ? 2 : 1);
+assert.ok(edLogs.every(l => l.metadata.audit === "vat_code" && l.metadata.screen === "Document editor" && l.metadata.who === "me"));
+assert.equal(edLogs[0].metadata.from, "Zero-rated (0%)"); assert.equal(edLogs[0].metadata.to, "Exempt");
+assert.deepEqual(docCodeChangeEntries(ed, ed), []);
+assert.deepEqual(docCodeChangeEntries({ ...ed, status: "draft" }, edNew), []);
 console.log("vatCodes ok");

@@ -259,6 +259,22 @@ export function markVatMissed<T extends Pick<CRMData, 'services' | 'businesses'>
   };
 }
 
+/**
+ * Audit entries for code changes made in the document editor on an ISSUED sale (drafts and quotes aren't logged): the document's own code and each
+ * line's code, old → new. Returns [] when nothing changed.
+ */
+export function docCodeChangeEntries(oldDoc: CRMDocument | undefined, newDoc: CRMDocument, ctx: VatCodeLogContext = {}) {
+  if (!oldDoc || oldDoc.status === 'draft' || !DOC_TYPES_WITH_VAT.includes(oldDoc.type)) return [];
+  const out: ReturnType<typeof logEntry>[] = [];
+  const kind = oldDoc.type === 'receipt' ? 'receipt' : 'invoice';
+  if ((oldDoc.vatCode || '') !== (newDoc.vatCode || '')) out.push(logEntry('code', oldDoc.documentNumber, oldDoc.id, codeName(oldDoc.vatCode), codeName(newDoc.vatCode), ctx, kind));
+  (newDoc.items || []).forEach((it, i) => {
+    const before = (oldDoc.items || []).find(o => o.id === it.id) || (oldDoc.items || [])[i];
+    if ((before?.vatCode || '') !== (it.vatCode || '')) out.push(logEntry('code', `${oldDoc.documentNumber} line ${i + 1}`, oldDoc.id, codeName(before?.vatCode), codeName(it.vatCode), ctx, kind));
+  });
+  return out;
+}
+
 // ---- Per-line codes on a printed document ----
 
 export const VAT_CODE_LETTER: Record<VatCode, string> = { standard: 'S', zero_rated: 'Z', exempt: 'E', out_of_scope: 'O' };

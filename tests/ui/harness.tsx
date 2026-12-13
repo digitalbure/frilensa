@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
+import { registerConfirmHost } from '../../src/lib/appConfirm';
+// No dialog is drawn here: every question is answered yes, so editor flows that ask first can be tested.
+registerConfirmHost(req => req.resolve(true));
 import BooksHealthCard from '../../src/components/BooksHealthCard';
 import InvoicePaymentsModal from '../../src/components/InvoicePaymentsModal';
 import LedgerEditModal from '../../src/components/LedgerEditModal';

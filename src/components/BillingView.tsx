@@ -44,7 +44,7 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
-import { docVatCode, conditionVatCode, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
+import { docVatCode, conditionVatCode, isVatCode, suggestCode, docCodeChangeEntries, LOCAL_SALE_HINT, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
 import { vatCodeChangeRefusal } from '../lib/vatFilings';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
@@ -120,6 +120,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // Document Creator/Editor modal state
   const [showEditor, setShowEditor] = useState(false);
   const [editingDoc, setEditingDoc] = useState<CRMDocument | null>(null);
+  // The stored copy of the document being edited: changes made while the editor is open ("VAT was missed") live here, not in the copy loaded when it opened.
+  const liveEditingDoc = editingDoc ? data.documents.find(d => d.id === editingDoc.id) || editingDoc : null;
 
   // Document Cancellation Modal state
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -174,7 +176,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Tax Component ON / OFF Toggle
   const [isTaxExempt, setIsTaxExempt] = useState(false);
-  const [exemptCode, setExemptCode] = useState<VatCode>('exempt'); // which code applies while tax is off
+  const [exemptCode, setExemptCode] = useState<VatCode | ''>(''); // which code applies while tax is off; '' = not chosen yet (no default for a local sale)
   const [perLineVat, setPerLineVat] = useState(false); // "Different VAT per line": each line may carry its own code, the document's code is the default
 
   // New Item Temporary Input in Document Builder
@@ -322,7 +324,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setPaymentMethod('Bank Transfer');
     setDocStatus(type === 'receipt' || type === 'credit_note' ? 'paid' : 'draft');
     setIsTaxExempt(data.userProfile.enableTax === false);
-    setExemptCode('exempt');
+    setExemptCode('');
     setPerLineVat(false);
     
     // Reset item picker
@@ -398,7 +400,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setDocStatus(doc.status);
     const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
     setIsTaxExempt(taxState.exempt);
-    setExemptCode(docVatCode(doc) === 'standard' ? 'exempt' : docVatCode(doc));
+    // A document made with tax off and no code stays uncoded: opening and saving it must not pick Exempt for the owner.
+    setExemptCode(isVatCode(doc.vatCode) && doc.vatCode !== 'standard' ? doc.vatCode : '');
     setPerLineVat(doc.items.some(it => !!it.vatCode));
     setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
@@ -913,9 +916,11 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
     if (condition?.noVat && !isTaxExempt) {
       setIsTaxExempt(true);
-      const cc = conditionVatCode(condition);
-      setExemptCode(cc === 'standard' ? 'zero_rated' : cc);
-      notes.push(`${condition.name} is ${VAT_CODE_LABEL[cc === 'standard' ? 'zero_rated' : cc].toLowerCase()}, so VAT is off for this ${docType}.`);
+      // A saved code is used; an old "No VAT" tick box becomes Zero-rated only with an overseas signal, otherwise it is left for the owner to choose.
+      const saved = isVatCode(condition.vatCode) && condition.vatCode !== 'standard' ? condition.vatCode : null;
+      const cc: VatCode | '' = saved || suggestCode(`${condition.name} ${condition.description || ''}`, condition.currency || priced.currency, data.userProfile.defaultCurrency || 'FJD').code || '';
+      setExemptCode(cc);
+      notes.push(cc ? `${condition.name} is ${VAT_CODE_LABEL[cc].toLowerCase()}, so VAT is off for this ${docType}.` : `${condition.name} has no VAT, so VAT is off for this ${docType}. Choose its VAT code.`);
     }
     if (priced.parts.length) notes.push(partsLabel(priced.parts, priced.currency));
     setItemRate(rate);
@@ -1176,8 +1181,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       projectId: docProjectId || undefined,
       terms: termsForSave(editingDoc, snapshotTerms(activeBusiness, docType, items, activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : undefined)),
       isTaxExempt: codeLocked ? editingDoc!.isTaxExempt : isTaxExempt || data.userProfile.enableTax === false,
-      ...(codeLocked ? (editingDoc!.vatCode ? { vatCode: editingDoc!.vatCode } : {}) : (isTaxExempt || data.userProfile.enableTax === false) ? { vatCode: exemptCode } : {}),
-      ...(editingDoc?.vatMissed ? { vatMissed: editingDoc.vatMissed } : {}),
+      ...(codeLocked ? (editingDoc!.vatCode ? { vatCode: editingDoc!.vatCode } : {}) : (isTaxExempt || data.userProfile.enableTax === false) && exemptCode ? { vatCode: exemptCode } : {}),
+      ...(liveEditingDoc?.vatMissed ? { vatMissed: liveEditingDoc.vatMissed } : {}),
       cancelledAt: editingDoc?.cancelledAt,
       cancellationReason: editingDoc?.cancellationReason,
       cancelledBy: editingDoc?.cancelledBy,
@@ -1205,10 +1210,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       updatedDocs = [savedPayload, ...data.documents];
     }
 
+    const codeLog = editingDoc && liveEditingDoc ? docCodeChangeEntries(liveEditingDoc, savedPayload, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }) : [];
     onUpdateData({
       ...data,
       documents: updatedDocs,
-      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items)
+      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items),
+      ...(codeLog.length ? { activityLogs: [...codeLog, ...(data.activityLogs || [])].slice(0, 500) } : {})
     });
 
     clearDraft(auth.currentUser?.uid, `doc-new-${docType}`);
@@ -2874,15 +2881,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </div>
                         <div className="flex items-center gap-2">
                           {perLineVat && !isReimbursement(it) && (() => {
-                            const eff: VatCode = it.vatCode || (isTaxExempt ? exemptCode : 'standard');
+                            const eff: VatCode | '' = it.vatCode || (isTaxExempt ? exemptCode : 'standard');
                             const fixed = codeLocked || (issuedEditing && eff === 'standard');
                             const opts: VatCode[] = isTaxExempt || issuedEditing ? ['zero_rated', 'exempt', 'out_of_scope'] : ['standard', 'zero_rated', 'exempt', 'out_of_scope'];
                             return (
                               <select data-testid="line-vat-code" aria-label={`VAT code for ${it.name}`} value={eff} disabled={fixed}
-                                title={fixed && !codeLocked ? 'VAT is charged on this line. To add or remove VAT on an issued document, use "VAT was missed".' : VAT_CODE_HINT[eff]}
+                                title={fixed && !codeLocked ? 'VAT is charged on this line. To add or remove VAT on an issued document, use "VAT was missed".' : eff ? VAT_CODE_HINT[eff] : LOCAL_SALE_HINT}
                                 onChange={e => setItems(items.map(x => x.id === it.id ? { ...x, vatCode: e.target.value as VatCode } : x))}
                                 className="bg-white border border-slate-200 rounded px-1 py-0.5 text-[11px] font-semibold text-slate-700 max-w-[7.5rem]">
-                                {(fixed && !opts.includes(eff) ? [eff, ...opts] : opts).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                                {eff === '' && <option value="">Same as the document</option>}
+                                {(fixed && eff && !opts.includes(eff) ? [eff, ...opts] : opts).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
                               </select>
                             );
                           })()}
@@ -2927,7 +2935,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     {/* Tax ON / OFF Switch */}
                     <button
                       type="button"
-                      onClick={() => setIsTaxExempt(!isTaxExempt)}
+                      onClick={() => { if (!isTaxExempt && !exemptCode) setExemptCode(suggestCode('', docCurrency, data.userProfile.defaultCurrency || 'FJD').code || ''); setIsTaxExempt(!isTaxExempt); }}
                       disabled={codeLocked}
                       className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
@@ -2964,7 +2972,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     </label>
                     <span className="text-slate-500">{perLineVat ? 'VAT is worked out on Standard lines only. The code above is the default for every line.' : 'One code for the whole document.'}</span>
                     {issuedEditing && !codeLocked && editingDoc && editingDoc.type !== 'quote' && (
-                      editingDoc.vatMissed
+                      liveEditingDoc?.vatMissed
                         ? <span className="font-bold text-amber-800" data-testid="vat-missed-flag">Marked: {MISSED_LABEL}</span>
                         : <button type="button" data-testid="vat-missed-btn" title={MISSED_HINT} className="font-bold text-amber-800 underline cursor-pointer"
                             onClick={async () => {
@@ -2984,13 +2992,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         data-testid="doc-vat-code"
                         value={exemptCode}
                         disabled={codeLocked}
-                        onChange={e => setExemptCode(e.target.value as VatCode)}
+                        onChange={e => setExemptCode(e.target.value as VatCode | '')}
                         className="bg-white border border-amber-300 rounded px-1.5 py-0.5 text-xs font-bold text-amber-900"
-                        title={VAT_CODE_HINT[exemptCode]}
+                        title={exemptCode ? VAT_CODE_HINT[exemptCode] : LOCAL_SALE_HINT}
                       >
+                        <option value="">Choose</option>
                         {(['zero_rated', 'exempt', 'out_of_scope'] as VatCode[]).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
                       </select>
-                      <span>No VAT or other taxes will be added. {VAT_CODE_HINT[exemptCode]}.</span>
+                      <span>No VAT or other taxes will be added. {exemptCode ? `${VAT_CODE_HINT[exemptCode]}.` : <span data-testid="doc-vat-hint">{LOCAL_SALE_HINT}</span>}</span>
                     </div>
                     <button
                       type="button"

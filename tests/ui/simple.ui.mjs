@@ -288,6 +288,21 @@ await check('Editor: the VAT code is read-only on an issued invoice in a filed p
   await page.getByTestId('line-vat-code').first().waitFor();
 });
 
+await check('Editor: saving an uncoded local invoice keeps it uncoded, and "VAT was missed" survives the save', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
+  await page.getByRole('button', { name: 'Edit INV-LOCAL' }).click();
+  await page.getByTestId('doc-vat-code').waitFor();
+  assert.equal(await page.getByTestId('doc-vat-code').inputValue(), '', 'no code is picked for the owner');
+  assert.match(await page.getByTestId('doc-vat-hint').innerText(), /Most local sales/);
+  await page.getByTestId('vat-missed-btn').click();
+  await page.getByTestId('vat-missed-flag').waitFor();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(400);
+  const d = (await data(page)).documents.find(x => x.documentNumber === 'INV-LOCAL');
+  assert.equal(d.vatCode, undefined, 'saving did not make it Exempt');
+  assert.ok(d.vatMissed, 'the flag was kept');
+});
+
 await check('Mixed VAT per line: the editor works out VAT on Standard lines only and agrees with the VAT return', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
   await page.getByRole('button', { name: 'Edit INV-MIX' }).click();
