@@ -13,6 +13,7 @@ import { lineTotals, reimbursementLines, linkBilledExpenses, isReimbursement } f
 import { documentDefaults } from "../src/lib/documentTerms";
 import type { ActivityLog, Client, CRMData, CRMDocument, ExpenseRecord, ProductService } from "../src/types";
 import { gearLink } from "../src/lib/gearSync";
+import { docVatCode, lineVatCode } from "../src/lib/vatCodes";
 import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/documentPayments";
 import { recordPayment } from "../src/lib/payments";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
@@ -76,7 +77,11 @@ export function documentView(d: CRMDocument, data: CRMData, today: string) {
     issueDate: d.issueDate,
     dueDate: d.dueDate || null,
     currency: d.currency || homeCurrency(data),
+    // The code each line counts under (its own, otherwise the document's) and the document's code; VAT is charged on Standard lines only.
+    vatCode: docVatCode(d),
+    vatMissed: d.vatMissed ? true : false,
     items: d.items.map(it => ({ name: it.name, description: it.description || null, quantity: it.quantity, rate: it.rate, total: it.total,
+      vatCode: lineVatCode(d, it),
       ...(it.itemId ? { serviceId: it.itemId, gear: gearLink((data.services || []).find(x => x.id === it.itemId)) } : {}),
       ...(isReimbursement(it) ? { reimbursable: true, vatCharged: it.taxable === true, hasReceipt: Boolean(it.receiptFileId) } : {}) })),
     subtotal: d.subtotal,
@@ -197,6 +202,7 @@ const item = z.object({
   quantity: z.number().finite().positive().max(1_000_000),
   rate: money.optional().describe("Default: the service's rate. Required for a line without serviceId or gear"),
   serviceId: id.optional().describe("A service on your rate card; the line is linked to it"),
+  vatCode: z.enum(["standard", "zero_rated", "exempt", "out_of_scope"]).optional().describe("This line's VAT code. Default: Standard. Only Standard lines carry VAT; the others sit on their own line of the VAT return. Drafts only: a document's codes can't be changed here once it exists"),
   gear: gearRef.optional().describe("Synced gear ({ source, externalId }); the line is linked to its day-rate service")
 }).strict();
 
@@ -551,14 +557,15 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
         return {
           id: `item-${i}-${crypto.randomBytes(3).toString("hex")}`,
           name, description: it.description ?? (svc?.description || undefined), quantity: it.quantity, rate, total: round2(it.quantity * rate),
-          ...(svc ? { itemId: svc.id, unit: svc.unit, itemType: svc.itemType } : {})
+          ...(svc ? { itemId: svc.id, unit: svc.unit, itemType: svc.itemType } : {}),
+          ...(it.vatCode ? { vatCode: it.vatCode } : {})
         };
       }),
       ...reimbursementLines(billable, { markupPercent: q.markupPercent || 0, chargeVat: Boolean(q.chargeVatOnExpenses) })
     ];
-    const { subtotal, taxableBase } = lineTotals(items);
+    const { subtotal, vatBase } = lineTotals(items);
     const vatRate = q.vatRate ?? (data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5));
-    const vatAmount = round2(taxableBase * vatRate / 100);
+    const vatAmount = round2(vatBase * vatRate / 100);
     const now = new Date().toISOString();
     const defaults = documentDefaults(business, q.type, issueDate);
     const doc: CRMDocument = {

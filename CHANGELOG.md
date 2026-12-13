@@ -19,6 +19,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.78.0] - 2026-12-13
+
+### Added
+- Different VAT per line: an invoice, quote or receipt can have a VAT code on each line (Standard, Zero-rated, Exempt or Out of scope) with a "Different VAT per line" switch in the editor. The document's code is the default for every line. VAT is charged on Standard lines only, a discount is shared across the lines, and the VAT return shows each code on its own line, so a crew day (Standard) and an overseas pass-through (Zero-rated) can sit on one invoice. Documents with no line codes give exactly the same figures as before.
+- On a document with more than one code, the PDF shows a small letter beside each line (S, Z, E, O) and a VAT summary by code above the total.
+- Cash takings can be zero-rated, exempt or out of scope as well as Standard.
+- "VAT was missed": a fourth choice on the VAT code review (and a button in the document editor) for an issued sale where VAT should have been charged. It recodes nothing and changes no amount. The sale goes on a "VAT was missed" list on the VAT return page and into Books health, as a reminder that the fix is a credit note and a corrected invoice, which you make yourself. Frilensa never makes them, and never emails the client.
+- The VAT code review shows, before you press Confirm, what your choices do to each VAT period: zero-rated, exempt, out-of-scope, not-yet-coded, total sales and net VAT, before and after. Net VAT must not move; if it would, Confirm is blocked.
+- Every VAT code you confirm is written to the activity log: who, when, which document, the old and new code, and the screen.
+- The API and MCP tools: a draft's lines accept a `vatCode`; `get_document` shows each line's code; `get_vat_return` describes the zero-rated, exempt, out-of-scope and not-yet-coded figures.
+
+### Changed
+- VAT codes now respect the VAT periods you have marked as filed, not only 2025. A sale in a filed month or quarter (by its issue date or any payment date) is left off the review screen (with a note saying how many are hidden), can't be recoded in the editor, and its code is read-only with a note. To change one, reopen the period on the VAT return page ("Reopen this period"); 2025 stays locked either way.
+- The review no longer pre-selects Exempt for local sales. Zero-rated is suggested only when something points overseas (another currency or an overseas client); otherwise the row says "Choose", with a reminder that most local sales by a VAT-registered business are Standard and Exempt is only for supplies the VAT law lists. Confirm waits until every row you included has a choice.
+- Issued documents can't be made Standard on the review screen, because that would change a total your client already has.
+
 ## [4.77.0] - 2026-12-13
 
 ### Added

@@ -67,7 +67,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
   server.registerTool("get_document", {
     title: "Document details",
-    description: "One quote, invoice, receipt or credit note by id or number (e.g. INV-2026-1004), with line items, balance due and its online link.",
+    description: "One quote, invoice, receipt or credit note by id or number (e.g. INV-2026-1004), with line items (each with the VAT code it counts under), balance due and its online link.",
     inputSchema: { documentId: z.string().min(1).describe("Document id or number") }, annotations: readOnly
   }, ({ documentId }) => run(() => api.getDocument(uid, documentId)));
 
@@ -133,7 +133,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
   server.registerTool("get_vat_return", {
     title: "VAT return",
-    description: "Figures for a VAT return in the home currency: standard-rated and zero-rated sales, output VAT, credit notes, purchases with claimable VAT, input VAT and net VAT payable or refundable, with warnings to check before filing. Choose a standard period (default last month) or from/to dates, and invoice or payments basis.",
+    description: "Figures for a VAT return in the home currency: standard-rated sales, zero-rated, exempt and out-of-scope sales (out of scope is a memo, left off the return) and sales not yet given a code (uncoded), output VAT, credit notes, purchases with claimable VAT, input VAT and net VAT payable or refundable, with warnings to check before filing. Choose a standard period (default last month) or from/to dates, and invoice or payments basis.",
     inputSchema: api.vatReturnInput, annotations: readOnly
   }, args => run(() => api.getVatReturn(uid, args)));
 
@@ -148,7 +148,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
     server.registerTool("create_draft_document", {
       title: "Create a draft quote or invoice",
-      description: "Creates a DRAFT quote or invoice for an existing client, numbered in the business's series, with VAT worked out from your VAT setting unless vatRate is given. Invoices can include expenses marked to bill to that client (expenseIds) as reimbursable lines, passed on without VAT unless chargeVatOnExpenses is set; their receipts are shown to the client. Lines can name a service (serviceId) or synced gear (gear: { source, externalId }) to use its name and rate. With source { app, reference }, the same app + reference + type returns the existing document instead of a new one. Drafts aren't visible to the client until the user sends them from Frilensa (appUrl opens it there).",
+      description: "Creates a DRAFT quote or invoice for an existing client, numbered in the business's series, with VAT worked out from your VAT setting unless vatRate is given. Invoices can include expenses marked to bill to that client (expenseIds) as reimbursable lines, passed on without VAT unless chargeVatOnExpenses is set; their receipts are shown to the client. Each line may carry its own vatCode (standard, zero_rated, exempt or out_of_scope; default standard): VAT is charged on Standard lines only, and codes can be set on drafts only. Lines can name a service (serviceId) or synced gear (gear: { source, externalId }) to use its name and rate. With source { app, reference }, the same app + reference + type returns the existing document instead of a new one. Drafts aren't visible to the client until the user sends them from Frilensa (appUrl opens it there).",
       inputSchema: api.createDraftInput, annotations: write
     }, args => run(() => api.createDraftDocument(uid, key.name, args)));
 

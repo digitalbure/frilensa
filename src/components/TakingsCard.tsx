@@ -6,6 +6,7 @@ import { TAKINGS_METHODS, takingsEntry, takingsSummary, vatIncluded } from '../l
 import AccountSelect from './AccountSelect';
 import { trackAction } from '../lib/analytics';
 import { appConfirm } from '../lib/appConfirm';
+import { VAT_CODES, VAT_CODE_LABEL, type VatCode } from '../lib/vatCodes';
 
 // Home: takings, the cash, card and mobile money sales you didn't invoice (a market day, a canteen till).
 
@@ -59,12 +60,13 @@ function TakingsForm({ data, onCancel, onSave }: { data: CRMData; onCancel: () =
   const [note, setNote] = useState('');
   const [withVat, setWithVat] = useState(charges);
   const [accountId, setAccountId] = useState('');
+  const [vatCode, setVatCode] = useState<VatCode>('standard');
   const [problem, setProblem] = useState('');
   const n = Number(amount) || 0;
   const input = 'w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-sm text-slate-900 focus:outline-none focus:border-slate-900';
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const t = takingsEntry({ date, amount: n, method, note, vatIncluded: withVat, accountId, businessId: data.activeBusinessId }, data);
+    const t = takingsEntry({ date, amount: n, method, note, vatIncluded: withVat, vatCode, accountId, businessId: data.activeBusinessId }, data);
     if (typeof t === 'string') return setProblem(t);
     onSave(t);
   };
@@ -85,6 +87,14 @@ function TakingsForm({ data, onCancel, onSave }: { data: CRMData; onCancel: () =
           <div className="col-span-2"><AccountSelect data={data} businessId={data.activeBusinessId} method={method} value={accountId} onChange={setAccountId} label="Into account" id="tk-account" /></div>
         </div>
         {charges && (
+          <div className="flex items-center gap-2 text-xs">
+            <label htmlFor="tk-vat-code" className="font-semibold text-slate-600">VAT code</label>
+            <select id="tk-vat-code" data-testid="takings-vat-code" className="border border-slate-300 rounded-lg py-1 px-2 text-xs" value={vatCode} onChange={e => setVatCode(e.target.value as VatCode)}>
+              {VAT_CODES.map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+            </select>
+          </div>
+        )}
+        {charges && vatCode === 'standard' && (
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withVat} onChange={e => setWithVat(e.target.checked)} />
             Includes VAT{withVat && n > 0 ? ` (${fmt(vatIncluded(n, data))})` : ''}</label>
         )}

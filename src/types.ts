@@ -505,6 +505,7 @@ export interface DocumentItem {
   expenseId?: string;       // the expense this line recovers
   costAmount?: number;      // what the expense cost; total minus this is markup
   taxable?: boolean;        // reimbursement lines only: charge VAT on this line (default no)
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // this line's own VAT code; absent = the document's code. Only Standard lines carry VAT (lib/vatCodes.ts)
   receiptFileId?: string;   // receipt shown to the client (server-stored file)
   receiptFileName?: string;
 }
@@ -569,6 +570,7 @@ export interface CRMDocument {
   vatAmount: number;
   isTaxExempt?: boolean; // Toggle to turn off tax component completely
   vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // How VAT applies to the whole document (see lib/vatCodes.ts); absent = worked out from isTaxExempt and the VAT charged
+  vatMissed?: { at: string; by?: string }; // The owner marked "VAT was missed" on this issued document: no number changes; the fix is a credit note and a corrected invoice, made by hand
   appliedTaxes?: AppliedChargeItem[]; // itemized taxes (VAT, ECAL, STT, Levies)
   taxBreakdown?: Array<{ name: string; amount: number; rate?: number }>; // Compatibility tax breakdown
   appliedFees?: AppliedChargeItem[]; // itemized fees (Handling, Service Fee, Processing)

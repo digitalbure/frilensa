@@ -44,7 +44,8 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
-import { docVatCode, conditionVatCode, VAT_CODE_LABEL, VAT_CODE_HINT, type VatCode } from '../lib/vatCodes';
+import { docVatCode, conditionVatCode, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
+import { vatCodeChangeRefusal } from '../lib/vatFilings';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
@@ -157,6 +158,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     ? list.map(it => it.id === draftLine.id ? draftLine : it)
     : list;
   const liveItems = useMemo(() => withDraft(items), [items, draftLine, editingLineId]);
+  // VAT codes on an issued document: read-only in a VAT period marked filed (or before 2026); never able to add or remove VAT on a total the client already has.
+  const issuedEditing = !!editingDoc && editingDoc.status !== 'draft';
+  const codeRefusal = editingDoc ? vatCodeChangeRefusal(data, editingDoc) : null;
+  const codeLocked = !!codeRefusal;
   // Opening, closing or switching a document or retainer ends any line edit.
   useEffect(() => { stopEditingLine(); }, [showEditor, showRetainerEditor, editingDoc, editingRetainer]);
   const [showExpensePicker, setShowExpensePicker] = useState(false);
@@ -170,6 +175,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // Tax Component ON / OFF Toggle
   const [isTaxExempt, setIsTaxExempt] = useState(false);
   const [exemptCode, setExemptCode] = useState<VatCode>('exempt'); // which code applies while tax is off
+  const [perLineVat, setPerLineVat] = useState(false); // "Different VAT per line": each line may carry its own code, the document's code is the default
 
   // New Item Temporary Input in Document Builder
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
@@ -317,6 +323,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setDocStatus(type === 'receipt' || type === 'credit_note' ? 'paid' : 'draft');
     setIsTaxExempt(data.userProfile.enableTax === false);
     setExemptCode('exempt');
+    setPerLineVat(false);
     
     // Reset item picker
     setSelectedCatalogItemId('');
@@ -392,6 +399,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
     setIsTaxExempt(taxState.exempt);
     setExemptCode(docVatCode(doc) === 'standard' ? 'exempt' : docVatCode(doc));
+    setPerLineVat(doc.items.some(it => !!it.vatCode));
     setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
     if (doc.appliedFees && doc.appliedFees.length > 0) {
@@ -1010,11 +1018,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const items = liveItems;
     const subtotal = cents(items.reduce((acc, curr) => acc + curr.total, 0));
     // Reimbursable expenses are passed on without VAT or fees unless the line is marked taxable.
-    const { taxableBase: lineTaxableBase, reimbursementsNoVat } = lineTotals(items);
+    const { taxableBase: lineTaxableBase, vatBase: lineVatBase, reimbursementsNoVat } = lineTotals(items);
     // A discount before tax lowers what taxes and percentage fees are charged on.
     const discountRule = (docType === 'quote' || docType === 'invoice' || docType === 'receipt') ? cleanDiscount({ ...discountDraft, value: Number(discountDraft.value) }) : null;
     const before = beforeTaxDiscount(discountRule, subtotal);
     const taxableBase = cents(lineTaxableBase * before.factor);
+    const vatBase = cents(lineVatBase * before.factor); // lines with a non-Standard code of their own carry no VAT
     // After-tax discount and rounding come last, on the taxed total.
     const finish = (taxedTotal: number) => {
       const afterAmount = afterTaxDiscount(discountRule, taxedTotal);
@@ -1075,7 +1084,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         // If this is standard VAT, ensure rate matches userProfile's default VAT rate
         const isVat = tax.id === 'ptax-1' || tax.category === 'vat' || tax.name.toLowerCase().includes('vat');
         const effectiveRate = isVat ? (data.userProfile.defaultVatRate ?? tax.rate ?? 12.5) : tax.rate;
-        const amount = cents(tax.rateType === 'flat' ? effectiveRate : taxableBase * (effectiveRate / 100));
+        const amount = cents(tax.rateType === 'flat' ? effectiveRate : (isVat ? vatBase : taxableBase) * (effectiveRate / 100));
         appliedTaxes.push({
           id: tax.id,
           name: isVat ? `Fiji VAT (${effectiveRate}%)` : tax.name,
@@ -1092,7 +1101,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           type: 'tax',
           rate,
           rateType: 'percentage',
-          amount: cents(taxableBase * (rate / 100))
+          amount: cents(vatBase * (rate / 100))
         });
       }
     });
@@ -1102,7 +1111,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Primary Fiji VAT rate & amount
     const vatTax = appliedTaxes.find(t => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat'));
     const vatRate = vatTax ? vatTax.rate : (data.userProfile.defaultVatRate ?? 12.5);
-    const vatAmount = vatTax ? vatTax.amount : cents(taxableBase * (vatRate / 100));
+    const vatAmount = vatTax ? vatTax.amount : cents(vatBase * (vatRate / 100));
 
     return {
       subtotal,
@@ -1166,8 +1175,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
       terms: termsForSave(editingDoc, snapshotTerms(activeBusiness, docType, items, activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : undefined)),
-      isTaxExempt: isTaxExempt || data.userProfile.enableTax === false,
-      ...((isTaxExempt || data.userProfile.enableTax === false) ? { vatCode: exemptCode } : {}),
+      isTaxExempt: codeLocked ? editingDoc!.isTaxExempt : isTaxExempt || data.userProfile.enableTax === false,
+      ...(codeLocked ? (editingDoc!.vatCode ? { vatCode: editingDoc!.vatCode } : {}) : (isTaxExempt || data.userProfile.enableTax === false) ? { vatCode: exemptCode } : {}),
+      ...(editingDoc?.vatMissed ? { vatMissed: editingDoc.vatMissed } : {}),
       cancelledAt: editingDoc?.cancelledAt,
       cancellationReason: editingDoc?.cancellationReason,
       cancelledBy: editingDoc?.cancelledBy,
@@ -2863,6 +2873,19 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {perLineVat && !isReimbursement(it) && (() => {
+                            const eff: VatCode = it.vatCode || (isTaxExempt ? exemptCode : 'standard');
+                            const fixed = codeLocked || (issuedEditing && eff === 'standard');
+                            const opts: VatCode[] = isTaxExempt || issuedEditing ? ['zero_rated', 'exempt', 'out_of_scope'] : ['standard', 'zero_rated', 'exempt', 'out_of_scope'];
+                            return (
+                              <select data-testid="line-vat-code" aria-label={`VAT code for ${it.name}`} value={eff} disabled={fixed}
+                                title={fixed && !codeLocked ? 'VAT is charged on this line. To add or remove VAT on an issued document, use "VAT was missed".' : VAT_CODE_HINT[eff]}
+                                onChange={e => setItems(items.map(x => x.id === it.id ? { ...x, vatCode: e.target.value as VatCode } : x))}
+                                className="bg-white border border-slate-200 rounded px-1 py-0.5 text-[11px] font-semibold text-slate-700 max-w-[7.5rem]">
+                                {(fixed && !opts.includes(eff) ? [eff, ...opts] : opts).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                              </select>
+                            );
+                          })()}
                           <span className="font-bold text-slate-700 num shrink-0">
                             {formatMoney(it.total, docCurrency)}
                           </span>
@@ -2905,6 +2928,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <button
                       type="button"
                       onClick={() => setIsTaxExempt(!isTaxExempt)}
+                      disabled={codeLocked}
                       className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/60'
@@ -2927,6 +2951,30 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </div>
                 </div>
 
+                {codeLocked && (
+                  <p className="p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-700" role="note" data-testid="vat-code-locked">{codeRefusal}</p>
+                )}
+                {(
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" data-testid="per-line-vat" checked={perLineVat}
+                        disabled={codeLocked || (issuedEditing && perLineVat && items.some(it => !!it.vatCode))}
+                        onChange={e => { setPerLineVat(e.target.checked); if (!e.target.checked) setItems(items.map(({ vatCode: _v, ...rest }) => rest)); }} />
+                      <span className="font-semibold">Different VAT per line</span>
+                    </label>
+                    <span className="text-slate-500">{perLineVat ? 'VAT is worked out on Standard lines only. The code above is the default for every line.' : 'One code for the whole document.'}</span>
+                    {issuedEditing && !codeLocked && editingDoc && editingDoc.type !== 'quote' && (
+                      editingDoc.vatMissed
+                        ? <span className="font-bold text-amber-800" data-testid="vat-missed-flag">Marked: {MISSED_LABEL}</span>
+                        : <button type="button" data-testid="vat-missed-btn" title={MISSED_HINT} className="font-bold text-amber-800 underline cursor-pointer"
+                            onClick={async () => {
+                              if (!(await appConfirm(`${MISSED_HINT} Mark this document?`, { confirmLabel: MISSED_LABEL, danger: false, title: MISSED_LABEL }))) return;
+                              onUpdateData(markVatMissed(data, editingDoc.id, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }));
+                            }}>{MISSED_LABEL}</button>
+                    )}
+                  </div>
+                )}
+
                 {/* Notice if tax is toggled OFF */}
                 {isTaxExempt && (
                   <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs text-amber-900">
@@ -2935,6 +2983,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <select
                         data-testid="doc-vat-code"
                         value={exemptCode}
+                        disabled={codeLocked}
                         onChange={e => setExemptCode(e.target.value as VatCode)}
                         className="bg-white border border-amber-300 rounded px-1.5 py-0.5 text-xs font-bold text-amber-900"
                         title={VAT_CODE_HINT[exemptCode]}

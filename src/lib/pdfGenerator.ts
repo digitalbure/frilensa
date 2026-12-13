@@ -9,6 +9,7 @@ import { adjustmentRows } from './documentAdjustments';
 import { chargeLabel } from './invoiceTotals';
 import { groupLines } from './catalogue';
 import { formatMoney } from './format';
+import { vatCodeSummary, lineVatCode, VAT_CODE_LETTER } from './vatCodes';
 
 export interface PdfExportOptions {
   includeBankDetails?: boolean;
@@ -488,6 +489,7 @@ export function generateDocumentPdf(
   const lastOfHeading = new Map<string, string>();
   for (const it of items) if (it.groupName) lastOfHeading.set(it.groupName, it.id);
 
+  const vatSummary = vatCodeSummary({ ...document, items });
   items.forEach((item) => {
     if (item.groupName && !drawnHeadings.has(item.groupName)) { drawnHeadings.add(item.groupName); drawHeading(item.groupName); }
     const rowStartY = currentY;
@@ -528,6 +530,13 @@ export function generateDocumentPdf(
     doc.setTextColor(slate800[0], slate800[1], slate800[2]);
     const totalFormatted = `${docCurrency} $${Number(item.total || ((item.quantity || 1) * (item.rate || 0))).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     doc.text(totalFormatted, pageWidth - margin, rowStartY, { align: 'right' });
+    // On a document whose lines sit under more than one VAT code, a small letter beside each line: S, Z, E or O.
+    if (vatSummary && item.kind !== 'reimbursement') {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(slate400[0], slate400[1], slate400[2]);
+      doc.text(VAT_CODE_LETTER[lineVatCode(document, item)], pageWidth - margin - 38, rowStartY, { align: 'right' });
+    }
 
     const rowTotalHeight = Math.max(rowTextOffset + 1.5, 9);
     currentY = rowStartY + rowTotalHeight;
@@ -639,6 +648,22 @@ export function generateDocumentPdf(
   }
 
   adjustments.filter(row => row.key !== 'discount_before').forEach(drawAdjustment);
+
+  // VAT summary by code, only when the lines sit under more than one code (S Standard, Z Zero-rated, E Exempt, O Out of scope).
+  if (vatSummary) {
+    const money2 = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    doc.text('VAT by code (lines before discounts):', totalsBoxX, totalsY);
+    totalsY += 3.4;
+    for (const row of vatSummary) {
+      doc.text(`${row.letter}  ${row.label.split(' (')[0]}${row.vat > 0 ? `, VAT ${docCurrency} $${money2(row.vat)}` : ''}`, totalsBoxX, totalsY);
+      doc.text(`${docCurrency} $${money2(row.net)}`, pageWidth - margin, totalsY, { align: 'right' });
+      totalsY += 3.4;
+    }
+    totalsY += 0.8;
+  }
 
   // Divider above Total Due
   doc.setDrawColor(slate200[0], slate200[1], slate200[2]);

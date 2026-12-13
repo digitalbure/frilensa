@@ -65,6 +65,13 @@ Test on a test business, never SLEDIEN's real data.
 - [ ] f. The "other currencies" answer is stored (`userProfile.otherCurrencies`) but does not yet reorder currency lists
 - [x] g. Playwright test: quote, invoice, foreign payment, VAT owed, no Ledger words
 
+## VAT codes fix round (items 88-92, v4.78.0, on PR #12)
+- [x] 88. Filed VAT periods protect codes, not just 2025: `docInFiledPeriod` / `filedReason` / `vatCodeChangeRefusal` (`src/lib/vatFilings.ts`) check every date a document counts on (issue and each payment) against filings by range, reopened filings let a change through, and 2025 is always filed. Used by the review, `applyVatCodes`, `markVatMissed`, the editor (read-only select, tax switch and line codes, with a note). No server path sets a code on an issued document (the API only creates drafts).
+- [x] 89. No default Exempt for local sales (Zero-rated only with an overseas signal), a "VAT was missed" choice (flag on the document, list on the VAT return page, Books health item, never a credit note or invoice made for the owner), a before/after preview per VAT period that blocks Confirm if net VAT moves, and each confirmed change in the activity log (TODO: move to Part D's audit log once PR #6 is merged).
+- [x] 90. VAT codes per line (`DocumentItem.vatCode`): editor switch, totals on Standard lines only (`vatBase`), `computeVatReturn` splits by code with discounts pro rata, PDF letters and summary, takings codes, API/MCP read and draft support.
+- [x] 91. Tests in `tests/vatCodes.test.ts`, `tests/vat.test.ts`, `tests/ui/simple.ui.mjs`.
+- [x] 92. `scripts/vatCodesDryRun.mjs` (read only) and the report on PR #12.
+
 ## Round 5 additions (latest)
 - [ ] 28. (Phase 4, before the Part D lock rules) MCP tools for the new features: catalogue Kind/Category, packages and templates, VAT codes, terms, quote statuses, and Simple/Accountant mode settings. Writes stay propose-only, approved in the app, with the same scopes, locks and audit as Part D. Update the MCP tool list in the docs and the connector description.
 - [x] Assistant items 59, 60, 61 are in Phase 3 after Simple mode. They were already built and merged in v4.68.0 (retry with a "Try again" button, no internal ids in answers, answers name the business), so Phase 3 adds nothing for them. The answers themselves still need checking against a test business.

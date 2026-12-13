@@ -1,4 +1,5 @@
 import type { CRMData, Transaction } from '../types';
+import type { VatCode } from './vatCodes';
 
 // Takings: cash, card and mobile money sales recorded without an invoice (a market stall's day, a canteen's
 // till). Each is a ledger entry with `takings: true`, so it counts as sales (with its output VAT) in the
@@ -16,7 +17,9 @@ export function vatIncluded(amount: number, data: Pick<CRMData, 'userProfile'>) 
   return rate > 0 ? round2(amount * rate / (100 + rate)) : 0;
 }
 
-export interface TakingsInput { date: string; amount: number; method: string; note?: string; vatIncluded: boolean; accountId?: string; businessId?: string }
+export interface TakingsInput { date: string; amount: number; method: string; note?: string; vatIncluded: boolean; accountId?: string; businessId?: string;
+  /** Which line of the VAT return the sale sits on. Standard (the default) carries VAT; Zero-rated, Exempt and Out of scope carry none. */
+  vatCode?: VatCode }
 
 /** Checks takings from the form; returns an error message or the ledger entry. */
 export function takingsEntry(input: TakingsInput, data: Pick<CRMData, 'userProfile' | 'activeBusinessId'>): Transaction | string {
@@ -24,7 +27,8 @@ export function takingsEntry(input: TakingsInput, data: Pick<CRMData, 'userProfi
   if (!(amount > 0)) return 'Enter how much you took.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return 'Choose the day.';
   const note = (input.note || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
-  const vat = input.vatIncluded ? vatIncluded(amount, data) : 0;
+  const code = input.vatCode || 'standard';
+  const vat = input.vatIncluded && code === 'standard' ? vatIncluded(amount, data) : 0;
   return {
     id: `tx-take-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     date: input.date,
@@ -36,6 +40,7 @@ export function takingsEntry(input: TakingsInput, data: Pick<CRMData, 'userProfi
     bankName: input.method,
     paymentMethod: input.method,
     ...(vat > 0 ? { vatAmount: vat } : {}),
+    ...(code !== 'standard' ? { vatTreatment: code } : {}),
     businessId: input.businessId || data.activeBusinessId,
     ...(input.accountId ? { accountId: input.accountId } : {}),
     notes: note || undefined,

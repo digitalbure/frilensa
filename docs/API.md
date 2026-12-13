@@ -121,7 +121,7 @@ have no limit. Upgrading never moves or changes records: the plan is a setting o
 | `POST /api/v1/clients` | drafts | `{ name, email?, phone?, address?, tin?, currency?, contactPerson? }` |
 | `GET /api/v1/documents?type=&status=&clientId=&businessId=&from=&to=&overdue=true&sourceApp=&sourceReference=&limit=` | read | Newest first; `total` is the count before `limit` |
 | `GET /api/v1/documents/{id or number}` | read | |
-| `POST /api/v1/documents` | drafts | `{ type: "invoice" \| "quote", clientId, items: [{ name?, description?, quantity, rate?, serviceId?, gear? }], businessId?, issueDate?, dueInDays?, currency?, vatRate?, projectId?, notes?, expenseIds?, markupPercent?, chargeVatOnExpenses?, source? }` (below) |
+| `POST /api/v1/documents` | drafts | `{ type: "invoice" \| "quote", clientId, items: [{ name?, description?, quantity, rate?, serviceId?, gear?, vatCode? }], businessId?, issueDate?, dueInDays?, currency?, vatRate?, projectId?, notes?, expenseIds?, markupPercent?, chargeVatOnExpenses?, source? }` (below) |
 | `GET /api/v1/expenses?from=&to=&category=&businessId=&unbilledForClientId=&limit=` | read | Each expense has `billToClientId`, `billedOn` (invoice number, if billed) and `hasReceipt` |
 | `POST /api/v1/expenses` | drafts | `{ date, vendor, amount, description?, category?, paymentMethod?, vatClaimable?, vatAmount?, currency?, businessId?, projectId?, notes?, billToClientId?, originalCurrency?, originalAmount?, exchangeRate?, paidBy?, businessUsePercent? }`. `amount` is the full charge in the home currency; for a foreign charge send `originalCurrency`, `originalAmount` and `exchangeRate` together (they must agree with `amount`). `paidBy: "owner"` means the user paid personally (the business owes them). `businessUsePercent` (0 to 100) is the business share; reports and VAT use it and the full `amount` stays on the expense. Left out, the vendor's saved default is used |
 | `GET /api/v1/projects` | read | |
@@ -135,6 +135,8 @@ Reimbursable expenses: `expenseIds` on `POST /api/v1/documents` (invoices only) 
 line at cost, plus `markupPercent` if given. The expenses must be billable to that client and not yet
 billed (404 if unknown, 409 if already on an invoice). Reimbursed lines carry no VAT unless
 `chargeVatOnExpenses` is true. Document items show `reimbursable`, `vatCharged` and `hasReceipt`.
+
+**VAT codes per line.** A line may carry `vatCode` (`standard`, `zero_rated`, `exempt` or `out_of_scope`; default `standard`) on a draft. VAT is worked out on Standard lines only. Documents returned by `GET /documents/{id}` show `vatCode` on the document and on each line (the code the line counts under), and `vatMissed` when the owner flagged the sale. A code can't be changed once the document exists: the API only creates drafts, and a document in a filed VAT period (or dated before 2026) is never recoded by anything. `GET /vat-return` splits sales into `standardRated`, `zeroRated`, `exempt`, `uncoded` (no VAT, no code chosen yet) and `outOfScope` (a memo, left off the return), and lists sales the owner marked "VAT was missed" in `vatMissed`.
 Receipt files themselves aren't available through the API; clients see them from the issued invoice.
 
 **Documents from another app.** Send `source: { app, reference, url? }` (the same rules as on booking

@@ -30,7 +30,7 @@ export const URGENCY_TITLE: Record<HealthUrgency, { title: string; help: string 
   warning: { title: 'Worth a look', help: 'Reminders and missing details. Nothing is wrong with your figures.' }
 };
 const URGENCY_OF: Record<string, HealthUrgency> = {
-  mismatch: 'wrong', homeAmounts: 'wrong', paymentVat: 'wrong', receipts_mismatch: 'wrong', ledgerMatch: 'wrong',
+  mismatch: 'wrong', vatMissed: 'wrong', homeAmounts: 'wrong', paymentVat: 'wrong', receipts_mismatch: 'wrong', ledgerMatch: 'wrong',
   ledger: 'links', paymentLinks: 'links', accounts: 'links',
   details: 'warning', receipts: 'warning', overdue: 'warning', vat: 'warning'
 };
@@ -85,6 +85,13 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     detail: 'A receipt should say what the payment says. Making it match changes only the receipt (its number stays). You see each one first.',
     items: recMis.slice(0, 8).map(r => ({ label: `${r.receiptNumber}: receipt ${r.currency} ${r.receiptTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs payment ${r.paymentAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${r.number})`, docId: r.docId })),
     action: { kind: 'review', label: 'Review the receipts' } });
+
+  const missed = (data.documents || []).filter(d => d.businessId === businessId && d.vatMissed && d.status !== 'draft' && d.status !== 'cancelled');
+  if (missed.length) gaps.push({ id: 'vatMissed', count: missed.length,
+    title: `${missed.length} sale${missed.length === 1 ? ' was' : 's were'} marked "VAT was missed"`,
+    detail: 'VAT should have been charged. The fix is a credit note for the invoice and a corrected invoice, made by you. Frilensa never makes them or emails the client. Nothing on the sale was changed.',
+    items: missed.slice(0, 8).map(d => ({ label: `${d.documentNumber}: ${d.issueDate}`, docId: d.id })),
+    action: { kind: 'open', label: 'Open the first invoice', tab: 'billing' } });
 
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,

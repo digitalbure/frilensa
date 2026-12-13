@@ -389,6 +389,20 @@ try {
     assert.equal((await get(`documents/${A.uid}_${saved.id}`)).status, 'draft', 'online copy written');
     assert.equal((await fetch(`${API}/api/public/documents/${saved.shareToken}`)).status, 404, 'drafts stay private');
   });
+  await check('API draft lines carry VAT codes: VAT on Standard lines only, codes shown back, bad codes refused', async () => {
+    const body = { type: 'invoice', clientId: newClientId, vatRate: 12.5, items: [{ name: 'Crew day', quantity: 1, rate: 1000 }, { name: 'Overseas pass-through', quantity: 1, rate: 500, vatCode: 'zero_rated' }, { name: 'Disbursement', quantity: 1, rate: 100, vatCode: 'out_of_scope' }] };
+    const d = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify(body) }));
+    assert.equal(d.status, 200);
+    assert.equal(d.body.document.vatAmount, 125, 'VAT on the Standard line only'); assert.equal(d.body.document.total, 1725);
+    assert.deepEqual(d.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope']);
+    const got = await j(await fetch(`${API}/api/v1/documents/${d.body.document.id}`, { headers: keyAuth(aliceKey) }));
+    assert.deepEqual(got.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope'], 'get_document shows each line\'s code');
+    const bad = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ ...body, items: [{ name: 'x', quantity: 1, rate: 1, vatCode: 'free' }] }) }));
+    assert.equal(bad.status, 400);
+    const ret = await j(await fetch(`${API}/api/v1/vat-return?period=this_year`, { headers: keyAuth(aliceKey) }));
+    assert.equal(ret.status, 200);
+    for (const k of ['zeroRated', 'exempt', 'outOfScope', 'uncoded']) assert.equal(typeof ret.body.sales[k], 'number', `${k} is reported`);
+  });
   await check('API validates input', async () => {
     const r = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ type: 'invoice', clientId: newClientId, items: [] }) }));
     assert.equal(r.status, 400);

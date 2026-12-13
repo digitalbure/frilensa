@@ -467,7 +467,7 @@ In **Settings → Your profile and tax**, switch VAT on or off and set your **Fi
 3. Choose the **Basis**: **Invoice basis (when invoiced)** or **Payments basis (when paid)**. Your accountant or FRCS can tell you which one you use.
 4. Choose a **Business** or **All businesses**.
 
-You'll see standard-rated sales, zero-rated or exempt sales, output VAT, credit notes, purchases with claimable VAT, input VAT, and the net VAT payable or refundable. Costs reimbursed by clients are listed separately, not as sales. The invoices and expenses behind each figure are listed below.
+You'll see standard-rated sales, zero-rated sales, exempt sales, output VAT, credit notes, purchases with claimable VAT, input VAT, and the net VAT payable or refundable. Costs reimbursed by clients are listed separately, not as sales. The invoices and expenses behind each figure are listed below.
 
 ### Check before filing
 Frilensa warns you about things to check, such as a business with no TIN, claimable expenses with no VAT amount, drafts left out, foreign-currency sales and part payments. Only expenses marked as VAT claimable count as input VAT.
