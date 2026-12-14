@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
+import { registerConfirmHost } from '../../src/lib/appConfirm';
+// No dialog is drawn here: every question is answered yes, so editor flows that ask first can be tested.
+registerConfirmHost(req => req.resolve(true));
 import BooksHealthCard from '../../src/components/BooksHealthCard';
 import InvoicePaymentsModal from '../../src/components/InvoicePaymentsModal';
 import LedgerEditModal from '../../src/components/LedgerEditModal';
@@ -176,6 +179,58 @@ if (scene === 'record-payment') {
     return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
   }
   root.render(<RecordApp />);
+}
+
+if (scene === 'starter') {
+  function StarterApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = [];
+      b.businesses = [{ ...b.businesses[0], rateConditions: [{ id: 'intl', name: 'International production in Fiji', description: '', currency: 'AUD' }] }];
+      const mk = (id: string, name: string, extra: any = {}) => ({ id, name, description: '', rate: 100, unit: 'Day', businessId: 'b1', isActive: true, ...extra });
+      b.services = [
+        mk('rec', 'Location Sound Recordist (Documentary and Factual)', { itemType: 'labor', rate: 600, conditionRates: [{ conditionId: 'intl', rate: 700 }] }),
+        mk('kit', 'Documentary Sound Package (per shoot day)', { itemType: 'equipment_rental', rate: 300, conditionRates: [{ conditionId: 'intl', rate: 300 }] }),
+        mk('trv', 'Travel Day', { itemType: 'service', rate: 450, conditionRates: [{ conditionId: 'intl', rate: 500 }] }),
+        mk('exp', 'Export edit', { rate: 800, isTaxable: false })
+      ];
+      return b;
+    });
+    (window as any).__data = data;
+    return <ServicesView data={data} onUpdateData={setData} />;
+  }
+  root.render(<StarterApp />);
+}
+
+// VAT code review and the editor's filed-period lock. A local and an overseas sale made with tax off are offered; one in a filed month and one from 2025 are not.
+const vatDocs = (): any[] => {
+  const mk = (id: string, num: string, date: string, extra: any = {}) => ({ id, type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: num, issueDate: date, dueDate: '2027-01-30', currency: 'FJD',
+    items: [{ id: `l-${id}`, name: 'Sound day', quantity: 1, rate: 1000, total: 1000 }], subtotal: 1000, vatRate: 12.5, vatAmount: 0, total: 1000, isTaxExempt: true, payments: [], ...extra });
+  return [mk('local', 'INV-LOCAL', '2026-11-05'), mk('over', 'INV-OVER', '2026-11-12', { currency: 'AUD' }), mk('filed', 'INV-FILED', '2026-10-08'), mk('old', 'INV-2025', '2025-09-01'),
+    mk('mix', 'INV-MIX', '2026-11-20', { isTaxExempt: false, vatAmount: 125, total: 1625, subtotal: 1500, appliedTaxes: [{ id: 'ptax-1', name: 'Fiji VAT (12.5%)', type: 'tax', rate: 12.5, rateType: 'percentage', amount: 125 }], taxTotal: 125,
+      items: [{ id: 'm1', name: 'Crew day', quantity: 1, rate: 1000, total: 1000 }, { id: 'm2', name: 'Overseas pass-through', quantity: 1, rate: 500, total: 500, vatCode: 'zero_rated' }] })];
+};
+if (scene === 'vat-review') {
+  function VatReviewApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = vatDocs(); b.vatFilings = [{ id: 'vf1', businessId: 'b1', from: '2026-10-01', to: '2026-10-31', filedAt: '2026-11-20T00:00:00Z' }];
+      b.services = [{ id: 'x', name: 'Local mix', isTaxable: false, description: '', rate: 100, unit: 'Day', businessId: 'b1', isActive: true }];
+      return b;
+    });
+    (window as any).__data = data;
+    return <ServicesView data={data} onUpdateData={setData} />;
+  }
+  root.render(<VatReviewApp />);
+}
+if (scene === 'vat-filed-doc') {
+  function VatFiledApp() {
+    const [data, setData] = useState<any>(() => {
+      const b = base(); b.documents = vatDocs(); b.vatFilings = [{ id: 'vf1', businessId: 'b1', from: '2026-10-01', to: '2026-10-31', filedAt: '2026-11-20T00:00:00Z' }];
+      return b;
+    });
+    (window as any).__data = data;
+    return <BillingView data={data} onUpdateData={setData} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />;
+  }
+  root.render(<VatFiledApp />);
 }
 
 if (scene === 'catalogue') {

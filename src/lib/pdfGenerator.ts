@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { termsBlocks } from './terms';
 import { tradingAsLine } from './businessName';
 import QRCode from 'qrcode';
 import { documentPublicUrl } from './documentLinks';
@@ -8,6 +9,7 @@ import { adjustmentRows } from './documentAdjustments';
 import { chargeLabel } from './invoiceTotals';
 import { groupLines } from './catalogue';
 import { formatMoney } from './format';
+import { vatCodeSummary, lineVatCode, VAT_CODE_LETTER } from './vatCodes';
 
 export interface PdfExportOptions {
   includeBankDetails?: boolean;
@@ -487,6 +489,7 @@ export function generateDocumentPdf(
   const lastOfHeading = new Map<string, string>();
   for (const it of items) if (it.groupName) lastOfHeading.set(it.groupName, it.id);
 
+  const vatSummary = vatCodeSummary({ ...document, items });
   items.forEach((item) => {
     if (item.groupName && !drawnHeadings.has(item.groupName)) { drawnHeadings.add(item.groupName); drawHeading(item.groupName); }
     const rowStartY = currentY;
@@ -527,6 +530,13 @@ export function generateDocumentPdf(
     doc.setTextColor(slate800[0], slate800[1], slate800[2]);
     const totalFormatted = `${docCurrency} $${Number(item.total || ((item.quantity || 1) * (item.rate || 0))).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     doc.text(totalFormatted, pageWidth - margin, rowStartY, { align: 'right' });
+    // On a document whose lines sit under more than one VAT code, a small letter beside each line: S, Z, E or O.
+    if (vatSummary && item.kind !== 'reimbursement') {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(slate400[0], slate400[1], slate400[2]);
+      doc.text(VAT_CODE_LETTER[lineVatCode(document, item)], pageWidth - margin - 38, rowStartY, { align: 'right' });
+    }
 
     const rowTotalHeight = Math.max(rowTextOffset + 1.5, 9);
     currentY = rowStartY + rowTotalHeight;
@@ -639,6 +649,22 @@ export function generateDocumentPdf(
 
   adjustments.filter(row => row.key !== 'discount_before').forEach(drawAdjustment);
 
+  // VAT summary by code, only when the lines sit under more than one code (S Standard, Z Zero-rated, E Exempt, O Out of scope).
+  if (vatSummary) {
+    const money2 = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    doc.text('VAT by code (lines before discounts):', totalsBoxX, totalsY);
+    totalsY += 3.4;
+    for (const row of vatSummary) {
+      doc.text(`${row.letter}  ${row.label.split(' (')[0]}${row.vat > 0 ? `, VAT ${docCurrency} $${money2(row.vat)}` : ''}`, totalsBoxX, totalsY);
+      doc.text(`${docCurrency} $${money2(row.net)}`, pageWidth - margin, totalsY, { align: 'right' });
+      totalsY += 3.4;
+    }
+    totalsY += 0.8;
+  }
+
   // Divider above Total Due
   doc.setDrawColor(slate200[0], slate200[1], slate200[2]);
   doc.setLineWidth(0.25);
@@ -660,6 +686,29 @@ export function generateDocumentPdf(
   totalsY += 6;
 
   currentY = totalsY + 3;
+
+  // Terms: a one-line summary near the total (with a link to the full terms when the business chose that), and the full terms on
+  // a final page in smaller type. Both come from the terms copied onto the document when it was saved.
+  const docTerms = document.terms;
+  if (docTerms?.summary) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    const summaryLines = doc.splitTextToSize(docTerms.link ? `${docTerms.summary} Full terms: ${docTerms.link}` : docTerms.summary, contentWidth);
+    doc.text(summaryLines, margin, currentY);
+    currentY += summaryLines.length * 3.2 + 2;
+  }
+  const termsLines: { text: string; bold?: boolean }[] = [];
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  for (const b of termsBlocks(docTerms)) {
+    termsLines.push({ text: b.title, bold: true });
+    for (const l of doc.splitTextToSize(b.text, contentWidth) as string[]) termsLines.push({ text: l });
+    termsLines.push({ text: '' });
+  }
+  const termsPerPage = Math.max(10, Math.floor((pageHeight - margin * 2 - 24) / 2.9));
+  const termsPages = termsLines.length ? Math.ceil(termsLines.length / termsPerPage) : 0;
+  const totalPages = 1 + termsPages;
 
   // 6. FIJI BANK & PAYMENT INSTRUCTIONS (Full width rounded card matching Bill Preview)
   if (includeBankDetails && business?.bankDetails) {
@@ -738,13 +787,36 @@ export function generateDocumentPdf(
     doc.text(`Made with Frilensa  •  ${businessName}`, margin, footerY + 3.2);
 
     doc.setFontSize(6.5);
-    doc.text('Page 1 of 1', pageWidth - margin, footerY + 3.2, { align: 'right' });
+    doc.text(`Page 1 of ${totalPages}`, pageWidth - margin, footerY + 3.2, { align: 'right' });
   } else {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(slate400[0], slate400[1], slate400[2]);
     doc.text(`Made with Frilensa  •  ${businessName}`, margin, footerY);
-    doc.text('Page 1 of 1', pageWidth - margin, footerY, { align: 'right' });
+    doc.text(`Page 1 of ${totalPages}`, pageWidth - margin, footerY, { align: 'right' });
+  }
+
+  for (let p = 0; p < termsPages; p++) {
+    doc.addPage();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(slate900[0], slate900[1], slate900[2]);
+    doc.text('Terms and conditions', margin, margin + 4);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    doc.text(`${document.documentNumber}  •  ${businessName}  •  Version ${docTerms!.version}`, margin, margin + 8.5);
+    let y = margin + 15;
+    for (const l of termsLines.slice(p * termsPerPage, (p + 1) * termsPerPage)) {
+      doc.setFont('helvetica', l.bold ? 'bold' : 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+      if (l.text) doc.text(l.text, margin, y);
+      y += 2.9;
+    }
+    doc.setFontSize(6.5);
+    doc.setTextColor(slate400[0], slate400[1], slate400[2]);
+    doc.text(`Page ${p + 2} of ${totalPages}`, pageWidth - margin, pageHeight - 10, { align: 'right' });
   }
 
   return doc;

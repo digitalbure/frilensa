@@ -249,6 +249,7 @@ export interface Business {
   id: string;
   name: string;
   rateConditions?: import('./lib/rateConditions').RateCondition[]; // e.g. Local production, International production, Overseas work
+  quoteTemplates?: import('./lib/quoteTemplates').QuoteTemplate[]; // saved starting points for new quotes (lib/quoteTemplates.ts)
   tin: string;
   registrationNumber?: string; // Company / Business Registration Number (e.g. ROC / BN / Reg No)
   legalName?: string; // When this is a registered business name: the company or person that owns it (shown as "<legalName> trading as <name>")
@@ -283,6 +284,7 @@ export interface Business {
   quoteValidDays?: number; // Quotes are valid for this many days (default 30)
   invoiceTerms?: string; // Default terms and notes on new invoices
   quoteTerms?: string; // Default terms and notes on new quotes
+  terms?: import('./lib/terms').BusinessTerms; // Terms and conditions by document type, with Services and Rentals blocks (lib/terms.ts)
   // Shareable rate card (/?rates=<token>); the token is registered on the server
   rateCardToken?: string;
   rateCardIntro?: string;
@@ -413,7 +415,8 @@ export interface ProductService {
   costPrice?: number; // Internal unit cost (for profit margin calculations)
   sku?: string; // SKU code / Part # (e.g. "SRV-001", "PT-882")
   stockQuantity?: number; // Stock count for physical items/materials
-  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
+  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true); kept in step with vatCode
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // The item's VAT code (see lib/vatCodes.ts)
   priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
   currency?: string; // The currency the rate is in (default: the business's)
   kind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // What sort of thing it is (lib/catalogue.ts); missing = worked out from itemType
@@ -424,6 +427,12 @@ export interface ProductService {
   bookableId?: string;
   /** Package only: the items it is made of. Each becomes its own line under the package heading, at the item's current price. */
   packageItems?: { serviceId: string; quantity: number }[]; // rentals: the bookable thing (Bookings module) this is hired through
+  /** Package only: 'sum' (default) charges the items' prices; 'fixed' charges `packagePrices` and shows the difference as a package discount line. */
+  packagePricing?: 'sum' | 'fixed';
+  /** Package only, fixed pricing: the price before VAT per unit in each currency (for example FJD and AUD). */
+  packagePrices?: { currency: string; price: number }[];
+  /** Package only: what one unit of the package is, such as "shoot day". Every item's quantity is multiplied by the units sold. */
+  packageUnit?: string;
   source?: { app: string; itemId: string }; // imported from another app (Packer Tools, CSV), kept so a re-import updates it
   
   // Rate Tier Variants
@@ -496,6 +505,7 @@ export interface DocumentItem {
   expenseId?: string;       // the expense this line recovers
   costAmount?: number;      // what the expense cost; total minus this is markup
   taxable?: boolean;        // reimbursement lines only: charge VAT on this line (default no)
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // this line's own VAT code; absent = the document's code. Only Standard lines carry VAT (lib/vatCodes.ts)
   receiptFileId?: string;   // receipt shown to the client (server-stored file)
   receiptFileName?: string;
 }
@@ -559,6 +569,8 @@ export interface CRMDocument {
   vatRate: number; // e.g., 12.5 for 12.5% VAT (decimal support)
   vatAmount: number;
   isTaxExempt?: boolean; // Toggle to turn off tax component completely
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // How VAT applies to the whole document (see lib/vatCodes.ts); absent = worked out from isTaxExempt and the VAT charged
+  vatMissed?: { at: string; by?: string }; // The owner marked "VAT was missed" on this issued document: no number changes; the fix is a credit note and a corrected invoice, made by hand
   appliedTaxes?: AppliedChargeItem[]; // itemized taxes (VAT, ECAL, STT, Levies)
   taxBreakdown?: Array<{ name: string; amount: number; rate?: number }>; // Compatibility tax breakdown
   appliedFees?: AppliedChargeItem[]; // itemized fees (Handling, Service Fee, Processing)
@@ -626,6 +638,8 @@ export interface CRMDocument {
     rejectionReason?: string;
   };
   acceptedAt?: string; // When the client accepted a quote
+  acceptedTermsVersion?: string; // The version of the terms (document.terms.version) in front of the client when they accepted
+  terms?: import('./lib/terms').DocumentTerms; // The terms and conditions copied onto this document when it was saved (lib/terms.ts)
   acceptanceSeenAt?: string; // When the consultant dismissed the "quote accepted" inbox item
   // Transactional Email Dispatch Audit
   lastSentAt?: string; // Last timestamp email was sent

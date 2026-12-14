@@ -1,5 +1,8 @@
 import { lineFromService, rateExVat, currencyNote } from '../lib/serviceModel';
-import { groupLines, packageLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
+import { packageDocLines } from '../lib/packages';
+import { snapshotTerms, termsForSave } from '../lib/terms';
+import { templateToDraft, templateFromQuote } from '../lib/quoteTemplates';
+import { groupLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
 import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
@@ -41,6 +44,8 @@ import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
+import { docVatCode, conditionVatCode, isVatCode, suggestCode, docCodeChangeEntries, LOCAL_SALE_HINT, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
+import { vatCodeChangeRefusal } from '../lib/vatFilings';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
@@ -115,6 +120,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // Document Creator/Editor modal state
   const [showEditor, setShowEditor] = useState(false);
   const [editingDoc, setEditingDoc] = useState<CRMDocument | null>(null);
+  // The stored copy of the document being edited: changes made while the editor is open ("VAT was missed") live here, not in the copy loaded when it opened.
+  const liveEditingDoc = editingDoc ? data.documents.find(d => d.id === editingDoc.id) || editingDoc : null;
 
   // Document Cancellation Modal state
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -153,6 +160,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     ? list.map(it => it.id === draftLine.id ? draftLine : it)
     : list;
   const liveItems = useMemo(() => withDraft(items), [items, draftLine, editingLineId]);
+  // VAT codes on an issued document: read-only in a VAT period marked filed (or before 2026); never able to add or remove VAT on a total the client already has.
+  const issuedEditing = !!editingDoc && editingDoc.status !== 'draft';
+  const codeRefusal = editingDoc ? vatCodeChangeRefusal(data, editingDoc) : null;
+  const codeLocked = !!codeRefusal;
   // Opening, closing or switching a document or retainer ends any line edit.
   useEffect(() => { stopEditingLine(); }, [showEditor, showRetainerEditor, editingDoc, editingRetainer]);
   const [showExpensePicker, setShowExpensePicker] = useState(false);
@@ -165,6 +176,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Tax Component ON / OFF Toggle
   const [isTaxExempt, setIsTaxExempt] = useState(false);
+  const [exemptCode, setExemptCode] = useState<VatCode | ''>(''); // which code applies while tax is off; '' = not chosen yet (no default for a local sale)
+  const [perLineVat, setPerLineVat] = useState(false); // "Different VAT per line": each line may carry its own code, the document's code is the default
 
   // New Item Temporary Input in Document Builder
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
@@ -251,6 +264,34 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const suggestDocumentNumber = (type: 'quote' | 'invoice' | 'receipt', targetBusinessId?: string) =>
     suggestNextDocumentNumber(data, type, targetBusinessId || activeBusiness?.id);
 
+  // Quote templates: start a new quote from a saved one, or save the quote being written as a template (they live on the business).
+  const quoteTemplates = activeBusiness?.quoteTemplates || [];
+  const applyTemplate = (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    const d = templateToDraft(tpl, data.services, activeBusiness, new Date().toISOString().split('T')[0], { vatRate: data.userProfile.defaultVatRate ?? 12.5, baseCurrency: data.userProfile.defaultCurrency || 'FJD', idPrefix: `item-${Date.now()}` });
+    setItems(d.items);
+    setNotes(d.notes);
+    setDueDate(d.dueDate);
+    if (d.currency) setDocCurrency(d.currency);
+    showToast(`Started from "${tpl.name}".${d.warnings.length ? ' ' + d.warnings.join(' ') : ''}`);
+  };
+  const saveAsTemplate = async () => {
+    if (!activeBusiness || !items.length) return;
+    const name = await appPrompt('Name this template. It keeps the lines, notes and how long the quote is valid, so you can start a new quote from it.', { title: 'Save as template', label: 'Template name', confirmLabel: 'Save template', required: true });
+    if (!name?.trim()) return;
+    const days = Math.max(1, Math.round((new Date(dueDate).getTime() - new Date(issueDate).getTime()) / 86400000)) || undefined;
+    const tpl = templateFromQuote(name, `tpl-${Date.now()}`, items, { currency: docCurrency, validDays: days, notes }, data.services);
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: [...(b.quoteTemplates || []), tpl] } : b) });
+    showToast(`Saved the template "${tpl.name}".`);
+  };
+  const deleteTemplate = async (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    if (!(await appConfirm(`Delete the template "${tpl.name}"? Quotes already made from it are not changed.`, { confirmLabel: 'Delete template', title: 'Delete template' }))) return;
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: (b.quoteTemplates || []).filter(t => t.id !== tplId) } : b) });
+  };
+
   const handleNewDocument = (type: 'quote' | 'invoice' | 'receipt' | 'credit_note', forcedClientId: string = '', forcedProjectId: string = '') => {
     setEditingDoc(null);
     setDiscountDraft(NO_DISCOUNT);
@@ -283,6 +324,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setPaymentMethod('Bank Transfer');
     setDocStatus(type === 'receipt' || type === 'credit_note' ? 'paid' : 'draft');
     setIsTaxExempt(data.userProfile.enableTax === false);
+    setExemptCode('');
+    setPerLineVat(false);
     
     // Reset item picker
     setSelectedCatalogItemId('');
@@ -357,6 +400,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setDocStatus(doc.status);
     const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
     setIsTaxExempt(taxState.exempt);
+    // A document made with tax off and no code stays uncoded: opening and saving it must not pick Exempt for the owner.
+    setExemptCode(isVatCode(doc.vatCode) && doc.vatCode !== 'standard' ? doc.vatCode : '');
+    setPerLineVat(doc.items.some(it => !!it.vatCode));
     setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
     if (doc.appliedFees && doc.appliedFees.length > 0) {
@@ -402,7 +448,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         ? recalcDocumentTotals(doc, finalItems, data.userProfile.enableTax === false, { keepAdjustments: true })
         : { items: doc.items, subtotal: doc.subtotal, vatRate: doc.vatRate, vatAmount: doc.vatAmount, appliedTaxes: doc.appliedTaxes, appliedFees: doc.appliedFees, taxTotal: doc.taxTotal, feeTotal: doc.feeTotal, discount: doc.discount, roundingAdjustment: doc.roundingAdjustment, roundingRule: doc.roundingRule, total: doc.total };
       const newInv: CRMDocument = {
+        ...(snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) ? { terms: snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) } : {}),
         isTaxExempt: doc.isTaxExempt,
+        ...(doc.vatCode ? { vatCode: doc.vatCode } : {}),
         id: `doc-${Date.now()}`,
         type: 'invoice',
         documentNumber: suggestDocumentNumber('invoice', doc.businessId),
@@ -471,6 +519,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       dueDate: defaults.dueDate,
       ...totals,
       isTaxExempt: quote.isTaxExempt,
+      ...(quote.vatCode ? { vatCode: quote.vatCode } : {}),
       status: 'draft',
       notes: `Deposit to confirm the booking in quote #${quote.documentNumber}. The rest is invoiced later.`,
       sourceQuoteId: quote.id,
@@ -648,7 +697,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         status: 'paid',
         notes: `Credit note for cancelled invoice #${docToCancel.documentNumber}.\nReason: ${cancelReason}${cancelNotes ? ` (${cancelNotes})` : ''}`,
         originalInvoiceId: docToCancel.id,
-        isTaxExempt: docToCancel.isTaxExempt
+        isTaxExempt: docToCancel.isTaxExempt,
+        ...(docToCancel.vatCode ? { vatCode: docToCancel.vatCode } : {})
       };
       newDocs = [creditNoteDoc, ...newDocs];
     }
@@ -866,7 +916,11 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
     if (condition?.noVat && !isTaxExempt) {
       setIsTaxExempt(true);
-      notes.push(`${condition.name} is VAT-free, so tax is off for this ${docType}.`);
+      // A saved code is used; an old "No VAT" tick box becomes Zero-rated only with an overseas signal, otherwise it is left for the owner to choose.
+      const saved = isVatCode(condition.vatCode) && condition.vatCode !== 'standard' ? condition.vatCode : null;
+      const cc: VatCode | '' = saved || suggestCode(`${condition.name} ${condition.description || ''}`, condition.currency || priced.currency, data.userProfile.defaultCurrency || 'FJD').code || '';
+      setExemptCode(cc);
+      notes.push(cc ? `${condition.name} is ${VAT_CODE_LABEL[cc].toLowerCase()}, so VAT is off for this ${docType}.` : `${condition.name} has no VAT, so VAT is off for this ${docType}. Choose its VAT code.`);
     }
     if (priced.parts.length) notes.push(partsLabel(priced.parts, priced.currency));
     setItemRate(rate);
@@ -884,12 +938,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // A package adds each of its items as its own line under the package's name, at the items' prices today.
     const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
     if (pkg && kindOf(pkg) === 'package') {
-      const lines = packageLines(pkg, data.services, data.userProfile.defaultVatRate ?? 12.5, `item-${Date.now()}`);
+      const res = packageDocLines(pkg, data.services, { vatRate: data.userProfile.defaultVatRate ?? 12.5, currency: docCurrency || data.userProfile.defaultCurrency || 'FJD', baseCurrency: data.userProfile.defaultCurrency || 'FJD', business: activeBusiness, units: itemQty > 0 ? itemQty : 1, idPrefix: `item-${Date.now()}` });
+      const lines = res.lines;
       if (lines.length) {
         setItems([...items, ...lines]);
         setSelectedCatalogItemId(''); setCustomItemName(''); setItemRate(0); setItemQty(1);
         setItemConditionNote(null);
-        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.`);
+        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.${res.converted.length ? ` ${res.converted.join(', ')} had no price in ${docCurrency}: converted, check it.` : ''}${res.missingFixed ? ` No fixed price in ${docCurrency}, so the items' prices are charged.` : ''}`);
         return;
       }
     }
@@ -968,11 +1023,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const items = liveItems;
     const subtotal = cents(items.reduce((acc, curr) => acc + curr.total, 0));
     // Reimbursable expenses are passed on without VAT or fees unless the line is marked taxable.
-    const { taxableBase: lineTaxableBase, reimbursementsNoVat } = lineTotals(items);
+    const { taxableBase: lineTaxableBase, vatBase: lineVatBase, reimbursementsNoVat } = lineTotals(items);
     // A discount before tax lowers what taxes and percentage fees are charged on.
     const discountRule = (docType === 'quote' || docType === 'invoice' || docType === 'receipt') ? cleanDiscount({ ...discountDraft, value: Number(discountDraft.value) }) : null;
     const before = beforeTaxDiscount(discountRule, subtotal);
     const taxableBase = cents(lineTaxableBase * before.factor);
+    const vatBase = cents(lineVatBase * before.factor); // lines with a non-Standard code of their own carry no VAT
     // After-tax discount and rounding come last, on the taxed total.
     const finish = (taxedTotal: number) => {
       const afterAmount = afterTaxDiscount(discountRule, taxedTotal);
@@ -1033,7 +1089,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         // If this is standard VAT, ensure rate matches userProfile's default VAT rate
         const isVat = tax.id === 'ptax-1' || tax.category === 'vat' || tax.name.toLowerCase().includes('vat');
         const effectiveRate = isVat ? (data.userProfile.defaultVatRate ?? tax.rate ?? 12.5) : tax.rate;
-        const amount = cents(tax.rateType === 'flat' ? effectiveRate : taxableBase * (effectiveRate / 100));
+        const amount = cents(tax.rateType === 'flat' ? effectiveRate : (isVat ? vatBase : taxableBase) * (effectiveRate / 100));
         appliedTaxes.push({
           id: tax.id,
           name: isVat ? `Fiji VAT (${effectiveRate}%)` : tax.name,
@@ -1050,7 +1106,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           type: 'tax',
           rate,
           rateType: 'percentage',
-          amount: cents(taxableBase * (rate / 100))
+          amount: cents(vatBase * (rate / 100))
         });
       }
     });
@@ -1060,7 +1116,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Primary Fiji VAT rate & amount
     const vatTax = appliedTaxes.find(t => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat'));
     const vatRate = vatTax ? vatTax.rate : (data.userProfile.defaultVatRate ?? 12.5);
-    const vatAmount = vatTax ? vatTax.amount : cents(taxableBase * (vatRate / 100));
+    const vatAmount = vatTax ? vatTax.amount : cents(vatBase * (vatRate / 100));
 
     return {
       subtotal,
@@ -1123,7 +1179,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       notes,
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
-      isTaxExempt: isTaxExempt || data.userProfile.enableTax === false,
+      terms: termsForSave(editingDoc, snapshotTerms(activeBusiness, docType, items, activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : undefined)),
+      isTaxExempt: codeLocked ? editingDoc!.isTaxExempt : isTaxExempt || data.userProfile.enableTax === false,
+      ...(codeLocked ? (editingDoc!.vatCode ? { vatCode: editingDoc!.vatCode } : {}) : (isTaxExempt || data.userProfile.enableTax === false) && exemptCode ? { vatCode: exemptCode } : {}),
+      ...(liveEditingDoc?.vatMissed ? { vatMissed: liveEditingDoc.vatMissed } : {}),
       cancelledAt: editingDoc?.cancelledAt,
       cancellationReason: editingDoc?.cancellationReason,
       cancelledBy: editingDoc?.cancelledBy,
@@ -1151,10 +1210,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       updatedDocs = [savedPayload, ...data.documents];
     }
 
+    const codeLog = editingDoc && liveEditingDoc ? docCodeChangeEntries(liveEditingDoc, savedPayload, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }) : [];
     onUpdateData({
       ...data,
       documents: updatedDocs,
-      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items)
+      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items),
+      ...(codeLog.length ? { activityLogs: [...codeLog, ...(data.activityLogs || [])].slice(0, 500) } : {})
     });
 
     clearDraft(auth.currentUser?.uid, `doc-new-${docType}`);
@@ -2334,6 +2395,24 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
               )}
 
+              {docType === 'quote' && !editingDoc && (quoteTemplates.length > 0 || items.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2" data-testid="quote-templates">
+                  {quoteTemplates.length > 0 && (
+                    <>
+                      <label className="text-xs font-semibold text-slate-600" htmlFor="tpl-pick">Start from a template</label>
+                      <select id="tpl-pick" data-testid="template-pick" value="" onChange={(e) => { if (e.target.value) applyTemplate(e.target.value); }} className="border border-slate-300 rounded-lg h-8 px-2 text-xs bg-white">
+                        <option value="">Choose…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                      <select aria-label="Delete a template" value="" onChange={(e) => { if (e.target.value) void deleteTemplate(e.target.value); }} className="border border-slate-200 rounded-lg h-8 px-2 text-[11px] text-slate-500 bg-white">
+                        <option value="">Delete a template…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {items.length > 0 && <button type="button" onClick={() => void saveAsTemplate()} data-testid="save-template" className="text-xs font-bold text-sky-700 hover:underline cursor-pointer">Save as template</button>}
+                </div>
+              )}
               {/* Number and Client row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">
@@ -2801,6 +2880,20 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {perLineVat && !isReimbursement(it) && (() => {
+                            const eff: VatCode | '' = it.vatCode || (isTaxExempt ? exemptCode : 'standard');
+                            const fixed = codeLocked || (issuedEditing && eff === 'standard');
+                            const opts: VatCode[] = isTaxExempt || issuedEditing ? ['zero_rated', 'exempt', 'out_of_scope'] : ['standard', 'zero_rated', 'exempt', 'out_of_scope'];
+                            return (
+                              <select data-testid="line-vat-code" aria-label={`VAT code for ${it.name}`} value={eff} disabled={fixed}
+                                title={fixed && !codeLocked ? 'VAT is charged on this line. To add or remove VAT on an issued document, use "VAT was missed".' : eff ? VAT_CODE_HINT[eff] : LOCAL_SALE_HINT}
+                                onChange={e => setItems(items.map(x => x.id === it.id ? { ...x, vatCode: e.target.value as VatCode } : x))}
+                                className="bg-white border border-slate-200 rounded px-1 py-0.5 text-[11px] font-semibold text-slate-700 max-w-[7.5rem]">
+                                {eff === '' && <option value="">Same as the document</option>}
+                                {(fixed && eff && !opts.includes(eff) ? [eff, ...opts] : opts).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                              </select>
+                            );
+                          })()}
                           <span className="font-bold text-slate-700 num shrink-0">
                             {formatMoney(it.total, docCurrency)}
                           </span>
@@ -2842,7 +2935,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     {/* Tax ON / OFF Switch */}
                     <button
                       type="button"
-                      onClick={() => setIsTaxExempt(!isTaxExempt)}
+                      onClick={() => { if (!isTaxExempt && !exemptCode) setExemptCode(suggestCode('', docCurrency, data.userProfile.defaultCurrency || 'FJD').code || ''); setIsTaxExempt(!isTaxExempt); }}
+                      disabled={codeLocked}
                       className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/60'
@@ -2865,12 +2959,47 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </div>
                 </div>
 
+                {codeLocked && (
+                  <p className="p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-700" role="note" data-testid="vat-code-locked">{codeRefusal}</p>
+                )}
+                {(
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" data-testid="per-line-vat" checked={perLineVat}
+                        disabled={codeLocked || (issuedEditing && perLineVat && items.some(it => !!it.vatCode))}
+                        onChange={e => { setPerLineVat(e.target.checked); if (!e.target.checked) setItems(items.map(({ vatCode: _v, ...rest }) => rest)); }} />
+                      <span className="font-semibold">Different VAT per line</span>
+                    </label>
+                    <span className="text-slate-500">{perLineVat ? 'VAT is worked out on Standard lines only. The code above is the default for every line.' : 'One code for the whole document.'}</span>
+                    {issuedEditing && !codeLocked && editingDoc && editingDoc.type !== 'quote' && (
+                      liveEditingDoc?.vatMissed
+                        ? <span className="font-bold text-amber-800" data-testid="vat-missed-flag">Marked: {MISSED_LABEL}</span>
+                        : <button type="button" data-testid="vat-missed-btn" title={MISSED_HINT} className="font-bold text-amber-800 underline cursor-pointer"
+                            onClick={async () => {
+                              if (!(await appConfirm(`${MISSED_HINT} Mark this document?`, { confirmLabel: MISSED_LABEL, danger: false, title: MISSED_LABEL }))) return;
+                              onUpdateData(markVatMissed(data, editingDoc.id, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }));
+                            }}>{MISSED_LABEL}</button>
+                    )}
+                  </div>
+                )}
+
                 {/* Notice if tax is toggled OFF */}
                 {isTaxExempt && (
                   <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs text-amber-900">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold">Tax exempt:</span>
-                      <span>No VAT or other taxes will be added to this document.</span>
+                      <span className="font-bold">VAT code:</span>
+                      <select
+                        data-testid="doc-vat-code"
+                        value={exemptCode}
+                        disabled={codeLocked}
+                        onChange={e => setExemptCode(e.target.value as VatCode | '')}
+                        className="bg-white border border-amber-300 rounded px-1.5 py-0.5 text-xs font-bold text-amber-900"
+                        title={exemptCode ? VAT_CODE_HINT[exemptCode] : LOCAL_SALE_HINT}
+                      >
+                        <option value="">Choose</option>
+                        {(['zero_rated', 'exempt', 'out_of_scope'] as VatCode[]).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                      </select>
+                      <span>No VAT or other taxes will be added. {exemptCode ? `${VAT_CODE_HINT[exemptCode]}.` : <span data-testid="doc-vat-hint">{LOCAL_SALE_HINT}</span>}</span>
                     </div>
                     <button
                       type="button"

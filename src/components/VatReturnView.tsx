@@ -60,7 +60,10 @@ export default function VatReturnView({ data, onUpdateData }: { data: CRMData; o
   const show = (n: number) => formatMoney(Math.abs(n) < 0.005 ? 0 : n, vat?.currency || 'FJD', { brackets: true });
   const rows = vat ? [
     { label: 'Standard-rated sales (excl. VAT)', amount: vat.sales.standardRated },
-    { label: 'Zero-rated or exempt sales', amount: vat.sales.zeroRatedOrExempt },
+    { label: 'Zero-rated sales (0%)', amount: vat.sales.zeroRated },
+    { label: 'Exempt sales', amount: vat.sales.exempt },
+    ...(vat.sales.uncoded ? [{ label: 'Zero-rated or exempt: choose a VAT code (Services → review)', amount: vat.sales.uncoded }] : []),
+    ...(vat.sales.outOfScope ? [{ label: 'Out of scope (not on the return)', amount: vat.sales.outOfScope }] : []),
     ...(vat.sales.reimbursedNoVat ? [{ label: 'Costs reimbursed by clients, no VAT (not sales)', amount: vat.sales.reimbursedNoVat }] : []),
     { label: 'Output VAT on sales', amount: vat.sales.outputVat, strong: true },
     ...(vat.creditNotes.count ? [{ label: `Less VAT on credit notes (${vat.creditNotes.count})`, amount: -vat.creditNotes.vat }] : []),
@@ -131,7 +134,7 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
             {isFiled(data, businessId, period) ? (
               <>
                 <span className="text-emerald-700 font-medium">Marked as filed with FRCS</span>
-                <button type="button" onClick={() => onUpdateData(unmarkFiled(data, businessId, period))} className="text-slate-500 underline cursor-pointer">Undo</button>
+                <button type="button" onClick={() => onUpdateData(unmarkFiled(data, businessId, period))} className="text-slate-500 underline cursor-pointer">Reopen this period</button>
               </>
             ) : (
               <>
@@ -179,6 +182,16 @@ ${vat.lines.map(l => `<tr><td>${l.date}</td><td>${l.kind === 'sale' ? 'Sale' : l
               {vat.purchases.notClaimedCount > 0 && ` ${vat.purchases.notClaimedCount} expense${vat.purchases.notClaimedCount === 1 ? '' : 's'} (${show(vat.purchases.notClaimedGross)}) not marked VAT claimable, so not claimed.`}
             </p>
           </Card>
+
+          {vat.vatMissed.length > 0 && (
+            <Card>
+              <h3 className="text-base font-semibold text-slate-900" data-testid="vat-missed-list">VAT was missed</h3>
+              <p className="text-sm text-slate-600 mt-1">You marked these sales as ones where VAT should have been charged. Nothing on them was changed. The fix is a credit note for each invoice and a corrected invoice, which you make yourself; Frilensa never makes them or emails the client.</p>
+              <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                {vat.vatMissed.map(m => <li key={m.id} className="py-1.5 flex justify-between gap-3"><span className="font-medium text-slate-800">{m.reference}{m.party ? ` · ${m.party}` : ''}</span><span className="text-slate-500">{m.date}</span></li>)}
+              </ul>
+            </Card>
+          )}
 
           {vat.warnings.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-1" role="note">

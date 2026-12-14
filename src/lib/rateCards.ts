@@ -11,7 +11,7 @@ export interface PublicRateCard {
   currency: string;
   vatRate: number;
   conditions: import('./rateConditions').RateCondition[];
-  terms: { text: string; paymentTermsDays: number; quoteValidDays: number };
+  terms: { text: string; paymentTermsDays: number; quoteValidDays: number; full?: { services?: string; rentals?: string } };
   services: {
     id: string; name: string; description: string; rate: number; unit: string; category: string;
     billingInterval: 'one-time' | 'monthly' | 'annual'; minQuantity: number; vat: boolean;

@@ -50,7 +50,7 @@ const READ_TOOLS: ReadTool[] = [
   { name: "list_tasks", description: "Project tasks, soonest due first. Filter by projectId, status ('open' = not done) or dueBefore.", shape: api.listTasksInput, run: (uid, i) => api.listTasks(uid, i) },
   { name: "list_booking_requests", description: "Booking requests from every channel, most recently changed first, with their stage (new, quoted, invoiced, paid…), the customer's answers, event date and location.", shape: bookings.listBookingsInput, run: (uid, i) => bookings.listBookingRequests(uid, i) },
   { name: "get_summary", description: "Cash-basis summary for a period in the home currency: received, expenses, profit, outstanding, overdue, VAT collected vs claimable. Defaults to this year to date.", shape: api.summaryInput, run: (uid, i) => api.getSummary(uid, i) },
-  { name: "get_vat_return", description: "VAT return figures for a period (default last month), invoice or payments basis, with warnings.", shape: api.vatReturnInput, run: (uid, i) => api.getVatReturn(uid, i) }
+  { name: "get_vat_return", description: "VAT return figures for a period (default last month), invoice or payments basis, with warnings. Sales are split into standard-rated, zero-rated, exempt, out-of-scope (a memo) and uncoded.", shape: api.vatReturnInput, run: (uid, i) => api.getVatReturn(uid, i) }
 ];
 
 type Kind = "task" | "client" | "draft_document" | "expense";

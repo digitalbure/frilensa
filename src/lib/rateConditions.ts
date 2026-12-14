@@ -13,6 +13,8 @@ export interface RateCondition {
   currency: string;
   /** No VAT on work under this condition (e.g. services done overseas). */
   noVat?: boolean;
+  /** The VAT code for work under this condition; `noVat` is kept in step (true for any code but standard). */
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope';
 }
 export interface RatePart { label: string; rate: number }
 export interface ConditionRate { conditionId: string; rate: number; parts?: RatePart[] }
@@ -34,7 +36,7 @@ export function cleanConditions(raw: unknown, baseCurrency = 'FJD'): RateConditi
     const id = str((c as any)?.id, 60).replace(/[^A-Za-z0-9_-]/g, '');
     if (!name || !id || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, description: str((c as any)?.description, 200), currency: code((c as any)?.currency, baseCurrency), ...((c as any)?.noVat ? { noVat: true } : {}) });
+    out.push({ id, name, description: str((c as any)?.description, 200), currency: code((c as any)?.currency, baseCurrency), ...((c as any)?.noVat || ['zero_rated', 'exempt', 'out_of_scope'].includes((c as any)?.vatCode) ? { noVat: true } : {}), ...(['standard', 'zero_rated', 'exempt', 'out_of_scope'].includes((c as any)?.vatCode) ? { vatCode: (c as any).vatCode } : {}) });
   }
   return out;
 }

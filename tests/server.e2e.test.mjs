@@ -67,7 +67,7 @@ const TOK_INV = 'invTokenAAAAAAAAAAAAAAAA', TOK_DRAFT = 'draftTokenBBBBBBBBBBBBB
 const docs = [
   { id: 'd1', type: 'invoice', status: 'sent', documentNumber: 'INV-2026-1001', total: 112.5, subtotal: 100, vatRate: 12.5, vatAmount: 12.5, shareToken: TOK_INV, clientId: 'c1', businessId: 'b1', items: [] },
   { id: 'd2', type: 'invoice', status: 'draft', documentNumber: 'INV-2026-1002', total: 50, subtotal: 50, vatRate: 0, vatAmount: 0, shareToken: TOK_DRAFT, clientId: 'c1', businessId: 'b1', items: [] },
-  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [] }
+  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [], terms: { version: 'T-0a1b2c3d', summary: 'Terms apply.' } }
 ];
 await put(`consultants/${A.uid}`, { consultantEmail: A.email, userProfile: { email: A.email }, platformSettings: { activePlan: 'pro' }, clients: [{ id: 'c1', name: 'Client One', email: 'client@one.fj' }], businesses: [{ id: 'b1', name: 'Alice Studio', isPrimary: true }], documents: docs, projects: [] });
 for (const d of docs) await put(`documents/${A.uid}_${d.id}`, { ...d, consultantId: A.uid, clientEmail: 'client@one.fj', clientName: 'Client One', businessName: 'Alice Studio', businessBankDetails: 'BSP 123' });
@@ -260,6 +260,10 @@ try {
     assert.equal((await get(`documents/${A.uid}_d3`)).status, 'accepted');
     assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').status, 'accepted');
   });
+  await check('accepting a quote records the version of the terms it carried', async () => {
+    assert.equal((await get(`documents/${A.uid}_d3`)).acceptedTermsVersion, 'T-0a1b2c3d');
+    assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').acceptedTermsVersion, 'T-0a1b2c3d');
+  });
   await check('a server write moves the old documents list into records', async () => {
     const head = await getHead(`consultants/${A.uid}`);
     assert.equal(head.documents, undefined, 'documents array left in the workspace head');
@@ -384,6 +388,20 @@ try {
     assert.match(ws.activityLogs[0].description, /via API key "Claude"/);
     assert.equal((await get(`documents/${A.uid}_${saved.id}`)).status, 'draft', 'online copy written');
     assert.equal((await fetch(`${API}/api/public/documents/${saved.shareToken}`)).status, 404, 'drafts stay private');
+  });
+  await check('API draft lines carry VAT codes: VAT on Standard lines only, codes shown back, bad codes refused', async () => {
+    const body = { type: 'invoice', clientId: newClientId, vatRate: 12.5, items: [{ name: 'Crew day', quantity: 1, rate: 1000 }, { name: 'Overseas pass-through', quantity: 1, rate: 500, vatCode: 'zero_rated' }, { name: 'Disbursement', quantity: 1, rate: 100, vatCode: 'out_of_scope' }] };
+    const d = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify(body) }));
+    assert.equal(d.status, 200);
+    assert.equal(d.body.document.vatAmount, 125, 'VAT on the Standard line only'); assert.equal(d.body.document.total, 1725);
+    assert.deepEqual(d.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope']);
+    const got = await j(await fetch(`${API}/api/v1/documents/${d.body.document.id}`, { headers: keyAuth(aliceKey) }));
+    assert.deepEqual(got.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope'], 'get_document shows each line\'s code');
+    const bad = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ ...body, items: [{ name: 'x', quantity: 1, rate: 1, vatCode: 'free' }] }) }));
+    assert.equal(bad.status, 400);
+    const ret = await j(await fetch(`${API}/api/v1/vat-return?period=this_year`, { headers: keyAuth(aliceKey) }));
+    assert.equal(ret.status, 200);
+    for (const k of ['zeroRated', 'exempt', 'outOfScope', 'uncoded']) assert.equal(typeof ret.body.sales[k], 'number', `${k} is reported`);
   });
   await check('API validates input', async () => {
     const r = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ type: 'invoice', clientId: newClientId, items: [] }) }));

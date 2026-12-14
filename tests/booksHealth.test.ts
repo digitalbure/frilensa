@@ -15,6 +15,11 @@ const noVat = { ...base, userProfile: { ...base.userProfile, defaultVatRate: 0 }
 assert.ok(!ids(noVat).includes('vat'));
 const noTin = { ...base, businesses: [{ id: 'b1', name: 'Acme', address: '', tin: '' }] };
 assert.ok(ids(noTin).includes('details'));
+// A sale marked "VAT was missed" is a reminder on Home; nothing about it is changed
+const missed = { ...base, documents: [{ ...base.documents[0], vatMissed: { at: '2026-12-01T00:00:00Z' } }] };
+assert.ok(ids(missed).includes('vatMissed'));
+assert.match(booksHealth(missed, 'b1', '2026-12-12').find(g => g.id === 'vatMissed')!.detail, /credit note/);
+assert.ok(!ids(base).includes('vatMissed'));
 console.log('booksHealth tests passed');
 
 // Grouped by urgency: figures that look wrong first, then missing links, then reminders. Empty groups are left out.

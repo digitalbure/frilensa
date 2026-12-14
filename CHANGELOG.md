@@ -19,6 +19,48 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.78.0] - 2026-12-13
+
+### Added
+- Different VAT per line: an invoice, quote or receipt can have a VAT code on each line (Standard, Zero-rated, Exempt or Out of scope) with a "Different VAT per line" switch in the editor. The document's code is the default for every line. VAT is charged on Standard lines only, a discount is shared across the lines, and the VAT return shows each code on its own line, so a crew day (Standard) and an overseas pass-through (Zero-rated) can sit on one invoice. Documents with no line codes give exactly the same figures as before.
+- On a document with more than one code, the PDF shows a small letter beside each line (S, Z, E, O) and a VAT summary by code above the total.
+- Cash takings can be zero-rated, exempt or out of scope as well as Standard.
+- "VAT was missed": a fourth choice on the VAT code review (and a button in the document editor) for an issued sale where VAT should have been charged. It recodes nothing and changes no amount. The sale goes on a "VAT was missed" list on the VAT return page and into Books health, as a reminder that the fix is a credit note and a corrected invoice, which you make yourself. Frilensa never makes them, and never emails the client.
+- The VAT code review shows, before you press Confirm, what your choices do to each VAT period: zero-rated, exempt, out-of-scope, not-yet-coded, total sales and net VAT, before and after. Net VAT must not move; if it would, Confirm is blocked.
+- Every VAT code you change is written to the activity log: who, when, which document, the old and new code, and the screen. That includes changes made in the document editor on an issued invoice or receipt.
+- The API and MCP tools: a draft's lines accept a `vatCode`; `get_document` shows each line's code; `get_vat_return` describes the zero-rated, exempt, out-of-scope and not-yet-coded figures.
+
+### Changed
+- VAT codes now respect the VAT periods you have marked as filed, not only 2025. A sale in a filed month or quarter (by its issue date or any payment date) is left off the review screen (with a note saying how many are hidden), can't be recoded in the editor, and its code is read-only with a note. To change one, reopen the period on the VAT return page ("Reopen this period"); 2025 stays locked either way.
+- The review no longer pre-selects Exempt for local sales. Zero-rated is suggested only when something points overseas (another currency or an overseas client); otherwise the row says "Choose", with a reminder that most local sales by a VAT-registered business are Standard and Exempt is only for supplies the VAT law lists. Confirm waits until every row you included has a choice.
+- The document editor no longer picks Exempt for you: a sale made with tax off and no code stays uncoded when you open and save it, and the code box says "Choose" with the same reminder. "VAT was missed" marked in the editor is kept when you save.
+- Issued documents can't be made Standard on the review screen, because that would change a total your client already has.
+
+## [4.77.0] - 2026-12-13
+
+### Added
+- Terms and conditions by document: separate terms for quotes, invoices and receipts, each with a Services block, a Rentals block and a one-line summary (Services → Rate card and terms). The Rentals block prints only on a document that has a rental line. The summary prints near the total and the full terms go on a final page in smaller type. You can instead print only the summary with a link to the full terms on your rate card page.
+- A document keeps the terms it was saved with, so changing your terms never changes an invoice or quote you already issued. When a client accepts a quote, Frilensa records which version of the terms they saw.
+
+## [4.76.0] - 2026-12-13
+
+### Added
+- Packages can have a fixed price (in each currency you use, such as FJD and AUD) instead of adding up their items. The quote or invoice still lists every item, with the difference as a "Package discount" line.
+- A package can say what one unit is (for example "shoot day"). Selling 3 multiplies every item in it by 3.
+- Quote templates: save the quote you are writing as a template (items, packages, valid-until days, notes) and start new quotes from it. A template can also carry a deposit percentage, payment terms and a kit list, which are written into the quote's notes.
+- Starter packages for a sound recordist (Documentary Sound Day, Documentary Sound Day Marine, Travel Day), offered on a review screen only when the items they are made from are already in your catalogue. They are priced by those items (Fiji prices from your base rates, International prices from your International production rates). Nothing is added until you press Confirm.
+- When a package is added to a quote in another currency, each item uses its own price from your rate conditions in that currency where there is one, and you are told if a price had to be converted.
+
+### Changed
+- Editing a package or a template never changes a quote or invoice already made from it.
+
+## [4.75.0] - 2026-12-13
+
+### Added
+- VAT codes: Standard (12.5%), Zero-rated (0%), Exempt and Out of scope. They replace the "No VAT" tick box on items, rate conditions and quotes and invoices (a quote or invoice has one code for the whole document). The code only decides where a sale sits on the VAT return; it never changes a price or total.
+- The VAT return now lists zero-rated sales and exempt sales on their own lines (also in the CSV). Sales that are out of scope are shown as a note and kept off the return. Invoices made with the tax switch off before codes existed are not guessed: they sit on a line "Zero-rated or exempt: choose a VAT code" until you review them, and the combined figure and the VAT owed are the same as before.
+- Catalogue → "needs a VAT code": a review screen for items, rate conditions and 2026 invoices and receipts that were marked No VAT or made with tax off. It suggests Zero-rated for overseas work or clients and Exempt otherwise. You change any and press Confirm; nothing is saved before that, no amount changes, and 2025 documents are never touched.
+
 ## [4.74.0] - 2026-12-12
 
 ### Added

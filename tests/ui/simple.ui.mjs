@@ -193,6 +193,130 @@ await check('Catalogue review: suggestions are only proposals until Confirm, the
   assert.ok((d.userProfile.catalogueRules || []).some(r => r.word === 'boom' && r.kind === 'product'), 'the rule is remembered');
 });
 
+await check('Starter packages and VAT codes: both are reviews that save nothing until Confirm', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=starter');
+  await page.getByTestId('starter-packages-btn').click();
+  await page.getByTestId('starter-rows').waitFor();
+  const text = await page.getByTestId('starter-rows').innerText();
+  assert.match(text, /Documentary Sound Day/); assert.match(text, /Travel Day/);
+  assert.match(text, /Needs these items/, 'the marine package says what is missing');
+  const n = (await data(page)).services.length;
+  await page.getByTestId('starter-confirm').click();
+  const d = await data(page);
+  assert.equal(d.services.length, n + 2, 'only the two packages that can be made are added');
+  assert.equal(d.services.find(s => s.name === 'Documentary Sound Day').rate, 900, 'priced by its items');
+  assert.ok(d.services.every(s => ['rec', 'kit', 'trv', 'exp'].includes(s.id) ? s.rate > 0 : true));
+  // VAT codes: the "No VAT" item is only a suggestion until Confirm
+  await page.getByTestId('review-vat-codes').click();
+  await page.getByTestId('review-rows').waitFor();
+  assert.equal((await data(page)).services.find(s => s.id === 'exp').vatCode, undefined, 'opening the review changes nothing');
+  await page.getByRole('combobox', { name: /VAT code for Export edit/ }).selectOption('exempt');
+  await page.getByTestId('vat-review-confirm').click();
+  const after = await data(page);
+  const e = after.services.find(s => s.id === 'exp');
+  assert.equal(e.vatCode, 'exempt'); assert.equal(e.isTaxable, false); assert.equal(e.rate, 800, 'price untouched');
+});
+
+await check('VAT code review: no default for a local sale, a preview before Confirm, filed documents left out', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-review');
+  await page.getByTestId('review-vat-codes').click();
+  await page.getByTestId('review-rows').waitFor();
+  const rows = page.getByTestId('review-rows').locator('li');
+  assert.equal(await rows.count(), 3, 'the local item and the two open sales; the filed and 2025 ones are not shown');
+  const text = await page.getByTestId('vat-review').innerText();
+  assert.ok(text.includes('INV-LOCAL') && text.includes('INV-OVER'));
+  assert.ok(!text.includes('INV-FILED') && !text.includes('INV-2025'), 'filed documents are not offered');
+  assert.match(await page.getByTestId('vat-review-hidden').innerText(), /2 documents in filed VAT periods are not shown/);
+  assert.match(await page.getByTestId('vat-review-hidden').innerText(), /1 dated 2025 or earlier/);
+  // the overseas sale is pre-selected as Zero-rated; the local rows say "Choose" and give the hint
+  const overRow = rows.filter({ hasText: 'INV-OVER' });
+  assert.equal(await overRow.getByTestId('review-code').inputValue(), 'zero_rated');
+  const localRow = rows.filter({ hasText: 'INV-LOCAL' });
+  assert.equal(await localRow.getByTestId('review-code').inputValue(), '', 'no default for a local sale');
+  assert.match(await localRow.getByTestId('local-hint').innerText(), /Most local sales by a VAT-registered business are Standard/);
+  const offered = await localRow.getByTestId('review-code').locator('option').allInnerTexts();
+  assert.deepEqual(offered, ['Choose', 'Zero-rated (0%)', 'Exempt', 'Out of scope', 'VAT was missed'], 'no Standard for an issued document');
+  // Confirm waits until every row shown has a choice
+  assert.equal(await page.getByTestId('vat-review-confirm').isDisabled(), true);
+  assert.match(await page.getByTestId('vat-review-count').innerText(), /still to choose/);
+  // the preview shows the periods the choice touches, with net VAT unchanged
+  await page.getByTestId('vat-preview').waitFor();
+  assert.match(await page.getByTestId('vat-preview').innerText(), /Not yet coded/);
+  assert.equal(await page.getByTestId('vat-preview-error').count(), 0);
+  await localRow.getByTestId('review-code').selectOption('exempt');
+  await rows.filter({ hasText: 'Local mix' }).getByTestId('review-code').selectOption('exempt');
+  assert.equal(await page.getByTestId('vat-review-confirm').isDisabled(), false);
+  const before = await data(page);
+  assert.equal(before.documents.find(d => d.id === 'local').vatCode, undefined, 'nothing is saved before Confirm');
+  await page.getByTestId('vat-review-confirm').click();
+  const after = await data(page);
+  assert.equal(after.documents.find(d => d.id === 'local').vatCode, 'exempt');
+  assert.equal(after.documents.find(d => d.id === 'over').vatCode, 'zero_rated');
+  assert.equal(after.documents.find(d => d.id === 'filed').vatCode, undefined, 'the filed one is untouched');
+  assert.equal(after.documents.find(d => d.id === 'old').vatCode, undefined, '2025 is untouched');
+  assert.equal(after.documents.find(d => d.id === 'local').total, 1000, 'no total changes');
+  assert.ok((after.activityLogs || []).some(l => l.metadata?.audit === 'vat_code' && l.metadata.document === 'INV-LOCAL' && l.metadata.to === 'Exempt' && l.metadata.screen === 'VAT code review'), 'each change is logged');
+});
+
+await check('VAT was missed: a choice that recodes nothing and is listed for the owner', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-review');
+  await page.getByTestId('review-vat-codes').click();
+  const rows = page.getByTestId('review-rows').locator('li');
+  await rows.filter({ hasText: 'INV-LOCAL' }).getByTestId('review-code').selectOption('missed');
+  await rows.filter({ hasText: 'Local mix' }).getByTestId('review-code').selectOption('exempt');
+  assert.match(await rows.filter({ hasText: 'INV-LOCAL' }).getByTestId('missed-hint').innerText(), /credit note and a corrected invoice/);
+  await page.getByTestId('vat-review-confirm').click();
+  const d = (await data(page)).documents.find(x => x.id === 'local');
+  assert.equal(d.vatCode, undefined); assert.ok(d.vatMissed); assert.equal(d.total, 1000); assert.equal(d.isTaxExempt, true);
+});
+
+await check('Editor: the VAT code is read-only on an issued invoice in a filed period, and editable otherwise', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
+  await page.getByRole('button', { name: 'Edit INV-FILED' }).click();
+  const sel = page.getByTestId('doc-vat-code');
+  await sel.waitFor();
+  assert.equal(await sel.isDisabled(), true, 'locked in a filed period');
+  assert.equal((await page.getByTestId('vat-code-locked').innerText()).trim(), "This invoice is in a VAT period you've marked as filed. Reopen the period on the VAT return page to change its code.");
+  assert.equal(await page.getByTestId('per-line-vat').isDisabled(), true);
+  assert.equal(await page.getByTestId('vat-missed-btn').count(), 0, 'no change at all in a filed period');
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
+  await page.getByRole('button', { name: 'Edit INV-LOCAL' }).click();
+  assert.equal(await page.getByTestId('doc-vat-code').isDisabled(), false, 'an open period can be recoded');
+  assert.equal(await page.getByTestId('vat-code-locked').count(), 0);
+  // Different VAT per line: each line gets a code select
+  await page.getByTestId('per-line-vat').check();
+  await page.getByTestId('line-vat-code').first().waitFor();
+});
+
+await check('Editor: saving an uncoded local invoice keeps it uncoded, and "VAT was missed" survives the save', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
+  await page.getByRole('button', { name: 'Edit INV-LOCAL' }).click();
+  await page.getByTestId('doc-vat-code').waitFor();
+  assert.equal(await page.getByTestId('doc-vat-code').inputValue(), '', 'no code is picked for the owner');
+  assert.match(await page.getByTestId('doc-vat-hint').innerText(), /Most local sales/);
+  await page.getByTestId('vat-missed-btn').click();
+  await page.getByTestId('vat-missed-flag').waitFor();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(400);
+  const d = (await data(page)).documents.find(x => x.documentNumber === 'INV-LOCAL');
+  assert.equal(d.vatCode, undefined, 'saving did not make it Exempt');
+  assert.ok(d.vatMissed, 'the flag was kept');
+});
+
+await check('Mixed VAT per line: the editor works out VAT on Standard lines only and agrees with the VAT return', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=vat-filed-doc');
+  await page.getByRole('button', { name: 'Edit INV-MIX' }).click();
+  await page.getByTestId('line-vat-code').first().waitFor();
+  assert.equal(await page.getByTestId('per-line-vat').isChecked(), true, 'a document with line codes opens with the switch on');
+  assert.deepEqual(await page.getByTestId('line-vat-code').evaluateAll(els => els.map(e => e.value)), ['standard', 'zero_rated']);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(400);
+  const d = (await data(page)).documents.find(x => x.id === 'mix');
+  assert.ok(d.updatedAt, 'it was saved, with no "total changes" prompt in the way');
+  assert.equal(d.vatAmount, 125, 'VAT on the 1,000 Standard line only'); assert.equal(d.total, 1625);
+  assert.deepEqual(d.items.map(i => i.vatCode), [undefined, 'zero_rated']);
+});
+
 await check('Catalogue import: a CSV is read into a review, then added on Confirm', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
   await page.getByTestId('import-catalogue').click();

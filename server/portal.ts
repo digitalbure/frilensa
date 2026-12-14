@@ -111,7 +111,7 @@ export function acceptQuote(owner: DocumentOwner, documentId: string) {
   return updateClientDocument(
     owner, documentId,
     d => d.type !== "quote" ? "Only quotes can be accepted." : d.status === "accepted" ? "This quote is already accepted." : d.status !== "sent" ? "This quote can no longer be accepted." : effectiveStatus(d as any, new Date().toISOString().slice(0, 10)) === "expired" ? "This quote has expired. Ask for a new one." : null,
-    () => ({ status: "accepted", acceptedAt: new Date().toISOString() })
+    d => ({ status: "accepted", acceptedAt: new Date().toISOString(), ...(d?.terms?.version ? { acceptedTermsVersion: String(d.terms.version).slice(0, 40) } : {}) })
   ).then(result => {
     if (result.doc) later(syncBookingStages(owner.consultantId));
     if (result.doc) later(notifyConsultant(owner.consultantId, {
