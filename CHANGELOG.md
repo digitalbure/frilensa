@@ -19,13 +19,168 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.79.0] - 2026-12-14
+
 ### Added
 - Lock a finished period (Settings → Sync and backups): nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant. The Ledger, invoices, receipts, payments and expenses are protected in the cloud itself.
 - Assistants (API keys with bookkeeping access, and connected apps such as Claude) can now ask for changes to your books: change or reverse a Ledger line, link or change a payment, add owner's account entries, import bank statement lines. Nothing changes until you approve it on Home under "Waiting for your approval", with a before and after. Connected apps can ask but never approve.
 - A history of who changed what, when and through which key, readable by assistants (read-only).
 - Assistants can read your books health findings and match bank statement lines to your Ledger and invoices.
 
+## [4.78.0] - 2026-12-13
+
 ### Added
+- Different VAT per line: an invoice, quote or receipt can have a VAT code on each line (Standard, Zero-rated, Exempt or Out of scope) with a "Different VAT per line" switch in the editor. The document's code is the default for every line. VAT is charged on Standard lines only, a discount is shared across the lines, and the VAT return shows each code on its own line, so a crew day (Standard) and an overseas pass-through (Zero-rated) can sit on one invoice. Documents with no line codes give exactly the same figures as before.
+- On a document with more than one code, the PDF shows a small letter beside each line (S, Z, E, O) and a VAT summary by code above the total.
+- Cash takings can be zero-rated, exempt or out of scope as well as Standard.
+- "VAT was missed": a fourth choice on the VAT code review (and a button in the document editor) for an issued sale where VAT should have been charged. It recodes nothing and changes no amount. The sale goes on a "VAT was missed" list on the VAT return page and into Books health, as a reminder that the fix is a credit note and a corrected invoice, which you make yourself. Frilensa never makes them, and never emails the client.
+- The VAT code review shows, before you press Confirm, what your choices do to each VAT period: zero-rated, exempt, out-of-scope, not-yet-coded, total sales and net VAT, before and after. Net VAT must not move; if it would, Confirm is blocked.
+- Every VAT code you change is written to the activity log: who, when, which document, the old and new code, and the screen. That includes changes made in the document editor on an issued invoice or receipt.
+- The API and MCP tools: a draft's lines accept a `vatCode`; `get_document` shows each line's code; `get_vat_return` describes the zero-rated, exempt, out-of-scope and not-yet-coded figures.
+
+### Changed
+- VAT codes now respect the VAT periods you have marked as filed, not only 2025. A sale in a filed month or quarter (by its issue date or any payment date) is left off the review screen (with a note saying how many are hidden), can't be recoded in the editor, and its code is read-only with a note. To change one, reopen the period on the VAT return page ("Reopen this period"); 2025 stays locked either way.
+- The review no longer pre-selects Exempt for local sales. Zero-rated is suggested only when something points overseas (another currency or an overseas client); otherwise the row says "Choose", with a reminder that most local sales by a VAT-registered business are Standard and Exempt is only for supplies the VAT law lists. Confirm waits until every row you included has a choice.
+- The document editor no longer picks Exempt for you: a sale made with tax off and no code stays uncoded when you open and save it, and the code box says "Choose" with the same reminder. "VAT was missed" marked in the editor is kept when you save.
+- Issued documents can't be made Standard on the review screen, because that would change a total your client already has.
+
+## [4.77.0] - 2026-12-13
+
+### Added
+- Terms and conditions by document: separate terms for quotes, invoices and receipts, each with a Services block, a Rentals block and a one-line summary (Services → Rate card and terms). The Rentals block prints only on a document that has a rental line. The summary prints near the total and the full terms go on a final page in smaller type. You can instead print only the summary with a link to the full terms on your rate card page.
+- A document keeps the terms it was saved with, so changing your terms never changes an invoice or quote you already issued. When a client accepts a quote, Frilensa records which version of the terms they saw.
+
+## [4.76.0] - 2026-12-13
+
+### Added
+- Packages can have a fixed price (in each currency you use, such as FJD and AUD) instead of adding up their items. The quote or invoice still lists every item, with the difference as a "Package discount" line.
+- A package can say what one unit is (for example "shoot day"). Selling 3 multiplies every item in it by 3.
+- Quote templates: save the quote you are writing as a template (items, packages, valid-until days, notes) and start new quotes from it. A template can also carry a deposit percentage, payment terms and a kit list, which are written into the quote's notes.
+- Starter packages for a sound recordist (Documentary Sound Day, Documentary Sound Day Marine, Travel Day), offered on a review screen only when the items they are made from are already in your catalogue. They are priced by those items (Fiji prices from your base rates, International prices from your International production rates). Nothing is added until you press Confirm.
+- When a package is added to a quote in another currency, each item uses its own price from your rate conditions in that currency where there is one, and you are told if a price had to be converted.
+
+### Changed
+- Editing a package or a template never changes a quote or invoice already made from it.
+
+## [4.75.0] - 2026-12-13
+
+### Added
+- VAT codes: Standard (12.5%), Zero-rated (0%), Exempt and Out of scope. They replace the "No VAT" tick box on items, rate conditions and quotes and invoices (a quote or invoice has one code for the whole document). The code only decides where a sale sits on the VAT return; it never changes a price or total.
+- The VAT return now lists zero-rated sales and exempt sales on their own lines (also in the CSV). Sales that are out of scope are shown as a note and kept off the return. Invoices made with the tax switch off before codes existed are not guessed: they sit on a line "Zero-rated or exempt: choose a VAT code" until you review them, and the combined figure and the VAT owed are the same as before.
+- Catalogue → "needs a VAT code": a review screen for items, rate conditions and 2026 invoices and receipts that were marked No VAT or made with tax off. It suggests Zero-rated for overseas work or clients and Exempt otherwise. You change any and press Confirm; nothing is saved before that, no amount changes, and 2025 documents are never touched.
+
+## [4.74.0] - 2026-12-12
+
+### Added
+- Currency lists now put your own currency first, then the other currencies you said you invoice in, then the rest. Nothing is hidden. This applies to the document currency, the client filter, the report currency and contractors.
+
+### Changed
+- Simple mode now uses plain words on Settings and on the reports list (for example "Trial balance" shows as "Account totals" and "General ledger" as "Every money entry"). Accountant mode is unchanged.
+
+## [4.73.0] - 2026-12-12
+
+### Added
+- Packages: a catalogue item of Kind Package is made of other items. Choosing it on a quote or invoice adds each item as its own line under the package's name, at the items' prices that day (before VAT). Changing an item's price later changes the next package you add, never a document already made. On screen and in the PDF, lines under a package heading are shown together with a subtotal.
+- The item picker on a quote or invoice has the same Kind tabs as the catalogue, shows items you used lately first, and leaves out archived items.
+- Reports → Income by kind: what you earned from services, rentals, products, packages and passed-on costs, and by category, before VAT, for any dates (credit notes taken off, foreign invoices at the rate they were made with).
+- Sort your catalogue: items with no Kind get a suggestion from their name (a boom pole is a rental, a taxi is a pass-through cost). You see every suggestion, change any, and nothing is saved until you press Confirm; prices never change. "Do this for similar names" remembers your choice for next time.
+- Import items from a file (Catalogue → Import from a file): a CSV (for example an export from Packer Tools) is read into the same review screen. Importing the same file again updates the items already imported instead of adding them twice, and keeps the Kind and category you chose.
+
+## [4.72.0] - 2026-12-12
+
+### Added
+- Catalogue: every item now has a Kind (Service, Rental, Product, Package or Pass-through) and, separately, your own Category with an optional Group. Tabs by Kind with counts, an Active / Archived switch, a category filter and search (which also finds serial numbers). Tick items to archive, restore, change their Kind or set a category on many at once. Archiving never deletes: archived items drop out of the picker, rate card and booking page, and stay on old documents.
+- Rentals can carry a weekly rate, a replacement value and a serial number.
+- Items with no price (or a price of 0) can now be saved, for example kit you quote on request. They are never shown on the public rate card, the printable rate sheet or the booking page.
+- The printable and copied rate sheet now ends with your terms (or, if you have none, a link to your rate card where they are shown).
+
+### Changed
+- Rates are always before VAT on the rate card, booking page, calculator and rate sheet. An item marked "Price includes VAT" is divided down first, so the VAT added on top comes to the price you entered.
+
+## [4.71.0] - 2026-12-12
+
+### Added
+- Catalogue items can now be Surcharge or Travel as well as Labour, Kit hire, Parts, Service and the rest, can carry the currency their rate is in, and can be marked "Price includes VAT". Rates stay VAT-exclusive unless you tick that box; VAT is then worked out from the price and added on top like any other line. Adding an item to a quote or invoice keeps its type, unit and category on the line, so labour and kit can be told apart.
+- Invoice and quote preview in a foreign currency now shows the amount in FJD (and the VAT in FJD) under the total.
+- Books health is grouped by how urgent things are: "Money that looks wrong", then "Things not connected yet", then "Worth a look", each with a short explanation.
+
+### Fixed
+- Amounts no longer show a stray "$" after the currency code ("AUD $1,000.00" is now "AUD 1,000.00") or long decimals such as "FJD $12096.560000000001". Every screen now uses one money format. A test fails if hand-made money text comes back.
+- On a phone, the invoice list no longer makes the whole page scroll sideways, which pushed the payment form partly off screen.
+
+## [4.70.0] - 2026-12-12
+### Added
+- Check an account against your bank statement (Finance → Accounts → pick an account): load a CSV or paste the lines and Frilensa shows which statement lines are already in your books, suggests the match for each (same amount, nearest date), lists what is only on the bank's side, and compares the bank's closing balance with yours. Nothing is saved until you press Confirm, and confirming only notes the match; it never changes an amount. Each line of the account's activity now shows Matched or Not matched, and a match can be taken back.
+
+## [4.69.1] - 2026-12-12
+
+### Fixed
+- The setup wizard can no longer set Simple or Accountant mode on a business that already exists; only a brand-new workspace starts in Simple mode, and any mode already chosen is kept.
+- Fixes that change existing records in bulk (such as Home's "Link them" for payments) no longer disappear: every edit now marks the records it changed, so the next sync can't bring the older cloud copy back over them.
+- When the cloud refuses saves (for example when the database has reached its daily limit) the app now says so in a banner within about half a minute and keeps trying every minute, instead of showing "Saving…" forever. Your changes stay on your device and are sent when saves work again.
+- Fewer database writes: opening the app no longer re-saves every invoice and quote that is already up to date, switching tabs no longer saves when nothing changed, a save that changed nothing no longer rewrites your workspace, and saves can no longer pile up behind a slow one.
+- Fewer database writes from usage counting: a batch of usage events is one write instead of three, and the landing page counts visits in groups instead of one write per visit.
+
+### Added
+- `docs/FIRESTORE_MIGRATION.md`: step by step how to move to a database that is not free-tier, and how to find what is writing.
+
+## [4.69.0] - 2026-12-12
+
+### Added
+- Simple mode, now the starting point for new businesses. The menu shows only Home, Quotes and invoices, Clients, Catalogue, Expenses and tax, and Settings. Expenses and tax has just two screens, Expenses and Tax. Ledger, accounts, reconcile, payroll, rate conditions and the owner's account stay out of sight, and no screen uses words like "Ledger line", "home amount", "unlinked" or "journal".
+- Home in Simple mode answers three questions: who owes me (per currency), what I owe FRCS (VAT for this quarter, from the same figures as the VAT return) and what came in and went out this month.
+- Books health in Simple mode is "Things to check", in plain words, without the bank account set-up item.
+- Recording a payment in Simple mode is one step: it saves the money, the receipt and your income together. A foreign payment asks only "How much FJD arrived?".
+- Settings → My features has a Simple / Accountant switch. It changes only what is shown, never your records. An accountant or team member invited into your books starts in Accountant mode and chooses for their own login only, on their own device.
+- Sign-up asks which other currencies clients pay you in (AUD, NZD, USD, EUR, GBP), next to your business type and VAT registration, and starts you in Simple mode.
+
+- Undo after saving money: every save that changes a payment, receipt, Ledger line or expense shows "Saved." with an Undo button for 10 seconds. Undo reverses just what that save changed (including the payment's FJD amount), leaves anything you changed since alone and tells you, and records an "Undo" entry in History. Deleting still has its own Undo.
+- Clients can decline a quote: a Decline button next to Accept on the quote link and in the client portal, with an optional reason (up to 500 characters) and a confirm step. The quote shows as Declined with the reason, and you get an email. A quote already accepted or declined can't be declined.
+
+### Fixed
+- Typing the FJD that reached your account on a foreign payment now keeps that exact amount (it could come out one cent short, for example 1,649.99 instead of 1,650.00).
+
+### Changed
+- Existing businesses stay in Accountant mode exactly as they are.
+
+## [4.68.0] - 2026-12-12
+
+### Added
+- Edit a Ledger line (pencil on the line): change the date, amount, category, account, VAT and description. You see what will change first, VAT is worked out again from the new amount, the change goes into History (with Undo), and a line that records a payment brings that payment's home amount with it.
+- Quote statuses: a quote can now be Declined (with a reason you type) or Expired. A sent quote expires on its own the day after its valid-until date, and a client can no longer accept it. Open quotes on Home count only quotes that are still open, not accepted, declined, expired or converted ones.
+- Books health: "receipts don't match their payment" lists each receipt that differs from its payment and rewrites the ones you tick (receipt numbers stay).
+- Record payment: when the payment method points to one account but you chose another, it says so, and "Money went into" follows the method until you pick an account yourself.
+
+### Changed
+- Assistant: if a question doesn't get through, it now retries up to three times on its own ("Connection dropped, trying again…"). If it still fails, you get a plain explanation and a "Try again" button instead of "didn't respond", and the grey "Offline reply" tag is now "Not answered" with a note that it isn't an answer.
+- Assistant: answers no longer show internal ids (like exp-1796952367918); they name the invoice number, or the vendor and date. Every answer says which business it covers, and VAT and profit figures default to the business you have open unless you ask for another.
+- Dates you type are kept when you click away, and common forms work: 12/11/2026, 12 Nov 2026, 12 November 2026, 12-Nov-26, Nov 12, 2026.
+- Every Ledger line that has a VAT setting now shows its VAT amount beside it, even when it is nil.
+
+## [4.67.0] - 2026-12-12
+
+### Added
+- Books health: "Add a Ledger line" now shows each line first (invoice, date, amount, and a note when it uses the app's estimated rate), with a tick per line, and saves only when you press the button.
+- Books health: "Fix home amounts" lists payments whose amount in your home currency differs from their Ledger line (for example #1002 and #1003) and fixes the ones you confirm. The Ledger line is what reached the account, so the payment follows it.
+- Record payment for a foreign-currency invoice has an "FJD received" box: type what the bank paid in and the difference goes to bank fees and exchange differences.
+- Owner's account lists each account you marked as your own with what came in and went out, and offers to mark an account such as "Paid or received by Jone personally" as yours (you confirm first).
+- After a time-out or an expired sign-in, signing in again returns you to the screen, invoice and payment window you were on.
+
+### Changed
+- Client totals and "Collected" count a paid foreign-currency invoice at what its Ledger lines hold, not at an estimated rate.
+- The missing-Ledger check now agrees with the payment link check: a payment that points at its Ledger line counts as covered. Each flagged invoice shows what was paid and what the Ledger holds.
+- A payment now remembers the account its money went into.
+
+### Fixed
+- Pressing Enter in a single field of a payment, Ledger, bill or account form no longer saves the form half filled in.
+- Unlinking a payment from its Ledger line works on every linked line, including ones matched only by amount and date, and the payment keeps its account. Deleting a Ledger line also keeps the account on its payment.
+- A sign-out that nobody asked for is now recorded on this device with its reason (idle minutes or an ended session) so it can be traced.
+
+## [4.66.0] - 2026-12-12
+
+### Added
+- One bank deposit, several invoices (invoice → "One deposit, several invoices"): pick the invoices a single deposit paid and what reached your account. The money is shared over them by their amounts at the bank's actual rate (home-currency invoices count at face value), each invoice gets its own payment and its own Ledger line, and any rounding difference goes on the last one.
+- A foreign payment now shows its bank fee and the amount that reached your account, as a note on the payment and on its Ledger line. It is for reference only: your reports and balances are unchanged.
 - Books health: "Split the difference" for an invoice whose Ledger line is more than what was received (for example a client who also refunded an airfare). You say what the extra is, see the line before and after, and the extra becomes its own line with no VAT.
 - Receipts now have the same Discount and Round the total controls as invoices, so a receipt can match its invoice to the cent.
 - Saving a document whose total has changed (new client, tax or currency) now says "Total will change from X to Y" and asks first.
@@ -35,6 +190,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new invoice, quote or receipt you are typing is kept on this device and comes back if you are signed out or close the tab.
 
 ### Fixed
+- An invoice in your own currency that is marked paid but whose Ledger lines fall short is no longer written off as a bank fee. The missing amount shows as money not assigned to an account until you record where it went.
 - Record payment no longer drops the Reference. What you type is kept on the payment and shows on its receipt.
 - Opening a document that was saved without tax no longer turns tax back on, so changing its client no longer changes the total.
 - A Ledger line set to Exempt, Zero-rated or Out of scope no longer counts old VAT in the VAT return, Home or the reports.

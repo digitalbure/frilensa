@@ -1,4 +1,9 @@
 import { EXTRA_KINDS, type ExtraKind } from '../lib/extraMoney';
+import { useSimple } from './ViewModeContext';
+import { plain } from '../lib/simpleMode';
+import { resolveAccount } from '../lib/accounts';
+import { setOpenDialog } from '../lib/returnTo';
+import { noEnterSubmit } from '../lib/enterGuard';
 import React, { useState, useEffect } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { motion, AnimatePresence } from 'motion/react';
@@ -56,6 +61,8 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   onClose,
   onConfirmPayment
 }) => {
+  const simple = useSimple();
+  useEffect(() => { setOpenDialog(`record:${document.id}`); return () => setOpenDialog(null); }, [document.id]);
 
   const homeCurrency = data.userProfile.defaultCurrency || 'FJD';
   const docCurrency = document.currency || homeCurrency;
@@ -92,6 +99,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   });
   const [autoLogTx, setAutoLogTx] = useState<boolean>(true);
   const [accountId, setAccountId] = useState<string>('');
+  const [accountPicked, setAccountPicked] = useState(false);
   const [attachments, setAttachments] = useState<PaymentAttachment[]>([]);
   // Provisional tax the client withheld (local currency only: PT is for payments to Fiji residents).
   const ptRate = (publishedPlatformConfig() || DEFAULT_PLATFORM_CONFIG).withholding.rate;
@@ -249,7 +257,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-left flex-1">
+          <form onKeyDown={noEnterSubmit} onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-left flex-1">
             
             {/* Multi-Currency Conversion Workspace */}
             {isForeignCurrency ? (
@@ -360,6 +368,27 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                   </div>
                 </div>
 
+                {/* What actually reached the account: the difference from the converted amount is the bank/FX fee. */}
+                <div>
+                  <label htmlFor="pay-fjd-received" className="block text-sm font-medium text-slate-700 mb-1">
+                    {simple ? `How much ${homeCurrency} arrived?` : `${homeCurrency} received (what reached your account)`}
+                  </label>
+                  <input
+                    id="pay-fjd-received"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={Number.isFinite(fxResult.netReceivedHome) ? fxResult.netReceivedHome : ''}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value) || 0;
+                      if (v > grossHomeAmount) { handleGrossChange(v); setBankDeduction(0); }
+                      else setBankDeduction(Math.round((grossHomeAmount - v) * 100) / 100);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-right num font-medium text-slate-900"
+                  />
+                  <span className="text-sm text-slate-600 mt-0.5 block">Type what the bank paid in. The difference from the converted amount goes to bank fees and exchange differences.</span>
+                </div>
+
                 {/* Net Summary Calculation Card */}
                 <div className="bg-white border border-slate-200 rounded-lg p-3 flex items-center justify-between">
                   <div>
@@ -378,7 +407,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                     </span>
                     {fxResult.bankFeesDeduction > 0 && (
                       <span className="text-sm text-slate-600 num">
-                        (-{homeCurrency} ${fxResult.bankFeesDeduction.toFixed(2)} fee)
+                        (-{formatMoney(fxResult.bankFeesDeduction, homeCurrency)} fee)
                       </span>
                     )}
                   </div>
@@ -439,7 +468,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                       className="w-36 bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-right num font-medium text-slate-900"
                     />
                     <button type="button" onClick={() => setWithheld(ptSuggestion)} className="text-sm text-sky-800 border border-sky-200 bg-white rounded-lg px-2 py-1.5 cursor-pointer">
-                      {ptRate}% of {homeCurrency} ${ptBase.toLocaleString(undefined, { minimumFractionDigits: 2 })} excl. VAT
+                      {ptRate}% of {formatMoney(ptBase, homeCurrency)} excl. VAT
                     </button>
                   </div>
                   {withheld > 0 && (
@@ -472,7 +501,11 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 </label>
                 <select
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    // The account follows the method until you pick one yourself.
+                    if (!accountPicked) { const a = resolveAccount((data.bankAccounts || []).filter(x => !x.archived), { method: e.target.value, businessId: document.businessId }); setAccountId(a?.id || ''); }
+                  }}
                   className="w-full bg-white border border-slate-300 rounded-lg h-10 px-3 text-sm text-slate-900 cursor-pointer"
                 >
                   {isForeignCurrency ? (
@@ -515,7 +548,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               </div>
             </div>
 
-            <AccountSelect data={data} businessId={document.businessId} method={paymentMethod} value={accountId} onChange={setAccountId} label="Paid into account" id="payment-account" />
+            <AccountSelect data={data} businessId={document.businessId} method={paymentMethod} value={accountId} onChange={(v) => { setAccountPicked(true); setAccountId(v); }} label="Money went into" id="payment-account" />
 
             {/* Reference Number & Bank Notes */}
             <div>
@@ -531,7 +564,10 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               />
             </div>
 
-            {/* Auto-record in bookkeeping transactions checkbox */}
+            {/* Auto-record in bookkeeping transactions checkbox. Simple mode always records it: one action, all records. */}
+            {simple ? (
+              <p className="text-sm text-slate-600" data-testid="simple-payment-note">Saving records the money, the receipt and your income in one step.</p>
+            ) : (
             <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
               <label className="flex items-center gap-2.5 cursor-pointer text-sm text-slate-800 select-none">
                 <input
@@ -548,6 +584,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 </div>
               </label>
             </div>
+            )}
 
             {/* Notes Section */}
             <div id="payment-modal-notes-section">
@@ -614,7 +651,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
                 <p>{`That is more than the ${formatMoney(balanceDue, docCurrency)} still owed. Lower the amount.`}</p>
               ) : hasExtra ? (
                 <div className="space-y-2" data-testid="extra-money">
-                  <p className="font-medium">{`${formatMoney(overAmount, docCurrency)} more than the invoice. The invoice is paid in full and the extra gets its own Ledger line.`}</p>
+                  <p className="font-medium">{`${formatMoney(overAmount, docCurrency)} more than the invoice. The invoice is paid in full and the extra gets its own ${simple ? 'money record' : 'Ledger line'}.`}</p>
                   <label className="block text-sm">What is the extra?
                     <select value={extraKind} onChange={e => setExtraKind(e.target.value as ExtraKind)} className="mt-1 w-full h-10 border border-slate-300 rounded-lg px-3 bg-white text-slate-900">
                       {EXTRA_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
@@ -624,7 +661,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
               ) : (
                 <>
                   <p className="font-medium">{isPartial ? 'Part payment. ' : ''}{preview.summary} ({docCurrency})</p>
-                  <p>{preview.happens}</p>
+                  <p>{plain(preview.happens, simple)}</p>
                 </>
               )}
             </div>

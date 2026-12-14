@@ -27,3 +27,13 @@ export function tabForGroup(group: FinanceGroup['id'], lastByGroup: Partial<Reco
   const last = lastByGroup[g.id];
   return last && g.tabs.some(t => t.id === last) ? last : g.tabs[0].id;
 }
+
+/** Simple mode: one group with the two screens a small business uses, Expenses and the tax owed. */
+export const SIMPLE_FINANCE_GROUPS: FinanceGroup[] = [
+  { id: 'reports', label: 'Expenses and tax', tabs: [{ id: 'pnl', label: 'Expenses' }, { id: 'vat', label: 'Tax' }] }
+];
+
+export const financeGroupsFor = (simple: boolean) => (simple ? SIMPLE_FINANCE_GROUPS : FINANCE_GROUPS);
+
+/** The sub-screen to show: Simple mode never opens Ledger, Accounts, Reconcile and the rest. */
+export const financeTabFor = (tab: FinanceTab, simple: boolean): FinanceTab => (simple && !SIMPLE_FINANCE_GROUPS[0].tabs.some(t => t.id === tab) ? 'pnl' : tab);

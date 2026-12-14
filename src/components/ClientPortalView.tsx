@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import DeclineQuoteButton from './DeclineQuoteButton';
 import { appAlert } from '../lib/appConfirm';
 import PayNowPanel from './PayNowPanel';
 import { tradingAsLine } from '../lib/businessName';
@@ -17,6 +18,7 @@ import {
   PortalSession,
   fetchPortalData,
   acceptPortalQuote,
+  declinePortalQuote,
   reportPortalPayment,
   sendPortalMessage
 } from '../lib/api';
@@ -130,6 +132,17 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
       triggerStatus('Quote accepted. Your consultant can see it now.', 'success');
     } catch (error: any) {
       triggerStatus(error?.message || 'Couldn’t accept the quote. Try again.', 'error');
+    }
+  };
+
+  const handleDeclineQuote = async (docId: string, reason: string) => {
+    try {
+      await declinePortalQuote(session, docId, reason);
+      setDocuments(prev => prev.map(d => d.id === docId ? { ...d, status: 'declined' } : d));
+      if (selectedDoc && selectedDoc.id === docId) setSelectedDoc({ ...selectedDoc, status: 'declined' });
+      triggerStatus('Quote declined. Your consultant has been told.', 'success');
+    } catch (error: any) {
+      triggerStatus(error?.message || 'Couldn’t decline the quote. Try again.', 'error');
     }
   };
 
@@ -1015,6 +1028,9 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
                       >
                         <CheckCircle2 className="w-4 h-4" /> Accept quote
                       </button>
+                    )}
+                    {selectedDoc.type === 'quote' && selectedDoc.status === 'sent' && (
+                      <DeclineQuoteButton onDecline={reason => handleDeclineQuote(selectedDoc.id, reason)} />
                     )}
                     {selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.clientPaymentReport?.status === 'rejected' && (
                       <div className="w-full py-2 px-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-[11px] font-semibold">

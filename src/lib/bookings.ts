@@ -1,3 +1,5 @@
+import { exVatService } from './serviceModel';
+import { isListable } from './catalogue';
 import type { Business, CRMDocument, ProductService } from '../types';
 import { cleanConditionRates, priceFor, type ConditionRate, type RateCondition } from './rateConditions';
 
@@ -51,9 +53,9 @@ export interface DepositRule { type: 'percent' | 'fixed'; value: number }
 export const BUILT_IN_IDS = { date: 'q_date', time: 'q_time', location: 'q_location' } as const;
 
 /** Services on the business's rate card: active, for this business (or all), not hidden. */
-export function rateCardServices(services: ProductService[] | undefined, businessId: string) {
+export function rateCardServices(services: ProductService[] | undefined, businessId: string, vatRate = 0) {
   return (services || []).filter(s =>
-    s && s.isActive !== false && s.showOnRateCard !== false && (!s.businessId || s.businessId === businessId));
+    s && isListable(s) && (!s.businessId || s.businessId === businessId)).map(s => exVatService(s, vatRate));
 }
 
 export interface BookableService {
@@ -63,9 +65,9 @@ export interface BookableService {
 }
 
 /** Services customers can book, with their quantity limits. */
-export function bookableServices(services: ProductService[] | undefined, business: Partial<Business> & { id: string }): BookableService[] {
+export function bookableServices(services: ProductService[] | undefined, business: Partial<Business> & { id: string }, vatRate = 0): BookableService[] {
   const cfg = business.booking?.services || {};
-  return rateCardServices(services, business.id)
+  return rateCardServices(services, business.id, vatRate)
     .filter(s => cfg[s.id]?.bookable !== false)
     .map(s => {
       const c = cfg[s.id] || {};

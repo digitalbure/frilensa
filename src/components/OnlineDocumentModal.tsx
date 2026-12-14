@@ -1,3 +1,5 @@
+import { formatMoney } from '../lib/format';
+import { termsBlocks } from '../lib/terms';
 import { tradingAsLine } from '../lib/businessName';
 import React, { useState } from 'react';
 import { documentPublicUrl } from '../lib/documentLinks';
@@ -405,6 +407,13 @@ export default function OnlineDocumentModal({
             <div className="max-w-xs space-y-1 text-[10.5px]">
               <span className="font-bold text-slate-500 uppercase tracking-wider block text-[9.5px]">Notes and terms</span>
               <p className="text-slate-500 leading-relaxed">{document.notes || 'Vinaka vakalevu for your business.'}</p>
+              {document.terms?.summary && <p className="text-slate-500 italic leading-relaxed" data-testid="doc-terms-summary">{document.terms.summary}{document.terms.link && <> Full terms: <a href={document.terms.link} className="underline" target="_blank" rel="noopener noreferrer">{document.terms.link}</a></>}</p>}
+              {termsBlocks(document.terms).map(b => (
+                <div key={b.title} data-testid="doc-terms-block">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider block text-[9px] mt-1">{b.title}</span>
+                  <p className="text-slate-400 text-[9.5px] leading-snug whitespace-pre-line">{b.text}</p>
+                </div>
+              ))}
               {isTaxExemptDoc && (
                 <span className="text-[9.5px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono inline-block mt-1">
                   Tax exempt: 0% VAT (Section 21 exemption)
@@ -451,7 +460,7 @@ export default function OnlineDocumentModal({
               <div className="pt-2 border-t border-slate-300 flex justify-between items-baseline text-slate-900 font-black text-sm">
                 <span>Total due</span>
                 <span className="font-mono text-sky-700 text-base">
-                  {document.currency || userProfile.defaultCurrency || 'FJD'} ${document.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
                 </span>
               </div>
             </div>

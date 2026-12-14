@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState } from 'react';
 import { BadgePercent, Scale, X } from 'lucide-react';
 import type { DiscountTiming, DiscountType, RoundingRule } from '../lib/documentAdjustments';
@@ -14,7 +15,7 @@ const STEPS: { label: string; step: number; direction: 'nearest' | 'down' | 'up'
 
 export function describeRounding(r: RoundingRule | null, currency: string) {
   if (!r) return '';
-  if (r.mode === 'target') return `Total set to ${currency} $${r.target.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (r.mode === 'target') return `Total set to ${formatMoney(r.target, currency)}`;
   return STEPS.find(s => s.step === r.step && s.direction === r.direction)?.label || `Rounded to $${r.step}`;
 }
 
@@ -31,7 +32,7 @@ export default function DiscountRoundingCard({ currency, discount, onDiscount, d
   isTaxInvoice: boolean;
 }) {
   const [target, setTarget] = useState('');
-  const money = (n: number) => `${currency} $${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n: number) => formatMoney(n, currency);
   const set = (patch: Partial<DiscountDraft>) => onDiscount({ ...discount, ...patch });
   const hasDiscount = Number(discount.value) > 0;
   const bigRounding = Math.abs(roundingAdjustment) > Math.max(5, totalBeforeRounding * 0.01);

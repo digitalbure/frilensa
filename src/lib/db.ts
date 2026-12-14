@@ -175,6 +175,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
   const mergedBankAccounts = mergeEntityList(localData.bankAccounts, remoteData.bankAccounts);
   const mergedPayrollPayments = mergeEntityList(localData.payrollPayments, remoteData.payrollPayments);
   const mergedPtRemittances = mergeEntityList(localData.ptRemittances, remoteData.ptRemittances);
+  const mergedStatementMatches = mergeEntityList(localData.statementMatches, remoteData.statementMatches);
   const mergedVatFilings = mergeEntityList(localData.vatFilings, remoteData.vatFilings);
 
   // Determine activeBusinessId safely
@@ -225,6 +226,7 @@ export function mergeCRMData(localData: CRMData, remoteData: Partial<CRMData>): 
     periodLocks: remoteData.periodLocks || localData.periodLocks || {},
     payrollPayments: mergedPayrollPayments,
     ptRemittances: mergedPtRemittances,
+    statementMatches: mergedStatementMatches,
     vatFilings: mergedVatFilings,
     activeBusinessId: activeBizId,
     onboardingCompleted: true
@@ -285,6 +287,7 @@ function toCRMData(raw: any): CRMData {
     periodLocks: cleanLocks(raw.periodLocks),
     payrollPayments: raw.payrollPayments || [],
     ptRemittances: raw.ptRemittances || [],
+    statementMatches: raw.statementMatches || [],
     vatFilings: raw.vatFilings || [],
     deletedIds: raw.deletedIds || undefined,
     activityLogs: raw.activityLogs || [],
@@ -304,13 +307,19 @@ interface SyncState {
   stored: Record<SplitList, Map<string, string>>;
   localIds: Record<SplitList, Set<string>>;
   flat: Map<string, string>;
+  /** The head as last written or read (without its timestamp), so an unchanged head is not written again. */
+  headJson?: string;
+  /** Whether the existing flat document rows have been read this session (they seed `flat`, so a page load rewrites none of them). */
+  flatSeeded?: boolean;
+  /** Rows of this owner that cleanup looked at and left alone (older copies), so they don't trigger a listing on every save. */
+  flatLeft: Set<string>;
 }
 let sync: SyncState | null = null;
 
 function syncFor(uid: string): SyncState {
   if (!sync || sync.uid !== uid) {
     const empty = <T,>(make: () => T) => Object.fromEntries(SPLIT_LISTS.map(l => [l, make()])) as Record<SplitList, T>;
-    sync = { uid, stored: empty(() => new Map()), localIds: empty(() => new Set()), flat: new Map() };
+    sync = { uid, stored: empty(() => new Map()), localIds: empty(() => new Set()), flat: new Map(), flatLeft: new Set() };
   }
   return sync;
 }
@@ -319,12 +328,28 @@ function rememberStored(state: SyncState, list: SplitList, docs: { id: string; d
   state.stored[list] = new Map(docs.map(d => [d.id, stableJson(d.data())]));
 }
 
+/** How long a save may take before it is reported as not saved. */
+export const SAVE_TIMEOUT_MS = 25_000;
+export class SaveTimeout extends Error {
+  code = 'save-timeout';
+  constructor() { super('The save did not finish.'); }
+}
+/**
+ * The database client keeps retrying a write the server refuses for quota or load ("resource exhausted"), so a commit can wait
+ * forever without ever failing. Give up waiting after a while so the app can say the save did not reach the cloud.
+ */
+export function withSaveTimeout<T>(p: Promise<T>, ms = SAVE_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SaveTimeout()), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 /** Firestore's commit cap is 500 writes; stay well under it. */
 async function commitInBatches(ops: ((batch: ReturnType<typeof writeBatch>) => void)[], after?: (from: number, to: number) => void) {
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
     ops.slice(i, i + 400).forEach(op => op(batch));
-    await batch.commit();
+    await withSaveTimeout(batch.commit());
     after?.(i, Math.min(i + 400, ops.length));
   }
 }
@@ -424,6 +449,7 @@ export async function saveConsultantData(data: CRMData) {
     bankAccounts: data.bankAccounts || [],
     periodLocks: data.periodLocks || {},
     ptRemittances: data.ptRemittances || [],
+    statementMatches: data.statementMatches || [],
     vatFilings: data.vatFilings || [],
     deletedIds: data.deletedIds || {},
     ...(recordsSaved ? { [ORDER_FIELD]: order } : lists),
@@ -432,7 +458,13 @@ export async function saveConsultantData(data: CRMData) {
     updatedAt: new Date().toISOString(),
     consultantEmail: email
   });
-  await setDoc(consultantRef, head);
+  // The head carries a timestamp, so compare without it: nothing changed means nothing to write.
+  const { updatedAt: _stamp, ...headBody } = head;
+  const headJson = stableJson(headBody);
+  if (state.headJson !== headJson) {
+    await withSaveTimeout(setDoc(consultantRef, head));
+    state.headJson = headJson;
+  }
   if (recordsSaved) listsInUse().forEach(list => { state.localIds[list] = recordIds(lists[list]); });
 
   documentsSaved(documents);
@@ -446,6 +478,21 @@ export async function saveConsultantData(data: CRMData) {
   const ops: ((batch: ReturnType<typeof writeBatch>) => void)[] = [];
   const flatApplied: (() => void)[] = [];
 
+  // Read the rows already there once per session: a row that is already exactly right is not written again. (Without this,
+  // every page load rewrote every document's row.)
+  let existing: Awaited<ReturnType<typeof getDocs>> | null = null;
+  // After that, list them again only when a document was deleted here (a row the app knows about is no longer in the list).
+  const needList = !state.flatSeeded || [...state.flat.keys()].some(id => !keepIds.has(id) && !state.flatLeft.has(id));
+  try {
+    if (needList) existing = await withSaveTimeout(getDocs(query(collection(db, 'documents'), where('consultantId', '==', uid))));
+    if (existing && !state.flatSeeded) {
+      existing.forEach(snap => state.flat.set(snap.id, stableJson(snap.data())));
+      state.flatSeeded = true;
+    }
+  } catch (err) {
+    console.warn('Could not list flat documents for cleanup:', err);
+  }
+
   documents.forEach(crmDoc => {
     if (!crmDoc?.id) return;
     const flatId = flatDocumentId(uid, crmDoc.id);
@@ -457,11 +504,10 @@ export async function saveConsultantData(data: CRMData) {
   });
 
   try {
-    const existing = await getDocs(query(collection(db, 'documents'), where('consultantId', '==', uid)));
     const liveDocIds = new Set(documents.filter(d => d?.id).map(d => d.id));
-    existing.forEach(snap => {
+    existing?.forEach(snap => {
       if (keepIds.has(snap.id)) return;
-      const docId = snap.data().id || snap.id;
+      const docId = (snap.data() as any).id || snap.id;
       const isNamespaced = snap.id === flatDocumentId(uid, docId);
       // Remove a namespaced copy only when the user deleted that document. Remove an older
       // un-namespaced copy only once it has been rewritten under the new id in this same batch.
@@ -469,6 +515,8 @@ export async function saveConsultantData(data: CRMData) {
       if (isNamespaced ? !liveDocIds.has(docId) : liveDocIds.has(docId)) {
         ops.push(batch => batch.delete(snap.ref));
         flatApplied.push(() => state.flat.delete(snap.id));
+      } else {
+        state.flatLeft.add(snap.id); // looked at and deliberately left: not a reason to list again
       }
     });
   } catch (err) {
@@ -507,6 +555,9 @@ export async function loadConsultantData(): Promise<{ data: CRMData; migratedFro
   const snap = await getDoc(doc(db, 'consultants', uid));
   if (snap.exists()) {
     state.headOrder = snap.data()?.[ORDER_FIELD];
+    // What is stored now, without its timestamp: a save that would write exactly this changes nothing and is skipped.
+    const { updatedAt: _t, ...storedBody } = snap.data() as Record<string, any>;
+    state.headJson = stableJson(storedBody);
     raw = assembleWorkspace(snap.data(), await loadRecords(uid, state));
   } else if (email && auth.currentUser?.emailVerified && !shared) {
     for (const path of ['consultants', 'consultants_by_email']) {
@@ -537,10 +588,13 @@ export async function loadConsultantData(): Promise<{ data: CRMData; migratedFro
       const flatSnap = await getDocs(query(collection(db, 'documents'), constraint));
       flatSnap.forEach(s => {
         const row = s.data();
+        // Remember what is stored, so the first save of this session doesn't rewrite rows that are already right.
+        if (constraint === flatQueries[0] && !shared) state.flat.set(s.id, stableJson(row));
         const id = row.id || s.id;
         // Prefer the namespaced copy when both an old and a new one exist.
         if (!flatById.has(id) || s.id === flatDocumentId(uid, id)) flatById.set(id, stripFlatDocMeta(row));
       });
+      if (constraint === flatQueries[0] && !shared) state.flatSeeded = true;
     } catch (err) {
       console.warn('Could not load flat documents:', err);
     }

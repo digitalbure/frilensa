@@ -1,4 +1,5 @@
-import { findPaymentLinkProposals } from './ledgerGaps';
+import { findReceiptMismatches } from './paymentEdits';
+import { findPaymentLinkProposals, findHomeAmountDifferences } from './ledgerGaps';
 import type { CRMData } from '../types';
 import { findLedgerGaps, findPaymentVatMismatches, findLedgerMismatches } from './ledgerGaps';
 import { latestUnfiledPeriod } from './vatFilings';
@@ -20,6 +21,25 @@ export interface HealthGap {
 
 export const RECEIPT_MIN_AMOUNT = 100;
 
+/** How urgent a gap is: figures that are probably wrong, then things not yet connected, then reminders. */
+export type HealthUrgency = 'wrong' | 'links' | 'warning';
+export const URGENCY_ORDER: HealthUrgency[] = ['wrong', 'links', 'warning'];
+export const URGENCY_TITLE: Record<HealthUrgency, { title: string; help: string }> = {
+  wrong: { title: 'Money that looks wrong', help: 'Amounts that disagree with each other. Your totals can be off until these are sorted.' },
+  links: { title: 'Things not connected yet', help: 'Records that should be tied together, or are missing a line. Totals are mostly right, but reports are less complete.' },
+  warning: { title: 'Worth a look', help: 'Reminders and missing details. Nothing is wrong with your figures.' }
+};
+const URGENCY_OF: Record<string, HealthUrgency> = {
+  mismatch: 'wrong', vatMissed: 'wrong', homeAmounts: 'wrong', paymentVat: 'wrong', receipts_mismatch: 'wrong', ledgerMatch: 'wrong',
+  ledger: 'links', paymentLinks: 'links', accounts: 'links',
+  details: 'warning', receipts: 'warning', overdue: 'warning', vat: 'warning'
+};
+export const urgencyOf = (id: string): HealthUrgency => URGENCY_OF[id] || 'warning';
+/** The gaps grouped by urgency (most urgent first, empty groups left out). */
+export function groupByUrgency<T extends { id: string }>(gaps: T[]): { urgency: HealthUrgency; gaps: T[] }[] {
+  return URGENCY_ORDER.map(urgency => ({ urgency, gaps: gaps.filter(g => urgencyOf(g.id) === urgency) })).filter(g => g.gaps.length);
+}
+
 export function booksHealth(data: CRMData, businessId: string | undefined, today: string): HealthGap[] {
   if (!businessId) return [];
   const biz = data.businesses.find(b => b.id === businessId);
@@ -30,7 +50,8 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
   const ledger = allGaps.filter(g => !g.matches.length);
   if (ledger.length) gaps.push({ id: 'ledger', count: ledger.length,
     title: `${ledger.length} paid invoice${ledger.length === 1 ? ' is' : 's are'} not in your Ledger`,
-    detail: 'The money is recorded as received but your balances and reports leave it out.',
+    detail: 'The money is recorded as received but your balances and reports leave it out. Each line below shows what the invoice\'s payments add up to and what the Ledger holds for it.',
+    items: ledger.slice(0, 8).map(g => ({ label: `${g.number}${g.client ? ` · ${g.client}` : ''}: paid ${g.currency} ${g.paid.toLocaleString('en-US', { minimumFractionDigits: 2 })}, in the Ledger ${g.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: g.docId })),
     action: { kind: 'fix', label: ledger.length === 1 ? 'Add it to the Ledger' : `Add all ${ledger.length} to the Ledger` } });
   if (withMatch.length) gaps.push({ id: 'ledgerMatch', count: withMatch.length,
     title: `${withMatch.length} paid invoice${withMatch.length === 1 ? ' may' : 's may'} already be in your Ledger`,
@@ -50,6 +71,27 @@ export function booksHealth(data: CRMData, businessId: string | undefined, today
     detail: 'The Ledger line for the payment is there, but the payment window says there is none. Linking changes no amounts.',
     items: unlinked.slice(0, 8).map(u => ({ label: `${u.number}: ${u.paymentDate} · ${u.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} → ${u.txDescription || 'Ledger line'}`, docId: u.docId })),
     action: { kind: 'fix', label: 'Link them' } });
+
+  const homeDiff = findHomeAmountDifferences(data, businessId);
+  if (homeDiff.length) gaps.push({ id: 'homeAmounts', count: homeDiff.length,
+    title: `${homeDiff.length} payment${homeDiff.length === 1 ? ' shows' : 's show'} a different amount from ${homeDiff.length === 1 ? 'its' : 'their'} Ledger line`,
+    detail: 'The Ledger line is what reached the account. Client totals and Collected use it, so fix the payment to match. You see each one first.',
+    items: homeDiff.slice(0, 8).map(h => ({ label: `${h.number}: payment ${h.onPayment.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs Ledger ${h.inLedger.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, docId: h.docId })),
+    action: { kind: 'review', label: 'Review the amounts' } });
+
+  const recMis = findReceiptMismatches(data, businessId);
+  if (recMis.length) gaps.push({ id: 'receipts_mismatch', count: recMis.length,
+    title: `${recMis.length} receipt${recMis.length === 1 ? " doesn't" : "s don't"} match ${recMis.length === 1 ? 'its' : 'their'} payment`,
+    detail: 'A receipt should say what the payment says. Making it match changes only the receipt (its number stays). You see each one first.',
+    items: recMis.slice(0, 8).map(r => ({ label: `${r.receiptNumber}: receipt ${r.currency} ${r.receiptTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} vs payment ${r.paymentAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${r.number})`, docId: r.docId })),
+    action: { kind: 'review', label: 'Review the receipts' } });
+
+  const missed = (data.documents || []).filter(d => d.businessId === businessId && d.vatMissed && d.status !== 'draft' && d.status !== 'cancelled');
+  if (missed.length) gaps.push({ id: 'vatMissed', count: missed.length,
+    title: `${missed.length} sale${missed.length === 1 ? ' was' : 's were'} marked "VAT was missed"`,
+    detail: 'VAT should have been charged. The fix is a credit note for the invoice and a corrected invoice, made by you. Frilensa never makes them or emails the client. Nothing on the sale was changed.',
+    items: missed.slice(0, 8).map(d => ({ label: `${d.documentNumber}: ${d.issueDate}`, docId: d.id })),
+    action: { kind: 'open', label: 'Open the first invoice', tab: 'billing' } });
 
   const mismatch = findLedgerMismatches(data, businessId);
   if (mismatch.length) gaps.push({ id: 'mismatch', count: mismatch.length,

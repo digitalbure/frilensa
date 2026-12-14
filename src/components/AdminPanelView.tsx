@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import AdminDirectoryManager from './AdminDirectoryManager';
 import TypedDateInput from './TypedDateInput';
 import AdminErrorsView from './AdminErrorsView';
@@ -277,7 +278,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
     if (!pay) return;
 
     setPendingPayments(prev => prev.filter(p => p.id !== payId));
-    showToast(`Payment of FJD $${pay.amount} approved for ${pay.tenantName}.`);
+    showToast(`Payment of ${formatMoney(pay.amount, 'FJD')} approved for ${pay.tenantName}.`);
   };
 
   // Reject Payment
@@ -347,7 +348,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                     </h3>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Current plan: <span className="text-sky-400 font-bold uppercase">{config.plans[activePlanTier].name}</span> (FJD ${config.plans[activePlanTier].price}/mo)
+                    Current plan: <span className="text-sky-400 font-bold uppercase">{config.plans[activePlanTier].name}</span> ({formatMoney(config.plans[activePlanTier].price)}/mo)
                   </p>
                 </div>
 
@@ -386,7 +387,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p.badgeColor }} />
                       <span>{p.name}</span>
                       <span className="text-[10px] font-mono text-slate-400 font-normal">
-                        (FJD ${p.price}/mo)
+                        ({formatMoney(p.price)}/mo)
                       </span>
                     </button>
                   );
@@ -828,7 +829,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-slate-100">{tax.name}</span>
                           <span className="text-[9px] bg-sky-950 text-sky-300 px-2 py-0.5 rounded-full font-mono font-bold border border-sky-800">
-                            {tax.rateType === 'percentage' ? `${tax.rate}%` : `FJD $${tax.rate.toFixed(2)}`}
+                            {tax.rateType === 'percentage' ? `${tax.rate}%` : `${formatMoney(tax.rate, 'FJD')}`}
                           </span>
                           {tax.isDefault && (
                             <span className="text-[8px] bg-emerald-950 text-emerald-400 px-1.5 py-0.5 rounded font-bold">
@@ -917,7 +918,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-slate-100">{fee.name}</span>
                           <span className="text-[9px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full font-mono font-bold border border-emerald-800">
-                            {fee.rateType === 'percentage' ? `${fee.rate}%` : `FJD $${fee.rate.toFixed(2)}`}
+                            {fee.rateType === 'percentage' ? `${fee.rate}%` : `${formatMoney(fee.rate, 'FJD')}`}
                           </span>
                         </div>
                         {fee.description && <p className="text-[9.5px] text-slate-400 mt-0.5">{fee.description}</p>}

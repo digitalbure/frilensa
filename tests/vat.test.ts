@@ -89,4 +89,97 @@ assert.ok(csv.includes("\"a,b\""));
 assert.ok(csv.includes("-5,'@cmd"), "negative numbers stay numbers; text starting with @ is neutralised");
 assert.ok(documentsCsv(data, { from: "2026-09-01", to: "2026-09-30", businessId: "b1" }).includes("INV-a"));
 assert.ok(vatReturnCsv(v).includes("Net VAT payable"));
+
+// ---- VAT codes per line (round 5 fix, item 90) ----
+import { recalcDocumentTotals } from "../src/lib/invoiceTotals";
+import { vatCodeSummary, hasMixedVatCodes } from "../src/lib/vatCodes";
+{
+  const line = (id: string, total: number, extra: any = {}) => ({ id, name: id, quantity: 1, rate: total, total, ...extra });
+  const mk = (id: string, items: any[], extra: any = {}): any => {
+    // the editor's own totals, so the document saved is what the return counts
+    const base: any = { items, vatRate: 12.5, appliedTaxes: [{ id: "ptax-1", name: "Fiji VAT (12.5%)", type: "tax", rate: 12.5, rateType: "percentage", amount: 0 }], isTaxExempt: false, ...extra };
+    const t = recalcDocumentTotals(base, items);
+    return { id, type: "invoice", documentNumber: `INV-${id}`, businessId: "b1", clientId: "c1", currency: "FJD", issueDate: "2026-09-05", status: "sent", ...base, ...t };
+  };
+  const base = (docs: any[]): any => ({ userProfile: { defaultCurrency: "FJD" }, businesses: [{ id: "b1", name: "A", tin: "1" }], clients: [{ id: "c1", name: "C" }], documents: docs, expenses: [], transactions: [] });
+  const ret = (docs: any[], basis: any = "invoice") => computeVatReturn(base(docs), { ...sep, basis });
+
+  // Old documents (no line codes) give exactly the same figures as before
+  const plain = mk("plain", [line("a", 1000), line("b", 500)]);
+  assert.equal(plain.vatAmount, 187.5);
+  const rp = ret([plain]);
+  assert.equal(rp.sales.standardRated, 1500); assert.equal(rp.sales.outputVat, 187.5); assert.equal(rp.sales.zeroRatedOrExempt, 0);
+  assert.equal(rp.lines.length, 1);
+
+  // Mixed Standard and Zero-rated: VAT on the Standard line only, one return line per code, and they add up
+  const mixed = mk("mixed", [line("a", 1000), line("b", 500, { vatCode: "zero_rated" })]);
+  assert.equal(mixed.vatAmount, 125, "VAT only on the Standard line");
+  assert.equal(mixed.total, 1625);
+  const rm = ret([mixed]);
+  assert.equal(rm.sales.standardRated, 1000); assert.equal(rm.sales.zeroRated, 500); assert.equal(rm.sales.outputVat, 125);
+  assert.equal(rm.sales.count, 1, "still one sale");
+  assert.equal(rm.lines.length, 2);
+  assert.equal(rm.lines.reduce((s, l) => s + l.gross, 0), mixed.total, "the return lines add up to the document");
+  assert.ok(rm.lines.some(l => /VAT code: Zero-rated/.test(l.note || "")) && rm.lines.some(l => /VAT code: Standard/.test(l.note || "")));
+  assert.equal(rm.netVat, 125);
+  // the editor's total and the return agree
+  assert.equal(rm.sales.standardRated + rm.sales.zeroRated + rm.sales.outputVat, mixed.total);
+
+  // A document discount is shared across the lines pro rata
+  const disc = mk("disc", [line("a", 1000), line("b", 500, { vatCode: "zero_rated" })], { discount: { type: "percent", value: 10, timing: "before_tax", amount: 0 } });
+  assert.equal(disc.vatAmount, 112.5, "10% off the Standard line's 1000");
+  assert.equal(disc.total, 1500 - 150 + 112.5);
+  const rd = ret([disc]);
+  assert.equal(rd.sales.standardRated, 900); assert.equal(rd.sales.zeroRated, 450); assert.equal(rd.sales.outputVat, 112.5);
+  assert.equal(rd.sales.standardRated + rd.sales.zeroRated + rd.sales.outputVat, disc.total);
+
+  // Out of scope drops only that line's share
+  const oos = mk("oos", [line("a", 1000), line("b", 400, { vatCode: "out_of_scope" })]);
+  const ro = ret([oos]);
+  assert.equal(ro.sales.standardRated, 1000); assert.equal(ro.sales.outOfScope, 400); assert.equal(ro.sales.outputVat, 125);
+  assert.equal(ro.sales.zeroRatedOrExempt, 0);
+  assert.equal(ro.lines.length, 1, "out of scope has no line on the return");
+  assert.equal(ro.sales.count, 1);
+
+  // Exempt line alongside a Standard one, with the document's own code as the default for lines with none
+  const ex = mk("ex", [line("a", 1000), line("b", 300, { vatCode: "exempt" }), line("c", 200, { vatCode: "zero_rated" })]);
+  const re = ret([ex]);
+  assert.equal(re.sales.exempt, 300); assert.equal(re.sales.zeroRated, 200); assert.equal(re.sales.standardRated, 1000);
+  assert.equal(re.sales.zeroRatedOrExempt, 500);
+
+  // Payments basis: a part payment carries its share of every code
+  const part = { ...mixed, id: "part", documentNumber: "INV-part", status: "partial", payments: [{ id: "p1", date: "2026-09-10", amount: mixed.total / 2, method: "Bank" }] };
+  const rpart = ret([part], "payments");
+  assert.equal(rpart.sales.standardRated, 500); assert.equal(rpart.sales.zeroRated, 250); assert.equal(rpart.sales.outputVat, 62.5);
+
+  // Recoding between non-standard codes (or flagging a miss) never moves net VAT
+  const recoded = (c: string) => mk("rc", [line("a", 1000), line("b", 500, { vatCode: c })]);
+  for (const c of ["zero_rated", "exempt", "out_of_scope"]) assert.equal(ret([recoded(c)]).netVat, 125, c);
+
+  // Costs passed on at cost stay out of every code
+  const reimb = mk("re", [line("a", 1000), { id: "r", name: "Fuel", kind: "reimbursement", quantity: 1, rate: 100, total: 100, taxable: false }, line("b", 200, { vatCode: "zero_rated" })]);
+  const rr = ret([reimb]);
+  assert.equal(rr.sales.reimbursedNoVat, 100); assert.equal(rr.sales.standardRated, 1000); assert.equal(rr.sales.zeroRated, 200);
+
+  // The printed summary appears only when there is more than one code
+  assert.equal(vatCodeSummary(plain), null);
+  assert.equal(vatCodeSummary(mk("one", [line("a", 100, { vatCode: "standard" })])), null);
+  const sum = vatCodeSummary(mixed)!;
+  assert.deepEqual(sum.map(x => [x.letter, x.net, x.vat]), [["S", 1000, 125], ["Z", 500, 0]]);
+  assert.ok(hasMixedVatCodes(mixed) && !hasMixedVatCodes(plain));
+
+  // Takings can be zero-rated or out of scope as well (Standard is the default)
+  const tk = (extra: any) => ({ ...base([]), transactions: [{ id: "t", date: "2026-09-06", description: "Takings", amount: 112.5, takings: true, vatAmount: 12.5, businessId: "b1", ...extra }] });
+  assert.equal(computeVatReturn(tk({}) as any, sep as any).sales.standardRated, 100);
+  const zt = computeVatReturn(tk({ vatAmount: undefined, vatTreatment: "zero_rated" }) as any, sep as any);
+  assert.equal(zt.sales.zeroRated, 112.5); assert.equal(zt.sales.outputVat, 0);
+  const ot = computeVatReturn(tk({ vatAmount: undefined, vatTreatment: "out_of_scope" }) as any, sep as any);
+  assert.equal(ot.sales.standardRated + ot.sales.zeroRatedOrExempt, 0);
+
+  // A document marked "VAT was missed" is counted as entered and flagged
+  const missed = { ...plain, id: "mi", documentNumber: "INV-mi", vatMissed: { at: "2026-09-30T00:00:00Z" } };
+  const rmi = ret([missed]);
+  assert.equal(rmi.sales.outputVat, 187.5); assert.equal(rmi.vatMissed.length, 1);
+  assert.ok(rmi.warnings.some(w => /VAT was missed/.test(w)));
+}
 console.log("VAT return checks passed");

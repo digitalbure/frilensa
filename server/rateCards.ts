@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Response } from "express";
+import { publicTerms } from "../src/lib/terms";
 import crypto from "crypto";
 import { getAdminDb, requireUser, rateLimit, isEmail, randomToken, type AuthedRequest } from "./security";
 import { notifyConsultant, later } from "./notify";
@@ -39,7 +40,10 @@ function onErrors(router: express.Router, name: string) {
 
 /** Services the business lists on its rate card: active, for this business (or all), not hidden. */
 export function rateCardServices(data: any, businessId: string) {
-  return libRateCardServices(data.services, businessId);
+  const profile = data.userProfile || {};
+  const vat = profile.enableTax !== false ? Number(profile.defaultVatRate) || 0 : 0;
+  // Rates are before VAT; an item marked "price includes VAT" is divided down so VAT is added on top, once.
+  return libRateCardServices(data.services, businessId, vat);
 }
 
 async function loadCard(token: string) {
@@ -80,7 +84,8 @@ export function publicCard(data: any, business: any) {
     terms: {
       text: business.quoteTerms || "",
       paymentTermsDays: Number(business.paymentTermsDays) || 14,
-      quoteValidDays: Number(business.quoteValidDays) || 30
+      quoteValidDays: Number(business.quoteValidDays) || 30,
+      ...(Object.keys(publicTerms(business as any)).length ? { full: publicTerms(business as any) } : {})
     },
     services: rateCardServices(data, business.id).map((s: any) => ({
       id: s.id, name: s.name || "", description: s.description || "", rate: Number(s.rate) || 0, unit: s.unit || "",

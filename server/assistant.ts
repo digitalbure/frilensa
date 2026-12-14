@@ -50,7 +50,7 @@ const READ_TOOLS: ReadTool[] = [
   { name: "list_tasks", description: "Project tasks, soonest due first. Filter by projectId, status ('open' = not done) or dueBefore.", shape: api.listTasksInput, run: (uid, i) => api.listTasks(uid, i) },
   { name: "list_booking_requests", description: "Booking requests from every channel, most recently changed first, with their stage (new, quoted, invoiced, paid…), the customer's answers, event date and location.", shape: bookings.listBookingsInput, run: (uid, i) => bookings.listBookingRequests(uid, i) },
   { name: "get_summary", description: "Cash-basis summary for a period in the home currency: received, expenses, profit, outstanding, overdue, VAT collected vs claimable. Defaults to this year to date.", shape: api.summaryInput, run: (uid, i) => api.getSummary(uid, i) },
-  { name: "get_vat_return", description: "VAT return figures for a period (default last month), invoice or payments basis, with warnings.", shape: api.vatReturnInput, run: (uid, i) => api.getVatReturn(uid, i) }
+  { name: "get_vat_return", description: "VAT return figures for a period (default last month), invoice or payments basis, with warnings. Sales are split into standard-rated, zero-rated, exempt, out-of-scope (a memo) and uncoded.", shape: api.vatReturnInput, run: (uid, i) => api.getVatReturn(uid, i) }
 ];
 
 type Kind = "task" | "client" | "draft_document" | "expense";
@@ -143,12 +143,16 @@ What you do:
 
 What you can't do: send anything to clients, email, record or confirm payments, edit or delete existing records, or change settings. Tell the user where in Frilensa to do those things.
 
+Rules for answers:
+- Never show internal ids (for example exp-1796952367918, doc-…, client-…, or long numbers used as ids). Refer to a document by its number (INV-2026-1004), an expense by vendor and date, a client by name. Use ids only inside tool calls.
+- Always say which business an answer covers, in the first line (for example "VAT for SLEDIEN, 2026-07-01 to 2026-09-30"). Unless the user names another business or asks for all of them, answer for the active business only, including VAT and profit and loss. If you did combine businesses, say so.
+
 Style: plain, friendly and direct. Short answers, concrete steps, bullet points for lists, Markdown tables for figures. No hype, no filler, no emoji. Amounts are in the document's currency unless stated. Dates are YYYY-MM-DD.
 
 # Help articles
 
 ${helpAsText()}`;
-  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (id ${business?.id || "-"}). Home currency ${data.userProfile?.defaultCurrency || "FJD"}, ${vat}.` +
+  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (use this business unless the user says otherwise; its id for tools is ${business?.id || "-"}, never show it). Home currency ${data.userProfile?.defaultCurrency || "FJD"}, ${vat}.` +
     (memories.length ? `\n\nThings the user told you in earlier chats (use them; don't ask again):\n${memories.slice(0, 50).map(m => `- ${m}`).join("\n")}` : "");
   return [
     { type: "text" as const, text: fixed, cache_control: { type: "ephemeral" as const } },

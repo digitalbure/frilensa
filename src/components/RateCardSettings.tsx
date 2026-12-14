@@ -1,3 +1,5 @@
+import TermsByDocumentCard from './TermsByDocumentCard';
+import { isListable } from '../lib/catalogue';
 import React, { useEffect, useState } from 'react';
 import { Copy, ExternalLink, FileText, Link2, RefreshCw } from 'lucide-react';
 import type { Business, CRMData } from '../types';
@@ -78,7 +80,7 @@ export default function RateCardSettings({ data, onUpdateData }: RateCardSetting
     flash('Terms saved. New quotes and invoices will use them.');
   };
 
-  const listed = data.services.filter(s => s.isActive !== false && s.showOnRateCard !== false && (!s.businessId || s.businessId === business.id)).length;
+  const listed = data.services.filter(s => isListable(s) && (!s.businessId || s.businessId === business.id)).length;
   const input = 'w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-xs text-zinc-800 mt-1';
 
   return (
@@ -156,6 +158,8 @@ export default function RateCardSettings({ data, onUpdateData }: RateCardSetting
         <p className="text-[11px] text-zinc-500">Quote terms are also shown on your rate card.</p>
         <button type="submit" className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Save terms</button>
       </form>
+
+      <React.Fragment key={business.id}><TermsByDocumentCard business={business} onSave={t => { update({ terms: t }); flash('Terms and conditions saved. New and draft documents will use them.'); }} /></React.Fragment>
     </div>
   );
 }

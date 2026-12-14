@@ -1,3 +1,4 @@
+import { isOpenQuote } from './quoteStatus';
 /**
  * Fiji Freelancer CRM - Currency Management & Multi-Currency Conversion Utilities
  */
@@ -145,6 +146,28 @@ export const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
   }
 ];
 
+/**
+ * Currency lists with the business's own currency first, then the other
+ * currencies it invoices in (chosen at sign-up), then everything else in the
+ * usual order. Nothing is removed, so a list never hides a currency.
+ */
+export function orderedCurrencies(
+  other?: string[] | null,
+  home?: string | null,
+  all: CurrencyConfig[] = SUPPORTED_CURRENCIES,
+): CurrencyConfig[] {
+  const first: string[] = [];
+  for (const c of [home, ...(other || [])]) {
+    const code = (c || '').trim().toUpperCase();
+    if (code && !first.includes(code)) first.push(code);
+  }
+  const head = first
+    .map(code => all.find(c => c.code.toUpperCase() === code))
+    .filter((c): c is CurrencyConfig => !!c);
+  const used = new Set(head.map(c => c.code));
+  return [...head, ...all.filter(c => !used.has(c.code))];
+}
+
 export function getCurrencyConfig(code?: string): CurrencyConfig {
   if (!code) {
     return SUPPORTED_CURRENCIES[0];
@@ -224,7 +247,8 @@ export function computeFxConversion({
   let finalGross = grossHomeAmount || 0;
 
   if (exchangeRate && exchangeRate > 0) {
-    finalGross = fAmount * exchangeRate;
+    // Rounded to cents first, so the figure shown is the figure used: typing "FJD received" 1,650.00 stays 1,650.00.
+    finalGross = Math.round(fAmount * exchangeRate * 100) / 100;
     finalRate = exchangeRate;
   } else if (grossHomeAmount && grossHomeAmount > 0 && fAmount > 0) {
     finalRate = grossHomeAmount / fAmount;
@@ -236,7 +260,7 @@ export function computeFxConversion({
     finalGross = fAmount * finalRate;
   }
 
-  const netReceived = Math.max(0, finalGross - fFees);
+  const netReceived = Math.max(0, Math.round((finalGross - fFees) * 100) / 100);
   const effectiveNetRate = fAmount > 0 ? netReceived / fAmount : finalRate;
 
   return {
@@ -645,7 +669,8 @@ export function calculateBusinessFinancialStats(
         totalPending += total > 0 ? conv.homeTotal * ((total - paid) / total) : 0;
       }
     } else if (doc.type === 'quote') {
-      totalQuotes += conv.homeTotal;
+      // Open quotes only: accepted, declined, expired and converted ones are not pipeline.
+      if (isOpenQuote(doc as any, new Date().toISOString().slice(0, 10))) totalQuotes += conv.homeTotal;
     }
 
     if (Array.isArray(doc.items)) {
@@ -701,7 +726,34 @@ export function docHomeTotal(
 ): number {
   const home = data.userProfile?.defaultCurrency || 'FJD';
   const rates = data.businesses?.find(b => b.id === doc.businessId)?.customExchangeRates;
+  // A paid foreign invoice counts at what its Ledger lines hold: that is the money that reached the account.
+  const fromLedger = ledgerHomeFor(data.transactions, doc, home);
+  if (fromLedger !== undefined) return fromLedger;
   return getDocumentHomeValues(doc, home, rates, data.transactions).homeTotal;
+}
+
+/**
+ * What a paid foreign-currency invoice brought in, in the home currency, from the Ledger lines linked to it
+ * (a line shared by several invoices counts its share by the foreign amounts). Undefined when it is not paid in full,
+ * not foreign, or no line is linked, so the usual estimate applies.
+ */
+export function ledgerHomeFor(
+  transactions: Array<{ documentId?: string; amount: number; originalAmount?: number; category?: string }> | undefined,
+  doc: { id?: string; status?: string; currency?: string; total: number },
+  home: string
+): number | undefined {
+  if (!doc.id || doc.status !== 'paid' || !doc.currency || doc.currency.toUpperCase() === home.toUpperCase()) return undefined;
+  let sum = 0, found = false;
+  for (const t of transactions || []) {
+    if (!t.documentId || t.category === 'Provisional Tax Withheld') continue;
+    const ids = t.documentId.split(',').map(x => x.trim());
+    if (!ids.includes(doc.id)) continue;
+    found = true;
+    if (ids.length === 1) { sum += t.amount; continue; }
+    const orig = t.originalAmount && t.originalAmount > 0 ? t.originalAmount : 0;
+    sum += orig ? t.amount * Math.min(1, (Number(doc.total) || 0) / orig) : t.amount / ids.length;
+  }
+  return found ? Math.round(sum * 100) / 100 : undefined;
 }
 
 /** Adds up document totals in the home currency, so a foreign (for example AUD) invoice is never added as if it were FJD. */

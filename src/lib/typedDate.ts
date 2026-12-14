@@ -1,5 +1,6 @@
 // Dates people type as dd/mm/yyyy (Fiji order). The value stored everywhere stays YYYY-MM-DD.
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
 function valid(y: number, m: number, d: number): string | null {
@@ -21,6 +22,13 @@ export function parseTypedDate(text: string): string | null {
   if (m) return valid(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
   m = t.match(/^(\d{2})(\d{2})(\d{4})$/);
   if (m) return valid(+m[3], +m[2], +m[1]);
+  // 12 Nov 2026, 12 November 2026, 12-Nov-26, Nov 12 2026, Nov 12, 2026
+  const mon = (w: string) => { const i = MONTHS.findIndex(x => x === w.slice(0, 3).toLowerCase()); return i < 0 || w.length < 3 ? 0 : i + 1; };
+  const yr = (y: string) => y.length === 2 ? 2000 + +y : +y;
+  m = t.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]+([A-Za-z]{3,9})\.?[\s\-\/.,]+(\d{2}|\d{4})$/);
+  if (m && mon(m[2])) return valid(yr(m[3]), mon(m[2]), +m[1]);
+  m = t.match(/^([A-Za-z]{3,9})\.?[\s\-\/.,]+(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]+(\d{2}|\d{4})$/);
+  if (m && mon(m[1])) return valid(yr(m[3]), mon(m[1]), +m[2]);
   return null;
 }
 

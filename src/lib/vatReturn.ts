@@ -1,4 +1,5 @@
-import { lineVat } from './vatTreatment';
+import { lineVat, type VatTreatment } from './vatTreatment';
+import { docVatCode, isVatDocUncoded, isVatCode } from './vatCodes';
 import type { CRMData, CRMDocument } from '../types';
 import { claimableOf, claimableVatOf } from './expenseUse';
 import { getDocumentHomeValues } from './currencies';
@@ -47,16 +48,50 @@ export interface VatReturn {
   currency: string;
   businessIds: string[];
   /** reimbursedNoVat: costs passed on to clients without VAT (not part of your sales). */
-  sales: { standardRated: number; zeroRatedOrExempt: number; reimbursedNoVat: number; outputVat: number; count: number };
+  sales: { standardRated: number; zeroRatedOrExempt: number; reimbursedNoVat: number; outputVat: number; count: number;
+    /** The zero-rated and exempt parts of `zeroRatedOrExempt`, so the return can show them apart. */
+    zeroRated: number; exempt: number;
+    /** Sales with no VAT whose document was made with the tax switch off and has no VAT code yet: zero-rated or exempt, to be chosen on the review screen. */
+    uncoded: number;
+    /** Sales outside Fiji VAT. A memo only: not part of any total on the return. */
+    outOfScope: number };
   creditNotes: { net: number; vat: number; count: number };
   purchases: { gross: number; net: number; inputVat: number; count: number; notClaimedGross: number; notClaimedCount: number };
   /** Output VAT less credit-note VAT less input VAT. Negative means a refund is due. */
   netVat: number;
+  /** Sales in this period the owner marked "VAT was missed": VAT should have been charged. Nothing is recoded; the fix is a credit note and a corrected invoice. */
+  vatMissed: { id: string; reference: string; party: string; date: string }[];
   lines: VatReturnLine[];
   warnings: string[];
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+type LineBucket = VatTreatment | 'uncoded';
+const BUCKET_NAME: Record<LineBucket, string> = { standard: 'Standard', zero_rated: 'Zero-rated', exempt: 'Exempt', out_of_scope: 'Out of scope', uncoded: 'No code yet' };
+
+/**
+ * A document with VAT codes on its lines, as the share of its lines under each code. Lines with no code of their own take the
+ * document's code. Costs passed on at cost are left out (they are reported on their own line). Null when no line has a code of its
+ * own (the document is then counted whole, exactly as before), or when the codes can't explain the VAT charged.
+ */
+export function lineCodeShares(d: CRMDocument): { code: LineBucket; weight: number }[] | null {
+  const items = d.items || [];
+  if (!items.some(it => isVatCode(it.vatCode))) return null;
+  const uncodedDoc = isVatDocUncoded(d);
+  const docCode = docVatCode(d);
+  const weights = new Map<LineBucket, number>();
+  for (const it of items) {
+    if (isReimbursement(it) && !it.taxable) continue;
+    const key: LineBucket = isVatCode(it.vatCode) ? it.vatCode : uncodedDoc ? 'uncoded' : docCode;
+    weights.set(key, (weights.get(key) || 0) + (it.total || 0));
+  }
+  const total = [...weights.values()].reduce((a, b) => a + b, 0);
+  if (!(total > 0) || [...weights.values()].some(w => w < 0)) return null;
+  if ((d.vatAmount || 0) > 0 && !(weights.get('standard') || 0)) return null; // VAT was charged but no line is Standard: keep the document whole
+  return [...weights].filter(([, w]) => w > 0).map(([code, weight]) => ({ code, weight }));
+}
+
 const day = (s?: string) => (s || '').slice(0, 10);
 const inRange = (d: string, from: string, to: string) => d >= from && d <= to;
 
@@ -71,12 +106,17 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
 
   const lines: VatReturnLine[] = [];
   const warnings: string[] = [];
-  const sales = { standardRated: 0, zeroRatedOrExempt: 0, reimbursedNoVat: 0, outputVat: 0, count: 0 };
+  const sales = { standardRated: 0, zeroRatedOrExempt: 0, reimbursedNoVat: 0, outputVat: 0, count: 0, zeroRated: 0, exempt: 0, outOfScope: 0, uncoded: 0 };
   const creditNotes = { net: 0, vat: 0, count: 0 };
   let foreign = 0, drafts = 0, partials = 0, skippedCreditNotes = 0;
 
-  const addSale = (d: CRMDocument, date: string, share = 1, note?: string, noVat = false) => {
+  const addSale = (d: CRMDocument, date: string, share = 1, note?: string, noVat = false, code: VatTreatment = docVatCode(d), choiceCoded = false) => {
     const c = conv(d);
+    if (code === 'out_of_scope' && (choiceCoded || noVat || !lineCodeShares(d))) {
+      // Outside Fiji VAT: not on the return, only shown as a memo.
+      sales.outOfScope += c.homeTotal * share;
+      return;
+    }
     const gross = c.homeTotal * share;
     const vat = noVat ? 0 : c.vatHome * share;
     // Costs passed on without VAT aren't sales; they're reported on their own line.
@@ -84,7 +124,31 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
     const passedOn = lineTotals(d.items || []).reimbursementsNoVat * ratio * share;
     const net = gross - vat - passedOn;
     sales.reimbursedNoVat += passedOn;
-    if (vat > 0) sales.standardRated += net; else sales.zeroRatedOrExempt += net;
+    const shares = choiceCoded || noVat ? null : lineCodeShares(d);
+    if (shares) {
+      // Codes on the lines: each code's share of the sale (discounts, fees and rounding follow the lines pro rata); only Standard lines carry VAT.
+      const totalW = shares.reduce((a, x) => a + x.weight, 0);
+      const mixed = shares.length > 1;
+      let counted = false, first = true;
+      for (const sh of shares) {
+        const part = net * sh.weight / totalW;
+        let bucket: LineBucket = sh.code;
+        if (bucket === 'out_of_scope') { sales.outOfScope += part; continue; }
+        const partVat = bucket === 'standard' ? vat : 0;
+        if (bucket === 'standard' && !(vat > 0)) bucket = isVatDocUncoded(d) ? 'uncoded' : docVatCode(d) === 'standard' ? 'zero_rated' : docVatCode(d);
+        if (bucket === 'standard') sales.standardRated += part;
+        else { sales.zeroRatedOrExempt += part; if (bucket === 'uncoded') sales.uncoded += part; else if (bucket === 'exempt') sales.exempt += part; else sales.zeroRated += part; }
+        sales.outputVat += partVat;
+        counted = true;
+        lines.push({ kind: 'sale', id: d.id, date, reference: d.documentNumber, party: clientName(d.clientId), currency: d.currency || home, gross: r2(part + partVat), net: r2(part), vat: r2(partVat),
+          note: [note, mixed ? `VAT code: ${BUCKET_NAME[sh.code]}` : '', first && passedOn > 0 ? `includes ${r2(passedOn).toFixed(2)} reimbursed without VAT` : ''].filter(Boolean).join('; ') || undefined });
+        first = false;
+      }
+      if (counted) { sales.count++; if ((d.currency || home) !== home) foreign++; }
+      return;
+    }
+    if (vat > 0) sales.standardRated += net;
+    else { sales.zeroRatedOrExempt += net; if (!choiceCoded && isVatDocUncoded(d)) sales.uncoded += net; else if (code === 'exempt') sales.exempt += net; else sales.zeroRated += net; }
     sales.outputVat += vat;
     sales.count++;
     if ((d.currency || home) !== home) foreign++;
@@ -116,7 +180,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
           const choice = p.transactionId ? txById.get(p.transactionId)?.vatTreatment : undefined;
           if (choice === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
           if (!whole) partials++;
-          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment', choice === 'exempt' || choice === 'zero_rated');
+          addSale(d, paidOn, Math.min(1, p.amount / d.total), whole ? undefined : 'Part payment', choice === 'exempt' || choice === 'zero_rated', choice === 'exempt' || choice === 'zero_rated' ? choice : docVatCode(d), choice === 'exempt' || choice === 'zero_rated');
         }
       }
     } else if (d.type === 'receipt') {
@@ -142,7 +206,8 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
     if (!t.takings || t.amount <= 0 || !inBusiness(t.businessId) || !inRange(day(t.date), from, to)) continue;
     if (t.vatTreatment === 'out_of_scope') continue; // outside Fiji VAT: not on the return at all
     const vat = Math.min(t.amount, lineVat(t));
-    if (vat > 0) sales.standardRated += t.amount - vat; else sales.zeroRatedOrExempt += t.amount;
+    if (vat > 0) sales.standardRated += t.amount - vat;
+    else { sales.zeroRatedOrExempt += t.amount; if (t.vatTreatment === 'exempt') sales.exempt += t.amount; else sales.zeroRated += t.amount; }
     sales.outputVat += vat;
     sales.count++;
     lines.push({ kind: 'sale', id: t.id, date: day(t.date), reference: 'Takings', party: t.paymentMethod || t.bankName || '', currency: home, gross: r2(t.amount), net: r2(t.amount - vat), vat: r2(vat), note: t.notes || undefined });
@@ -195,6 +260,14 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
     lines.push({ kind: 'purchase', id: t.id, date: day(t.date), reference: t.description, party: t.vendor || t.bankName || '', currency: home, gross: r2(gross), net: r2(gross - lineVat(t)), vat: r2(lineVat(t)), note: 'Bank transaction' });
   }
 
+  const vatMissed: VatReturn['vatMissed'] = [];
+  for (const d of docs) {
+    if (!d.vatMissed || d.status === 'draft' || d.status === 'cancelled') continue;
+    const dates = [day(d.issueDate), ...paymentsOf(d).map(p => day(p.date))].filter(Boolean);
+    const hit = dates.find(x => inRange(x, from, to));
+    if (hit) vatMissed.push({ id: d.id, reference: d.documentNumber, party: clientName(d.clientId), date: hit });
+  }
+
   const passedOnWithoutVat = new Set<string>();
   for (const d of docs) {
     if (d.type !== 'invoice' || d.status === 'draft' || d.status === 'cancelled') continue;
@@ -208,6 +281,7 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
   if (missingTin.length) warnings.push(`${missingTin.map(b => b.name).join(', ')} has no TIN. Add it in Settings so it shows on your tax invoices.`);
   if (claimableWithoutVat) warnings.push(`${claimableWithoutVat} expense${claimableWithoutVat === 1 ? ' is' : 's are'} marked VAT claimable but has no VAT amount, so nothing is claimed for ${claimableWithoutVat === 1 ? 'it' : 'them'}.`);
   if (claimedThenPassedOn) warnings.push(`${claimedThenPassedOn} expense${claimedThenPassedOn === 1 ? ' claims' : 's claim'} input VAT but ${claimedThenPassedOn === 1 ? 'was' : 'were'} billed to a client without VAT. Usually it's one or the other; check with your accountant.`);
+  if (vatMissed.length) warnings.push(`${vatMissed.length} sale${vatMissed.length === 1 ? ' is' : 's are'} marked "VAT was missed" (${vatMissed.map(m => m.reference).join(', ')}). They are counted as entered. Fix each with a credit note and a corrected invoice; Frilensa never makes these for you.`);
   if (drafts) warnings.push(`${drafts} draft invoice${drafts === 1 ? '' : 's'} dated in this period ${drafts === 1 ? 'is' : 'are'} not included.`);
   if (foreign) warnings.push(`${foreign} sale${foreign === 1 ? ' is' : 's are'} in another currency and converted to ${home} at the payment or exchange rate on record. Check the rate your accountant uses.`);
   if (partials) warnings.push(`${partials} part-paid invoice${partials === 1 ? ' is' : 's are'} included in proportion to the amount received.`);
@@ -226,10 +300,11 @@ export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatRetu
     basis,
     currency: home,
     businessIds,
-    sales: { standardRated: r2(sales.standardRated), zeroRatedOrExempt: r2(sales.zeroRatedOrExempt), reimbursedNoVat: r2(sales.reimbursedNoVat), outputVat, count: sales.count },
+    sales: { standardRated: r2(sales.standardRated), zeroRatedOrExempt: r2(sales.zeroRatedOrExempt), reimbursedNoVat: r2(sales.reimbursedNoVat), outputVat, count: sales.count, zeroRated: r2(sales.zeroRated), exempt: r2(sales.exempt), uncoded: r2(sales.uncoded), outOfScope: r2(sales.outOfScope) },
     creditNotes: { net: r2(creditNotes.net), vat: cnVat, count: creditNotes.count },
     purchases: { gross: r2(purchases.gross), net: r2(purchases.net), inputVat, count: purchases.count, notClaimedGross: r2(purchases.notClaimedGross), notClaimedCount: purchases.notClaimedCount },
     netVat: r2(outputVat - cnVat - inputVat),
+    vatMissed,
     lines,
     warnings
   };

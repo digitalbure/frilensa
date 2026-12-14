@@ -70,3 +70,68 @@ const vr = (d: any) => computeVatReturn(d, { from: `${year}-01-01`, to: `${year}
 const v1 = vr(data), v2 = vr(added.data);
 console.log(`   VAT return ${year} (invoice basis): net VAT ${v1.netVat.toFixed(2)} → ${v2.netVat.toFixed(2)}`);
 console.log('\nNothing was changed. To apply: the Ledger tab shows "Add all" and "Correct VAT" buttons; press them once you have approved this report.');
+
+// ---- Round 4 additions (also read only) ----
+{
+  const { findPaymentLinkProposals, findLedgerMismatches } = await import('../src/lib/ledgerGaps');
+  console.log('\nRound 4: payments whose Ledger line exists but is not linked (item 2; "Link them" adds only the link)');
+  const links = findPaymentLinkProposals(data, bid);
+  if (!links.length) console.log('   none');
+  for (const l of links) console.log(`   ${l.number}: payment ${l.paymentDate} ${l.amount.toFixed(2)} → "${(l.txDescription || '').slice(0, 50)}"`);
+
+  console.log('\nRound 4: invoices where the Ledger lines differ from what was received (items 5, 6)');
+  const mm = bid ? findLedgerMismatches(data, bid) : [];
+  if (!mm.length) console.log('   none');
+  for (const x of mm) console.log(`   ${x.number}: Ledger ${x.currency} ${x.inLedger.toFixed(2)} vs received ${x.currency} ${x.received.toFixed(2)} (${x.kind}${x.kind === 'over' ? '; can be split' : ''})`);
+
+  console.log('\nRound 4: VAT shown on Exempt / zero-rated / out-of-scope lines (item 11)');
+  const stale = (data.transactions || []).filter(inBiz).filter((t: any) => t.vatTreatment && t.vatTreatment !== 'standard' && (t.vatAmount || 0) > 0);
+  if (!stale.length) console.log('   none');
+  for (const t of stale) console.log(`   ${t.date} ${(t.description || '').slice(0, 40)}: VAT ${t.vatAmount} on a ${t.vatTreatment} line (now counted as 0)`);
+}
+
+// ---- Round 5, phase 1 (read only): the screens' confirmed fixes, applied to a copy in memory ----
+{
+  const { findHomeAmountDifferences, fixHomeAmounts, applyPaymentLinks, findLedgerGaps: gapsNow, previewMissingLedgerLines } = await import('../src/lib/ledgerGaps');
+  const { ownerAccountOf } = await import('../src/lib/expenseUse');
+  const ledgerIn = (d: any) => (d.transactions || []).filter((t: any) => inBiz(t) && t.amount > 0 && !t.ownerEntry && t.category !== 'Provisional Tax Withheld').reduce((s: number, t: any) => s + t.amount, 0);
+  const ledgerVat = (d: any) => (d.transactions || []).filter((t: any) => inBiz(t) && t.amount > 0 && t.category !== 'Provisional Tax Withheld').reduce((s: number, t: any) => s + (t.vatAmount || 0), 0);
+  const personal = (d: any) => { const a = (d.bankAccounts || []).find((x: any) => /personally/i.test(x.name)); return a ? balances(buildJournal(d, { businessId: bid })).get(`cash:${a.id}`)?.balance ?? 0 : null; };
+  const homeDiffs = findHomeAmountDifferences(data, bid);
+  console.log('\nRound 5 phase 1: "Fix home amounts" (payment amount differs from its Ledger line)');
+  if (!homeDiffs.length) console.log('   none');
+  for (const h of homeDiffs) console.log(`   ${h.number}: payment ${m(h.onPayment)} vs Ledger ${m(h.inLedger)}`);
+  console.log('   "Add a Ledger line" would show:', previewMissingLedgerLines(data).length, 'line(s)');
+  const fixed = applyPaymentLinks(fixHomeAmounts(data).data).data;
+  const docsOf = (d: any) => (d.documents || []).filter(inBiz);
+  const collected = (d: any) => sumHomeTotals(d, docsOf(d).filter((x: any) => x.type === 'invoice' && x.status === 'paid'));
+  const row = (label: string, a: number | null, b: number | null) => console.log(`   ${label}: ${a === null ? 'n/a' : m(a)} → ${b === null ? 'n/a' : m(b)}${a === b ? ' (unchanged)' : ' (CHANGED)'}`);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  row('Ledger money in', r2(ledgerIn(data)), r2(ledgerIn(fixed)));
+  const ledgerOut = (d: any) => -(d.transactions || []).filter((t: any) => inBiz(t) && t.amount < 0 && !t.ownerEntry && !t.expenseId).reduce((s: number, t: any) => s + t.amount, 0);
+  const bsp = (d: any) => { const a = (d.bankAccounts || []).find((x: any) => /bsp/i.test(x.name) && !/personally/i.test(x.name)); return a ? balances(buildJournal(d, { businessId: bid })).get(`cash:${a.id}`)?.balance ?? 0 : null; };
+  row('Ledger money out', r2(ledgerOut(data)), r2(ledgerOut(fixed)));
+  row('BSP account balance', bsp(data), bsp(fixed));
+  row('Ledger VAT', r2(ledgerVat(data)), r2(ledgerVat(fixed)));
+  row('Personal account balance', personal(data), personal(fixed));
+  row('Collected (client totals)', collected(data), collected(fixed));
+  console.log('   Owner account balance:', m(ownerAccountOf(data, bid).balance), '→', m(ownerAccountOf(fixed, bid).balance));
+  console.log('   Invoices flagged as missing Ledger amounts:', gapsNow(data, bid).length, '→', gapsNow(fixed, bid).length);
+  console.log('   (the personal account is not marked as the owner\'s own in this export; marking it is a button the owner presses)');
+}
+
+// ---- Round 5, phase 2 (read only) ----
+{
+  const { findReceiptMismatches } = await import('../src/lib/paymentEdits');
+  const { effectiveStatus, isOpenQuote } = await import('../src/lib/quoteStatus');
+  const today = new Date().toISOString().slice(0, 10);
+  console.log('\nRound 5 phase 2: receipts that do not match their payment');
+  const rm = findReceiptMismatches(data, bid);
+  if (!rm.length) console.log('   none');
+  for (const r of rm) console.log(`   ${r.receiptNumber}: receipt ${m(r.receiptTotal)} vs payment ${m(r.paymentAmount)} (${r.number})`);
+  const quotes = docs.filter((d: any) => d.type === 'quote');
+  const open = quotes.filter((d: any) => isOpenQuote(d, today));
+  const exp = quotes.filter((d: any) => effectiveStatus(d, today) === 'expired');
+  console.log(`   Quotes: ${quotes.length}; open ${open.length} (${m(open.reduce((s: number, d: any) => s + (d.total || 0), 0))} before currency conversion); would show Expired: ${exp.length}`);
+  for (const d of exp) console.log(`     ${d.documentNumber}: valid until ${d.dueDate}`);
+}

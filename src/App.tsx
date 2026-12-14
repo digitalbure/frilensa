@@ -1,6 +1,8 @@
 import GlobalSearch from './components/GlobalSearch';
 import { showToast } from './lib/toast';
 import { cleanLocks, changeProblems } from './lib/periodLocks';
+import ViewModeCard from './components/ViewModeCard';
+import { stampChanged } from './lib/stampUpdates';
 import { openSection } from './components/SectionedLayout';
 import type { SearchResult } from './lib/globalSearch';
 import QuickCreateButton from './components/QuickCreateButton';
@@ -31,6 +33,12 @@ import DirectoryView from './components/DirectoryView';
 import OnboardingWizard from './components/OnboardingWizard';
 import FocusWalkthrough from './components/FocusWalkthrough';
 import { needsWalkthrough, type FocusProfile } from './lib/focusProfile';
+import { effectiveViewMode, simpleTabVisible } from './lib/simpleMode';
+import { viewModeForSetup } from './lib/simpleMode';
+import { getViewOverride, EVENT as VIEW_MODE_EVENT } from './lib/viewModeStore';
+import { ViewModeContext } from './components/ViewModeContext';
+import { consumeOwnUndo } from './lib/moneyUndo';
+import { offerUndo } from './lib/undoSave';
 import { reportFocus } from './lib/api';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import PublicDocumentView from './components/PublicDocumentView';
@@ -88,8 +96,21 @@ function noteSignOut(reason: string) {
   try { localStorage.setItem('frilensa_last_signout', JSON.stringify({ reason, at: new Date().toISOString(), version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })); } catch { /* storage blocked */ }
 }
 import { effectiveInactivityMinutes } from './lib/inactivity';
+import { rememberReturn, takeReturn, setPendingDialog } from './lib/returnTo';
 export const INACTIVITY_WARNING_SECONDS = 60;
 const SAVE_DEBOUNCE_MS = 1200;
+
+/** What to tell the person when a save did not reach the cloud, in plain words. */
+function saveFailureMessage(err: any): string {
+  const code = String(err?.code || '');
+  const text = String(err?.message || '');
+  if (code === 'save-timeout' || code === 'resource-exhausted' || /quota|resource.?exhausted/i.test(text)) {
+    return 'Your changes are not reaching the cloud: the database is refusing saves (usually its daily limit). They are kept on this device. Tell Frilensa support if this stays for more than a few minutes.';
+  }
+  if (text.includes('offline') || code === 'unavailable') return 'You are offline. Changes are kept on this device and will sync when you reconnect.';
+  if (code === 'permission-denied') return 'The cloud refused this save (permission). Your changes are kept on this device. Try signing out and in again.';
+  return 'Your latest changes could not be saved to the cloud. They are kept on this device.';
+}
 
 function freshWorkspaceFor(user: User): CRMData {
   return {
@@ -160,6 +181,8 @@ export default function App() {
   const activeUidRef = useRef<string | null>(null);
   // Someone else's books opened by a team member (lib/team.ts); null for your own.
   const [sharedBooks, setSharedBooks] = useState<SharedWorkspace | null>(null);
+  const [, bumpViewMode] = useState(0);
+  useEffect(() => { const f = () => bumpViewMode(n => n + 1); window.addEventListener(VIEW_MODE_EVENT, f); return () => window.removeEventListener(VIEW_MODE_EVENT, f); }, []);
   const sharedBooksRef = useRef<SharedWorkspace | null>(null);
   const [teamNotice, setTeamNotice] = useState<string | null>(null);
 
@@ -170,6 +193,7 @@ export default function App() {
   const canAdmin = isPlatformAdmin(authUser);
 
   // Usage stats: which screens are opened (Admin → Analytics).
+  const selectedDocIdRef = useRef<string | null>(null);
   const activeTabRef = useRef<string>('dashboard');
   // A direct link (/finance, /invoices/<id>, /?tab=services) opens that screen, also after sign-in and on refresh.
   const initialLink = useRef(parseDeepLink(window.location.pathname, window.location.search)).current;
@@ -195,6 +219,20 @@ export default function App() {
     const qs = params.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
   }, [pendingOpenDoc, cloudReady, crmData.documents]);
+
+  // After signing back in following a time-out or expired session: return to the screen, invoice and window the person was on.
+  const returnedRef = useRef(false);
+  useEffect(() => {
+    if (!isSignedIn) { returnedRef.current = false; return; }
+    if (!cloudReady || returnedRef.current) return;
+    returnedRef.current = true;
+    if (pendingOpenDoc) return;
+    const back = takeReturn();
+    if (!back || !(TABS as string[]).includes(back.tab)) return;
+    setActiveTab(back.tab as Tab);
+    if (back.docId && (crmData.documents || []).some(d => d.id === back.docId)) setSelectedDocId(back.docId);
+    if (back.dialog) setPendingDialog(back.dialog);
+  }, [cloudReady, isSignedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Session Inactivity & Auto-Logout Security States
   const [logoutReason, setLogoutReason] = useState<string | null>(null);
@@ -236,6 +274,7 @@ export default function App() {
     if (billingState?.loaded && crmDataRef.current) applyData(crmDataRef.current);
   }, [billingState, applyData]);
   useEffect(() => { activeTabRef.current = activeTab; trackScreen(activeTab); }, [activeTab]);
+  useEffect(() => { selectedDocIdRef.current = selectedDocId; }, [selectedDocId]);
   // Any screen can ask for the plan picker, e.g. on reaching a limit.
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   useEffect(() => onUpgradeRequest(reason => setUpgradeReason(reason)), []);
@@ -250,12 +289,20 @@ export default function App() {
     if (`${window.location.pathname}${window.location.search}` !== want) window.history.replaceState({}, '', want);
   }, [activeTab, selectedDocId, isSignedIn, cloudReady]);
 
+  // One save at a time. A save asked for while another is running waits for it, then runs once more with the newest data
+  // (so slow or stuck saves never pile up as many copies of the same writes).
+  const savingRef = useRef(false);
+  const saveAgainRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushCloudSave = useCallback(async () => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     if (!cloudReadyRef.current || !auth.currentUser) return;
+    if (savingRef.current) { saveAgainRef.current = true; return; }
+    savingRef.current = true;
     setSaveState('saving');
     try {
       await saveConsultantData(crmDataRef.current);
@@ -264,9 +311,12 @@ export default function App() {
     } catch (err: any) {
       setSaveState('waiting');
       console.warn('Cloud save failed:', err);
-      setSyncError(err?.message?.includes('offline') || err?.code === 'unavailable'
-        ? 'You are offline. Changes are kept on this device and will sync when you reconnect.'
-        : 'Your latest changes could not be saved to the cloud. They are kept on this device.');
+      setSyncError(saveFailureMessage(err));
+      // Try again in a minute while the problem lasts; the banner stays until a save works.
+      retryTimerRef.current = setTimeout(() => { void flushCloudSave(); }, 60_000);
+    } finally {
+      savingRef.current = false;
+      if (saveAgainRef.current) { saveAgainRef.current = false; if (!retryTimerRef.current) void flushCloudSave(); }
     }
   }, []);
 
@@ -296,6 +346,7 @@ export default function App() {
         // version, and tell the person, so a release that logs people out can be found and fixed.
         if (!firebaseUser && activeUidRef.current && !explicitSignOutRef.current) {
           noteSignOut('session-ended');
+          rememberReturn(activeTabRef.current, selectedDocIdRef.current);
           setLogoutReason('Your session ended, so you need to sign in again. Your books are saved.');
         }
         explicitSignOutRef.current = false;
@@ -447,7 +498,7 @@ export default function App() {
 
   // Flush pending saves when the tab is hidden or closed.
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') flushCloudSave(); };
+    const onHide = () => { if (document.visibilityState === 'hidden' && saveTimerRef.current) flushCloudSave(); };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [flushCloudSave]);
@@ -469,6 +520,7 @@ export default function App() {
   };
 
   const handleUpdateData = (newData: CRMData) => {
+    const ownUndo = consumeOwnUndo();
     if (sharedBooksRef.current?.role === 'viewer') {
       // An accountant with look-only access: nothing changes.
       setTeamNotice(`You can look at ${sharedBooksRef.current.ownerName}'s books but not change them.`);
@@ -486,8 +538,11 @@ export default function App() {
       if (problems.length) { showToast(problems[0]); return; }
     }
     // Anything deleted by this edit is remembered, so a merge with the cloud copy can't bring it back.
-    saveLocalBackup(applyData(withDeletionMarkers(crmDataRef.current, newData)));
+    const before = crmDataRef.current;
+    saveLocalBackup(applyData(withDeletionMarkers(before, stampChanged(before, newData))));
     scheduleCloudSave();
+    // "Saved. Undo": a save that changed money can be reversed for 10 seconds (deleting shows its own Undo).
+    offerUndo(before, newData, ownUndo, () => crmDataRef.current, handleUpdateData);
   };
 
   // Called by AuthView after a successful sign-in/registration with the details the user typed.
@@ -570,6 +625,8 @@ export default function App() {
       if (remainingSec <= 0) {
         // Auto-logout triggered due to idle timeout
         clearInterval(interval);
+        rememberReturn(activeTabRef.current, selectedDocIdRef.current);
+        noteSignOut(`idle-${inactivityTimeoutMinutes}m`);
         handleSignOut();
         setLogoutReason(
           `You were automatically signed out after ${inactivityTimeoutMinutes} minute${inactivityTimeoutMinutes === 1 ? '' : 's'} of inactivity.`
@@ -759,6 +816,7 @@ export default function App() {
   }
 
   // Wait for the cloud copy before deciding a returning user on a new device needs onboarding.
+  const viewMode = effectiveViewMode({ stored: crmData.userProfile?.viewMode, override: sharedBooks ? getViewOverride() : null, shared: !!sharedBooks });
   const hasWorkspace = Boolean(crmData.onboardingCompleted || crmData.userProfile?.onboardingCompleted || crmData.businesses?.length);
 
   // Connecting an app. A new account sets up its business on the consent page first, so the app's
@@ -802,6 +860,10 @@ export default function App() {
           initialData={crmData}
           onCompleteOnboarding={(completedData) => {
             // New accounts are walked through choosing what to see, right after setup.
+            // Setup never chooses a mode for a business that already exists: it keeps the one it had.
+            const setupMode = viewModeForSetup(crmData);
+            const { viewMode: _wizardMode, ...profileNoMode } = completedData.userProfile as any;
+            completedData = { ...completedData, userProfile: { ...profileNoMode, ...(setupMode ? { viewMode: setupMode } : {}) } };
             handleUpdateData({ ...completedData, userProfile: { ...completedData.userProfile, focus: completedData.userProfile.focus || { version: 1, status: 'pending', mode: 'full', role: '', goals: [], features: [] } } });
           }}
           onSignOut={handleSignOut}
@@ -812,6 +874,7 @@ export default function App() {
   }
 
   return (
+    <ViewModeContext.Provider value={viewMode}>
     <div className="min-h-screen bg-slate-100 flex font-sans antialiased text-slate-900">
       
       {/* Desktop & Tablet Navigation Sidebar (hidden on mobile, visible md+) */}
@@ -980,7 +1043,7 @@ export default function App() {
           )}
 
           {/* In someone else's books, Settings shows only team access (the rest is the owner's). */}
-          {activeTab === 'settings' && sharedBooks && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full"><TeamCard /></div>}
+          {activeTab === 'settings' && sharedBooks && <div className="p-3 sm:p-6 pb-0 max-w-5xl mx-auto w-full space-y-4"><ViewModeCard data={crmData} /><TeamCard /></div>}
           {activeTab === 'settings' && !sharedBooks && (
             <SettingsView 
               data={crmData} 
@@ -996,7 +1059,7 @@ export default function App() {
         {/* Fixed Mobile Bottom Tab Bar (hidden on md+) */}
         <QuickCreateButton
           activeTab={activeTab}
-          visibleTabs={QUICK_TABS.filter(t => tabVisible(crmData.userProfile?.focus, t) && !(sharedBooks && ['marketplace', 'directory', 'assistant', 'bookings'].includes(t)))}
+          visibleTabs={QUICK_TABS.filter(t => tabVisible(crmData.userProfile?.focus, t) && (viewMode !== 'simple' || simpleTabVisible(t)) && !(sharedBooks && ['marketplace', 'directory', 'assistant', 'bookings'].includes(t)))}
           role={sharedBooks ? sharedBooks.role : 'owner'}
           onPick={handleQuickCreate}
         />
@@ -1082,6 +1145,7 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </ViewModeContext.Provider>
   );
 }
 

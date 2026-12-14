@@ -1,3 +1,4 @@
+import { formatMoney } from '../../lib/format';
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { engine, EngineApiError, fijiToday, sharedHeaders } from '../../lib/bookingEngineClient';
@@ -33,7 +34,7 @@ export default function BookingReport({ currency }: { currency: string }) {
     engine.report(from, to).then(r => setRep(r.report)).catch(e => setProblem(e instanceof EngineApiError ? e.message : 'Could not load the report.'));
   }, [from, to]);
 
-  const money = (n: number) => `${currency} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n: number) => formatMoney(n, currency);
   const download = async () => {
     const r = await fetch(`/api/engine/report?from=${from}&to=${to}&format=csv`, { headers: sharedHeaders() });
     if (!r.ok) { setProblem('Could not download the report.'); return; }

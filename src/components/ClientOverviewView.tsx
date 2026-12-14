@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -345,7 +346,7 @@ export default function ClientOverviewView({
                     <div>
                       <span className="text-[8px] text-zinc-400 font-bold uppercase block">Value</span>
                       <span className="font-mono font-bold text-zinc-900 block mt-0.5">
-                        FJD ${project.cost?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0'}
+                        {formatMoney(project.cost)}
                       </span>
                       <span className="text-[7.5px] text-zinc-400 capitalize">({project.rateType || 'flat'})</span>
                     </div>
@@ -472,7 +473,7 @@ export default function ClientOverviewView({
           </div>
           {pendingInvoices.length > 0 && (
             <span className="text-[9px] font-mono font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-              FJD ${outstandingTotal.toFixed(2)} due
+              {formatMoney(outstandingTotal)} due
             </span>
           )}
         </div>
@@ -524,7 +525,7 @@ export default function ClientOverviewView({
                       </span>
                       {inv.vatAmount && (
                         <span className="text-[8px] text-zinc-400 block">
-                          (incl. FJD ${inv.vatAmount.toFixed(2)} VAT)
+                          (incl. {formatMoney(inv.vatAmount)} VAT)
                         </span>
                       )}
                     </div>

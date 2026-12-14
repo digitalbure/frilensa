@@ -32,7 +32,7 @@ export default function TypedDateInput({ value, onChange, min, max, required, di
     if (raw.trim() === '') { setBad(false); onChange({ target: { value: '' } }); return; }
     const iso = parseTypedDate(raw);
     if (iso && (!min || iso >= min) && (!max || iso <= max)) { setBad(false); if (iso !== value) onChange({ target: { value: iso } }); }
-    else setBad(raw.length >= 8);
+    else setBad(false); // not a date yet: judged when the field is left
   };
 
   return (
@@ -41,7 +41,7 @@ export default function TypedDateInput({ value, onChange, min, max, required, di
         {...rest} type="text" inputMode="numeric" autoComplete="off" value={text} placeholder={placeholder} required={required} disabled={disabled}
         aria-invalid={bad || undefined}
         onChange={e => commit(e.target.value)}
-        onBlur={() => { const iso = parseTypedDate(text); if (iso) setText(formatTypedDate(iso)); else if (text.trim() && bad) { /* leave the text so the message makes sense */ } }}
+        onBlur={() => { const iso = parseTypedDate(text); if (iso && (!min || iso >= min) && (!max || iso <= max)) { setText(formatTypedDate(iso)); setBad(false); if (iso !== value) onChange({ target: { value: iso } }); } else setBad(text.trim() !== ''); }}
         className={`${className} pr-9 ${bad ? 'border-red-500' : ''}`}
       />
       <button type="button" tabIndex={-1} disabled={disabled} aria-label="Choose from a calendar" onClick={() => { try { picker.current?.showPicker?.(); } catch { picker.current?.focus(); } }}

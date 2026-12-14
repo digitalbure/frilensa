@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { conditionVatCode, VAT_CODES, VAT_CODE_LABEL, type VatCode } from '../lib/vatCodes';
 import { Layers, Plus, Sparkles, Split, Trash2, X } from 'lucide-react';
 import { SUPPORTED_CURRENCIES } from '../lib/currencies';
 import { CONDITION_TEMPLATES, MAX_CONDITIONS, MAX_PARTS, newConditionId, type ConditionRate, type RateCondition } from '../lib/rateConditions';
@@ -86,8 +87,11 @@ export function RateConditionsManager({ conditions, onSave, onClose, baseCurrenc
                 <label className="block col-span-5 sm:col-span-2"><span className={label}>Currency</span>
                   <CurrencySelect ariaLabel={`Currency for ${c.name || 'condition'}`} value={c.currency} onChange={v => update(i, { currency: v })} />
                 </label>
-                <label className="col-span-6 sm:col-span-3 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 pb-2">
-                  <input type="checkbox" checked={!!c.noVat} onChange={e => update(i, { noVat: e.target.checked })} /> No VAT
+                <label className="block col-span-6 sm:col-span-3"><span className={label}>VAT</span>
+                  <select className={input} aria-label={`VAT code for ${c.name || 'condition'}`} data-testid="condition-vat-code" value={conditionVatCode(c)}
+                    onChange={e => { const v = e.target.value as VatCode; update(i, { vatCode: v, noVat: v !== 'standard' ? true : undefined }); }}>
+                    {VAT_CODES.map(v => <option key={v} value={v}>{VAT_CODE_LABEL[v]}</option>)}
+                  </select>
                 </label>
                 <button type="button" onClick={() => setList(l => l.filter((_, j) => j !== i))} aria-label={`Remove ${c.name || 'condition'}`} className="col-span-1 p-2 mb-0.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer justify-self-end"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
@@ -154,7 +158,7 @@ export function ConditionRatesEditor({ conditions, value, onChange, unit, baseCu
           <div key={c.id} className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-800">{c.name} <span className="font-mono text-[10px] text-slate-500">{c.currency}{c.noVat ? ' · no VAT' : ''}</span></p>
+                <p className="text-xs font-bold text-slate-800">{c.name} <span className="font-mono text-[10px] text-slate-500">{c.currency}{c.noVat ? ` · ${VAT_CODE_LABEL[conditionVatCode(c)].toLowerCase()}` : ''}</span></p>
                 {c.description && <p className="text-[10px] text-slate-500 truncate">{c.description}</p>}
               </div>
               {!split && (

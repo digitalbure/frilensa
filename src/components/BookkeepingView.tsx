@@ -1,5 +1,8 @@
 import { plural } from '../lib/plural';
-import { FINANCE_GROUPS, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
+import { noEnterSubmit } from '../lib/enterGuard';
+import { feeNote } from '../lib/paymentFee';
+import { useSimple } from './ViewModeContext';
+import { financeGroupsFor, financeTabFor, cleanFinanceTab, groupOf, tabForGroup, type FinanceGroup, type FinanceTab } from '../lib/financeTabs';
 import { claimableOf, claimableVatOf, withVendorDefault, isOwnerLine, makeOwnerEntry, OWNER_ENTRY_LABEL, type OwnerEntryKind, type VendorDefault } from '../lib/expenseUse';
 import LedgerGapsCard from './LedgerGapsCard';
 import { suggestionToApply, categoriesFor, INCOME_DEFAULT, EXPENSE_DEFAULT } from '../lib/categoryKinds';
@@ -13,7 +16,7 @@ import {
   Landmark, RefreshCw, Upload, Plus, Search, DollarSign, Tag, Trash2, X, 
   AlertCircle, AlertTriangle, HelpCircle, ArrowUpRight, ArrowDownLeft, Check, Percent, 
   Calculator, FileText, Sparkles, TrendingUp, Calendar, Filter, Briefcase, ChevronRight, Edit3,
-  Camera, Receipt, PieChart, ShieldCheck, ArrowRightLeft, Globe, Building2, RotateCcw, History
+  Camera, Receipt, PieChart, ShieldCheck, ArrowRightLeft, Globe, Building2, RotateCcw, History, Pencil
 } from 'lucide-react';
 import { CRMData, Transaction, RateRule, ProductService, ExpenseRecord } from '../types';
 import { getVentureConfig, VENTURE_MODELS } from '../lib/ventureModels';
@@ -32,8 +35,10 @@ import AiExpenseCategorizationModal from './AiExpenseCategorizationModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import { BankStatementImportModal } from './BankStatementImportModal';
 import { DuplicateAuditModal } from './DuplicateAuditModal';
+import LedgerEditModal from './LedgerEditModal';
 import { LedgerHistoryModal } from './LedgerHistoryModal';
 import { findDuplicatesInLedger, checkTransactionDuplicate, deduplicateLedger } from '../lib/transactionDeduplication';
+import { keepPaymentAccounts } from '../lib/ledgerGaps';
 import { saveLedgerRestorePoint, getLatestLedgerRestorePoint, rollbackLedgerState, LedgerRestorePoint } from '../lib/ledgerHistory';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, getDocumentHomeValues } from '../lib/currencies';
 import { optionsWithCurrent, matchOption } from '../lib/formOptions';
@@ -56,17 +61,20 @@ interface BookkeepingViewProps {
 
 export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, launch, onLaunchHandled }: BookkeepingViewProps) {
   // Navigation tabs inside Bookkeeping Center: 'pnl' (Default) | 'vat' | 'reconciler' | 'ledger' | 'rates' (working currencies and exchange rates). Services, rate cards, terms, bookings and rate rules are on the Services tab (CatalogueView).
-  const [activeSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
+  const simple = useSimple();
+  const [rawSubTab, setActiveSubTabRaw] = useState<FinanceTab>(() => {
     try { return cleanFinanceTab(localStorage.getItem('frilensa.financeTab')); } catch { return 'pnl'; }
   });
   // The sub-screen last used in each group, so switching groups comes back where you were.
-  const [lastInGroup, setLastInGroup] = useState<Partial<Record<FinanceGroup['id'], FinanceTab>>>(() => ({ [groupOf(activeSubTab).id]: activeSubTab }));
+  const activeSubTab = financeTabFor(rawSubTab, simple);
+  const [lastInGroup, setLastInGroup] = useState<Partial<Record<FinanceGroup['id'], FinanceTab>>>(() => ({ [groupOf(rawSubTab).id]: rawSubTab }));
   const setActiveSubTab = (tab: FinanceTab) => {
     setActiveSubTabRaw(tab);
     setLastInGroup(prev => ({ ...prev, [groupOf(tab).id]: tab }));
     try { localStorage.setItem('frilensa.financeTab', tab); } catch { /* private window or blocked storage: just don't remember */ }
   };
-  const activeGroup = groupOf(activeSubTab);
+  const financeGroups = financeGroupsFor(simple);
+  const activeGroup = financeGroups.find(g => g.tabs.some(t => t.id === activeSubTab)) || financeGroups[0];
 
   // Expense Logging Modal State
   const [showExpenseModal, setShowExpenseModal] = useState<boolean>(false);
@@ -134,6 +142,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   // Deduplication & Undo / Recovery States
   const [showDuplicateAuditModal, setShowDuplicateAuditModal] = useState<boolean>(false);
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
+  const [editTxId, setEditTxId] = useState<string | null>(null);
   const [undoToast, setUndoToast] = useState<{
     pointId: string;
     title: string;
@@ -587,9 +596,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         
         if (bestCandidate && bestCandidate.score >= 75) {
           matchesFound.push(tx.id);
-          logs.push(`✓ Matched "${tx.description}" (FJD $${Math.abs(tx.amount)}) to ${bestCandidate.title} (${bestCandidate.score}% match)`);
+          logs.push(`✓ Matched "${tx.description}" (${formatMoney(Math.abs(tx.amount), 'FJD')}) to ${bestCandidate.title} (${bestCandidate.score}% match)`);
         } else {
-          logs.push(`⚆ No match: "${tx.description}" (FJD $${Math.abs(tx.amount)}) needs you to reconcile it.`);
+          logs.push(`⚆ No match: "${tx.description}" (${formatMoney(Math.abs(tx.amount), 'FJD')}) needs you to reconcile it.`);
         }
       });
 
@@ -860,10 +869,11 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         'delete_entry',
         transactions,
         updated,
-        `Removed entry of FJD $${Math.abs(txToDelete?.amount || 0).toFixed(2)}`
+        `Removed entry of ${formatMoney(Math.abs(txToDelete?.amount || 0), 'FJD')}`
       );
+      // A payment keeps the account its Ledger line was in.
       onUpdateData({
-        ...data,
+        ...keepPaymentAccounts(data, [id]),
         transactions: updated
       });
       triggerUndoToast(
@@ -1029,8 +1039,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
       {/* Finance navigation: three groups, then the screens in the chosen group */}
       <div className="space-y-3">
-        <div className="flex gap-6 border-b border-slate-200" role="tablist" aria-label="Finance sections">
-          {FINANCE_GROUPS.map(g => {
+        <div className={`flex gap-6 border-b border-slate-200 ${financeGroups.length > 1 ? '' : 'hidden'}`} role="tablist" aria-label="Finance sections">
+          {financeGroups.map(g => {
             const on = g.id === activeGroup.id;
             return (
               <button
@@ -1278,13 +1288,13 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <div>
                           <span className="text-[9px] opacity-80 uppercase block">VAT ({currentVatRate}%)</span>
                           <span className="text-xs font-bold font-mono text-white/95">
-                            FJD ${Math.abs(Number(vatAmt)).toFixed(2)}
+                            {formatMoney(Math.abs(Number(vatAmt)))}
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="text-[9px] opacity-80 uppercase block">Amount</span>
                           <span className="text-base font-black font-mono">
-                            FJD ${Math.abs(tx.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            {formatMoney(Math.abs(tx.amount))}
                           </span>
                         </div>
                       </div>
@@ -1305,7 +1315,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         <div className="text-center py-6 bg-zinc-50/50 rounded-xl border border-zinc-100 text-zinc-400">
                           <AlertCircle className="w-5 h-5 mx-auto text-zinc-300 mb-1" />
                           <p className="text-[10px] leading-relaxed max-w-[240px] mx-auto">
-                            No open invoice or subscription matches FJD ${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.
+                            No open invoice or subscription matches {formatMoney(Math.abs(tx.amount))}.
                           </p>
                         </div>
                       ) : (
@@ -1329,7 +1339,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                               <div className="text-right shrink-0 flex flex-col items-end">
                                 <span className="text-xs font-black text-zinc-900 font-mono">
-                                  FJD ${c.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {formatMoney(c.amount)}
                                 </span>
                                 <button
                                   onClick={() => handleReconcileWithMatch(tx.id, c)}
@@ -1501,7 +1511,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                               <div className="text-right shrink-0">
                                 <span className={`text-xs font-black font-mono ${tx.amount > 0 ? 'text-emerald-600' : 'text-zinc-900'}`}>
-                                  {tx.amount > 0 ? '+' : '-'} FJD ${Math.abs(tx.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                  {tx.amount > 0 ? '+' : '-'} {formatMoney(Math.abs(tx.amount))}
                                 </span>
                               </div>
                             </div>
@@ -1691,7 +1701,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             <span className={`text-[10px] font-black font-mono shrink-0 ${
                               item.amount > 0 ? 'text-emerald-700' : 'text-rose-600'
                             }`}>
-                              {item.amount > 0 ? `+FJD $${item.amount.toFixed(2)}` : `-FJD $${Math.abs(item.amount).toFixed(2)}`}
+                              {item.amount > 0 ? `+${formatMoney(item.amount, 'FJD')}` : `-${formatMoney(Math.abs(item.amount), 'FJD')}`}
                             </span>
                           </div>
 
@@ -1705,12 +1715,12 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             </span>
                             {item.vatAmount !== 0 && (
                               <span className="text-[8px] bg-indigo-50 text-indigo-700 font-bold px-1 rounded">
-                                VAT: FJD ${item.vatAmount?.toFixed(2)}
+                                VAT: {formatMoney(item.vatAmount)}
                               </span>
                             )}
                             {item.balance !== undefined && (
                               <span className="text-[8px] bg-emerald-50 text-emerald-700 font-mono font-semibold px-1 rounded">
-                                Bal: FJD ${item.balance.toFixed(2)}
+                                Bal: {formatMoney(item.balance)}
                               </span>
                             )}
                             {dupCheck.isDuplicate && (
@@ -1831,7 +1841,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
                 {/* Manual Log Inputs collapsible */}
                 {showAddManual && (
-                  <form onSubmit={handleAddManualTransaction} className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-3 text-zinc-800 animate-fade-in">
+                  <form onKeyDown={noEnterSubmit} onSubmit={handleAddManualTransaction} className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-3 text-zinc-800 animate-fade-in">
                     <span className="text-[9px] font-black uppercase text-zinc-400 tracking-wider block">Add ledger entry</span>
                     
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2069,9 +2079,10 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                           <span className={`text-[11px] font-black font-mono shrink-0 ${
                             tx.amount > 0 ? 'text-emerald-600' : 'text-zinc-900'
                           }`}>
-                            {tx.amount > 0 ? '+' : ''}FJD ${tx.amount.toFixed(2)}
+                            {tx.amount > 0 ? '+' : ''}{formatMoney(tx.amount)}
                           </span>
                         </div>
+                        {feeNote(tx) && <p className="text-[9px] text-zinc-500 mt-0.5" data-testid="ledger-fee-note">{feeNote(tx)}</p>}
 
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           <span className="text-[8px] font-mono text-zinc-400">{tx.date}</span>
@@ -2086,8 +2097,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                             const pay = inv && tx.paymentId ? (inv.payments || []).find(x => x.id === tx.paymentId) : undefined;
                             return inv ? <span data-testid="ledger-linked-invoice" className="text-[8px] bg-sky-50 text-sky-700 px-1 py-0.5 rounded font-bold">Linked: {inv.documentNumber}{pay ? ` · payment of ${pay.date}` : ''}</span> : null;
                           })()}
-                          {tx.vatAmount !== 0 && (
-                            <span className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
+                          {(tx.vatAmount !== 0 || isEditableVatLine(tx) || isInvoicePaymentLine(tx)) && (
+                            <span data-testid="ledger-vat-amount" className="text-[8px] bg-indigo-50 text-indigo-700 px-1 rounded font-bold">
                               VAT: ${(tx.vatAmount || 0).toFixed(2)}
                             </span>
                           )}
@@ -2109,6 +2120,13 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                         </div>
                       </div>
 
+                      <button
+                        onClick={() => setEditTxId(tx.id)}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-400 hover:text-sky-700 hover:bg-sky-50 rounded transition-all shrink-0 self-center"
+                        title="Edit entry" aria-label={`Edit ${tx.description}`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
                       <button
                         onClick={() => handleDeleteTransaction(tx.id)}
                         className="opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-all shrink-0 self-center"
@@ -2270,6 +2288,18 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         transactions={transactions}
         onResolveDuplicates={handleResolveDuplicates}
       />
+
+      {editTxId && (() => {
+        const etx = transactions.find(t => t.id === editTxId);
+        if (!etx) return null;
+        return <LedgerEditModal data={data} tx={etx} categories={categoryOptions as string[]} onClose={() => setEditTxId(null)}
+          onSave={(next, changes, before) => {
+            const point = saveLedgerRestorePoint(userEmail, `Edit of "${before.description}"`, 'manual_change', transactions, next.transactions, changes.join('; '));
+            onUpdateData(next);
+            setEditTxId(null);
+            triggerUndoToast(point.id, 'Entry changed', `"${before.description}": ${changes.join('; ')}`);
+          }} />;
+      })()}
 
       {/* Ledger History & Rollback / Undo Modal */}
       <LedgerHistoryModal

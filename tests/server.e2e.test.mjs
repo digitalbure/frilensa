@@ -67,7 +67,7 @@ const TOK_INV = 'invTokenAAAAAAAAAAAAAAAA', TOK_DRAFT = 'draftTokenBBBBBBBBBBBBB
 const docs = [
   { id: 'd1', type: 'invoice', status: 'sent', documentNumber: 'INV-2026-1001', total: 112.5, subtotal: 100, vatRate: 12.5, vatAmount: 12.5, shareToken: TOK_INV, clientId: 'c1', businessId: 'b1', items: [] },
   { id: 'd2', type: 'invoice', status: 'draft', documentNumber: 'INV-2026-1002', total: 50, subtotal: 50, vatRate: 0, vatAmount: 0, shareToken: TOK_DRAFT, clientId: 'c1', businessId: 'b1', items: [] },
-  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [] }
+  { id: 'd3', type: 'quote', status: 'sent', documentNumber: 'QT-2026-1000', total: 200, subtotal: 200, vatRate: 0, vatAmount: 0, shareToken: TOK_QUOTE, clientId: 'c1', businessId: 'b1', items: [], terms: { version: 'T-0a1b2c3d', summary: 'Terms apply.' } }
 ];
 await put(`consultants/${A.uid}`, { consultantEmail: A.email, userProfile: { email: A.email }, platformSettings: { activePlan: 'pro' }, clients: [{ id: 'c1', name: 'Client One', email: 'client@one.fj' }], businesses: [{ id: 'b1', name: 'Alice Studio', isPrimary: true }], documents: docs, projects: [] });
 for (const d of docs) await put(`documents/${A.uid}_${d.id}`, { ...d, consultantId: A.uid, clientEmail: 'client@one.fj', clientName: 'Client One', businessName: 'Alice Studio', businessBankDetails: 'BSP 123' });
@@ -92,6 +92,18 @@ await put(`consultants/${B.uid}`, {
   projects: []
 });
 await put(`documents/${B.uid}_late1`, { ...bobDocs[0], consultantId: B.uid, clientEmail: 'payer@client.fj', clientName: 'Payer Ltd', businessName: 'Bob Agency' });
+
+// Dana's workspace for clients declining quotes.
+const D = await user('dana@decline.fj');
+const TOK_Q1 = 'declineQuoteOneAAAAAAAA', TOK_Q2 = 'declineQuoteTwoBBBBBBBB', TOK_QD = 'declineQuoteDraftCCCCCC', TOK_QI = 'declineInvoiceDDDDDDDD';
+const danaDocs = [
+  { id: 'q1', type: 'quote', status: 'sent', documentNumber: 'QT-2026-3001', total: 300, subtotal: 300, vatRate: 0, vatAmount: 0, shareToken: TOK_Q1, clientId: 'dc1', businessId: 'db1', items: [] },
+  { id: 'q2', type: 'quote', status: 'sent', documentNumber: 'QT-2026-3002', total: 90, subtotal: 90, vatRate: 0, vatAmount: 0, shareToken: TOK_Q2, clientId: 'dc1', businessId: 'db1', items: [] },
+  { id: 'q3', type: 'quote', status: 'draft', documentNumber: 'QT-2026-3003', total: 90, subtotal: 90, vatRate: 0, vatAmount: 0, shareToken: TOK_QD, clientId: 'dc1', businessId: 'db1', items: [] },
+  { id: 'i1', type: 'invoice', status: 'sent', documentNumber: 'INV-2026-3004', total: 90, subtotal: 90, vatRate: 0, vatAmount: 0, shareToken: TOK_QI, clientId: 'dc1', businessId: 'db1', items: [] }
+];
+await put(`consultants/${D.uid}`, { consultantEmail: D.email, userProfile: { email: D.email }, platformSettings: { activePlan: 'pro' }, clients: [{ id: 'dc1', name: 'Decliner', email: 'decliner@client.fj' }], businesses: [{ id: 'db1', name: 'Dana Studio', isPrimary: true }], documents: danaDocs, projects: [] });
+for (const d of danaDocs) await put(`documents/${D.uid}_${d.id}`, { ...d, consultantId: D.uid, clientEmail: 'decliner@client.fj', clientName: 'Decliner', businessName: 'Dana Studio' });
 
 // Carol's workspace for rate cards, the assistant and Pay now.
 const C = await user('carol@rates.fj');
@@ -248,6 +260,10 @@ try {
     assert.equal((await get(`documents/${A.uid}_d3`)).status, 'accepted');
     assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').status, 'accepted');
   });
+  await check('accepting a quote records the version of the terms it carried', async () => {
+    assert.equal((await get(`documents/${A.uid}_d3`)).acceptedTermsVersion, 'T-0a1b2c3d');
+    assert.equal((await get(`consultants/${A.uid}`)).documents.find(d => d.id === 'd3').acceptedTermsVersion, 'T-0a1b2c3d');
+  });
   await check('a server write moves the old documents list into records', async () => {
     const head = await getHead(`consultants/${A.uid}`);
     assert.equal(head.documents, undefined, 'documents array left in the workspace head');
@@ -256,6 +272,22 @@ try {
     assert.ok(Array.isArray(head.clients), 'untouched lists stay where they were until written');
     assert.equal((await get(`consultants/${A.uid}`)).clients[0].id, 'c1');
   });
+  await check('client can decline a sent quote with a reason', async () => {
+    const r = await fetch(`${API}/api/public/documents/${TOK_Q1}/decline`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: '  Too   expensive\nthis month ' }) });
+    assert.equal(r.status, 200);
+    const flat = await get(`documents/${D.uid}_q1`); assert.equal(flat.status, 'declined'); assert.equal(flat.declineReason, 'Too expensive this month'); assert.ok(flat.declinedAt);
+    const w = (await get(`consultants/${D.uid}`)).documents.find(d => d.id === 'q1'); assert.equal(w.status, 'declined'); assert.equal(w.declineReason, 'Too expensive this month');
+  });
+  await check('owner is emailed when a quote is declined', async () => { await emailTo(D.email, /declined/i); });
+  await check('declining without a reason works', async () => {
+    assert.equal((await fetch(`${API}/api/public/documents/${TOK_Q2}/decline`, { method: 'POST' })).status, 200);
+    const flat = await get(`documents/${D.uid}_q2`); assert.equal(flat.status, 'declined'); assert.equal(flat.declineReason, undefined);
+  });
+  await check('declining twice or an invoice is refused, a draft is not found', async () => {
+    for (const t of [TOK_Q1, TOK_QI]) assert.equal((await fetch(`${API}/api/public/documents/${t}/decline`, { method: 'POST' })).status, 409);
+    assert.equal((await fetch(`${API}/api/public/documents/${TOK_QD}/decline`, { method: 'POST' })).status, 404);
+  });
+  await check('an accepted quote cannot be declined', async () => { assert.equal((await fetch(`${API}/api/public/documents/${TOK_QUOTE}/decline`, { method: 'POST' })).status, 409); });
   await check('accepting twice is refused', async () => { assert.equal((await fetch(`${API}/api/public/documents/${TOK_QUOTE}/accept`, { method: 'POST' })).status, 409); });
   await check('cannot accept an invoice', async () => { assert.equal((await fetch(`${API}/api/public/documents/${TOK_INV}/accept`, { method: 'POST' })).status, 409); });
   await check('report payment from link records it without marking paid', async () => {
@@ -356,6 +388,20 @@ try {
     assert.match(ws.activityLogs[0].description, /via API key "Claude"/);
     assert.equal((await get(`documents/${A.uid}_${saved.id}`)).status, 'draft', 'online copy written');
     assert.equal((await fetch(`${API}/api/public/documents/${saved.shareToken}`)).status, 404, 'drafts stay private');
+  });
+  await check('API draft lines carry VAT codes: VAT on Standard lines only, codes shown back, bad codes refused', async () => {
+    const body = { type: 'invoice', clientId: newClientId, vatRate: 12.5, items: [{ name: 'Crew day', quantity: 1, rate: 1000 }, { name: 'Overseas pass-through', quantity: 1, rate: 500, vatCode: 'zero_rated' }, { name: 'Disbursement', quantity: 1, rate: 100, vatCode: 'out_of_scope' }] };
+    const d = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify(body) }));
+    assert.equal(d.status, 200);
+    assert.equal(d.body.document.vatAmount, 125, 'VAT on the Standard line only'); assert.equal(d.body.document.total, 1725);
+    assert.deepEqual(d.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope']);
+    const got = await j(await fetch(`${API}/api/v1/documents/${d.body.document.id}`, { headers: keyAuth(aliceKey) }));
+    assert.deepEqual(got.body.document.items.map(i => i.vatCode), ['standard', 'zero_rated', 'out_of_scope'], 'get_document shows each line\'s code');
+    const bad = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ ...body, items: [{ name: 'x', quantity: 1, rate: 1, vatCode: 'free' }] }) }));
+    assert.equal(bad.status, 400);
+    const ret = await j(await fetch(`${API}/api/v1/vat-return?period=this_year`, { headers: keyAuth(aliceKey) }));
+    assert.equal(ret.status, 200);
+    for (const k of ['zeroRated', 'exempt', 'outOfScope', 'uncoded']) assert.equal(typeof ret.body.sales[k], 'number', `${k} is reported`);
   });
   await check('API validates input', async () => {
     const r = await j(await fetch(`${API}/api/v1/documents`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ type: 'invoice', clientId: newClientId, items: [] }) }));

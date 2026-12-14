@@ -6,7 +6,7 @@ export interface LedgerRestorePoint {
   timestamp: string; // ISO string
   displayTime: string; // Formatted local time
   actionTitle: string; // e.g. "Before Bank Statement Import (12 items)"
-  actionType: 'import_statement' | 'approve_review' | 'deduplicate' | 'delete_entry' | 'manual_change' | 'restore_previous';
+  actionType: 'import_statement' | 'approve_review' | 'deduplicate' | 'delete_entry' | 'manual_change' | 'restore_previous' | 'undo';
   summary: string;
   previousCount: number;
   currentCount: number;

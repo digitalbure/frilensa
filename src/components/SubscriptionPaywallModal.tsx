@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -204,7 +205,7 @@ export default function SubscriptionPaywallModal({
                           </div>
                           {billingCycle === 'annual' && planPrice > 0 && (
                             <p className="text-[10px] text-sky-700 font-semibold mt-0.5">
-                              FJD ${planPrice} a year (20% off)
+                              {formatMoney(planPrice)} a year (20% off)
                             </p>
                           )}
                         </div>

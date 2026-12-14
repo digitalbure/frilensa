@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { lineFromService, rateExVat, currencyNote } from '../lib/serviceModel';
+import { packageDocLines } from '../lib/packages';
+import { snapshotTerms, termsForSave } from '../lib/terms';
+import { templateToDraft, templateFromQuote } from '../lib/quoteTemplates';
+import { groupLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
+import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
+import { markOwnUndo } from '../lib/moneyUndo';
+import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
+import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
 import { allowAnother } from '../lib/billingClient';
@@ -29,13 +37,16 @@ import { lineTotals, isReimbursement, reimbursementLines, linkBilledExpenses, re
 import { openOwnFile } from '../lib/files';
 import { docHomeTotal } from '../lib/currencies';
 import RecordPaymentModal from './RecordPaymentModal';
+import SplitDepositModal from './SplitDepositModal';
 import InvoicePaymentsModal from './InvoicePaymentsModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
-import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency } from '../lib/currencies';
+import { docVatCode, conditionVatCode, isVatCode, suggestCode, docCodeChangeEntries, LOCAL_SALE_HINT, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
+import { vatCodeChangeRefusal } from '../lib/vatFilings';
+import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
 import { depositFor } from '../lib/bookings';
@@ -47,7 +58,7 @@ import { auth } from '../lib/firebase';
 import { restoreDocument, describeDocument } from '../lib/undoDelete';
 import { pageOf, PAGE_SIZE } from '../lib/paging';
 import ShowMore from './ShowMore';
-import { appConfirm, appAlert } from '../lib/appConfirm';
+import { appConfirm, appAlert, appPrompt } from '../lib/appConfirm';
 import Card from './ui/Card';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
@@ -64,6 +75,7 @@ interface BillingViewProps {
 }
 
 export default function BillingView({ data, onUpdateData, selectedDocId, onClearSelectedDocId }: BillingViewProps) {
+  const [depositFor, setDepositFor] = useState<string | null>(null);
   // The latest data, so an Undo a few seconds later restores on top of anything that changed since.
   const dataRef = useRef(data);
   const [shownDocs, setShownDocs] = useState(PAGE_SIZE);
@@ -108,6 +120,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // Document Creator/Editor modal state
   const [showEditor, setShowEditor] = useState(false);
   const [editingDoc, setEditingDoc] = useState<CRMDocument | null>(null);
+  // The stored copy of the document being edited: changes made while the editor is open ("VAT was missed") live here, not in the copy loaded when it opened.
+  const liveEditingDoc = editingDoc ? data.documents.find(d => d.id === editingDoc.id) || editingDoc : null;
 
   // Document Cancellation Modal state
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -146,6 +160,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     ? list.map(it => it.id === draftLine.id ? draftLine : it)
     : list;
   const liveItems = useMemo(() => withDraft(items), [items, draftLine, editingLineId]);
+  // VAT codes on an issued document: read-only in a VAT period marked filed (or before 2026); never able to add or remove VAT on a total the client already has.
+  const issuedEditing = !!editingDoc && editingDoc.status !== 'draft';
+  const codeRefusal = editingDoc ? vatCodeChangeRefusal(data, editingDoc) : null;
+  const codeLocked = !!codeRefusal;
   // Opening, closing or switching a document or retainer ends any line edit.
   useEffect(() => { stopEditingLine(); }, [showEditor, showRetainerEditor, editingDoc, editingRetainer]);
   const [showExpensePicker, setShowExpensePicker] = useState(false);
@@ -158,6 +176,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Tax Component ON / OFF Toggle
   const [isTaxExempt, setIsTaxExempt] = useState(false);
+  const [exemptCode, setExemptCode] = useState<VatCode | ''>(''); // which code applies while tax is off; '' = not chosen yet (no default for a local sale)
+  const [perLineVat, setPerLineVat] = useState(false); // "Different VAT per line": each line may carry its own code, the document's code is the default
 
   // New Item Temporary Input in Document Builder
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
@@ -179,6 +199,15 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [docCurrency, setDocCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [retCurrency, setRetCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
   const [paymentModalDoc, setPaymentModalDoc] = useState<CRMDocument | null>(null);
+  // Back from a session that ended: open the payment window the person was in.
+  useEffect(() => {
+    const d = takePendingDialog('payments:') || takePendingDialog('record:');
+    if (!d) return;
+    const [kind, id] = d.split(':');
+    const doc = (data.documents || []).find(x => x.id === id);
+    if (!doc) return;
+    if (kind === 'payments') setManagePaymentsId(id); else setPaymentModalDoc(doc);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [managePaymentsId, setManagePaymentsId] = useState<string | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<CRMDocument | null>(null);
   const [emailModalDoc, setEmailModalDoc] = useState<CRMDocument | null>(null);
@@ -235,6 +264,34 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const suggestDocumentNumber = (type: 'quote' | 'invoice' | 'receipt', targetBusinessId?: string) =>
     suggestNextDocumentNumber(data, type, targetBusinessId || activeBusiness?.id);
 
+  // Quote templates: start a new quote from a saved one, or save the quote being written as a template (they live on the business).
+  const quoteTemplates = activeBusiness?.quoteTemplates || [];
+  const applyTemplate = (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    const d = templateToDraft(tpl, data.services, activeBusiness, new Date().toISOString().split('T')[0], { vatRate: data.userProfile.defaultVatRate ?? 12.5, baseCurrency: data.userProfile.defaultCurrency || 'FJD', idPrefix: `item-${Date.now()}` });
+    setItems(d.items);
+    setNotes(d.notes);
+    setDueDate(d.dueDate);
+    if (d.currency) setDocCurrency(d.currency);
+    showToast(`Started from "${tpl.name}".${d.warnings.length ? ' ' + d.warnings.join(' ') : ''}`);
+  };
+  const saveAsTemplate = async () => {
+    if (!activeBusiness || !items.length) return;
+    const name = await appPrompt('Name this template. It keeps the lines, notes and how long the quote is valid, so you can start a new quote from it.', { title: 'Save as template', label: 'Template name', confirmLabel: 'Save template', required: true });
+    if (!name?.trim()) return;
+    const days = Math.max(1, Math.round((new Date(dueDate).getTime() - new Date(issueDate).getTime()) / 86400000)) || undefined;
+    const tpl = templateFromQuote(name, `tpl-${Date.now()}`, items, { currency: docCurrency, validDays: days, notes }, data.services);
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: [...(b.quoteTemplates || []), tpl] } : b) });
+    showToast(`Saved the template "${tpl.name}".`);
+  };
+  const deleteTemplate = async (tplId: string) => {
+    const tpl = quoteTemplates.find(t => t.id === tplId);
+    if (!tpl || !activeBusiness) return;
+    if (!(await appConfirm(`Delete the template "${tpl.name}"? Quotes already made from it are not changed.`, { confirmLabel: 'Delete template', title: 'Delete template' }))) return;
+    onUpdateData({ ...data, businesses: data.businesses.map(b => b.id === activeBusiness.id ? { ...b, quoteTemplates: (b.quoteTemplates || []).filter(t => t.id !== tplId) } : b) });
+  };
+
   const handleNewDocument = (type: 'quote' | 'invoice' | 'receipt' | 'credit_note', forcedClientId: string = '', forcedProjectId: string = '') => {
     setEditingDoc(null);
     setDiscountDraft(NO_DISCOUNT);
@@ -267,6 +324,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setPaymentMethod('Bank Transfer');
     setDocStatus(type === 'receipt' || type === 'credit_note' ? 'paid' : 'draft');
     setIsTaxExempt(data.userProfile.enableTax === false);
+    setExemptCode('');
+    setPerLineVat(false);
     
     // Reset item picker
     setSelectedCatalogItemId('');
@@ -341,6 +400,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setDocStatus(doc.status);
     const taxState = taxStateForDoc(doc, data.userProfile.enableTax !== false);
     setIsTaxExempt(taxState.exempt);
+    // A document made with tax off and no code stays uncoded: opening and saving it must not pick Exempt for the owner.
+    setExemptCode(isVatCode(doc.vatCode) && doc.vatCode !== 'standard' ? doc.vatCode : '');
+    setPerLineVat(doc.items.some(it => !!it.vatCode));
     setSelectedTaxIds(taxState.taxIds.length ? taxState.taxIds : ['ptax-1']);
 
     if (doc.appliedFees && doc.appliedFees.length > 0) {
@@ -386,7 +448,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         ? recalcDocumentTotals(doc, finalItems, data.userProfile.enableTax === false, { keepAdjustments: true })
         : { items: doc.items, subtotal: doc.subtotal, vatRate: doc.vatRate, vatAmount: doc.vatAmount, appliedTaxes: doc.appliedTaxes, appliedFees: doc.appliedFees, taxTotal: doc.taxTotal, feeTotal: doc.feeTotal, discount: doc.discount, roundingAdjustment: doc.roundingAdjustment, roundingRule: doc.roundingRule, total: doc.total };
       const newInv: CRMDocument = {
+        ...(snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) ? { terms: snapshotTerms(data.businesses.find(b => b.id === doc.businessId), 'invoice', finalItems, undefined) } : {}),
         isTaxExempt: doc.isTaxExempt,
+        ...(doc.vatCode ? { vatCode: doc.vatCode } : {}),
         id: `doc-${Date.now()}`,
         type: 'invoice',
         documentNumber: suggestDocumentNumber('invoice', doc.businessId),
@@ -455,6 +519,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       dueDate: defaults.dueDate,
       ...totals,
       isTaxExempt: quote.isTaxExempt,
+      ...(quote.vatCode ? { vatCode: quote.vatCode } : {}),
       status: 'draft',
       notes: `Deposit to confirm the booking in quote #${quote.documentNumber}. The rest is invoiced later.`,
       sourceQuoteId: quote.id,
@@ -470,15 +535,26 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   };
 
   // Status choices by type: a quote is draft, sent or accepted (never paid); an invoice follows its payments.
-  const statusOptionsFor = (type: CRMDocument['type']): ReadonlyArray<'draft' | 'sent' | 'partial' | 'paid' | 'accepted'> =>
-    type === 'quote' ? ['draft', 'sent', 'accepted'] : ['draft', 'sent', 'partial', 'paid'];
+  const statusOptionsFor = (type: CRMDocument['type']): ReadonlyArray<'draft' | 'sent' | 'partial' | 'paid' | 'accepted' | 'declined'> =>
+    type === 'quote' ? ['draft', 'sent', 'accepted', 'declined'] : ['draft', 'sent', 'partial', 'paid'];
 
   // Direct Document Status Quick Change & Toggle
   const handleDirectStatusChange = (
     doc: CRMDocument, 
-    newStatus: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted',
+    newStatus: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined',
     customPartialAmount?: number
   ) => {
+    if (newStatus === 'declined' && doc.type === 'quote') {
+      void appPrompt(`Why did the client decline quote ${doc.documentNumber}? (optional)`, { title: 'Mark quote declined', label: 'Reason', confirmLabel: 'Mark declined' }).then(reason => {
+        if (reason === null) return;
+        const updated = declineQuote(doc, reason);
+        onUpdateData({ ...data, documents: data.documents.map(d => d.id === doc.id ? updated : d) });
+        if (selectedDoc && selectedDoc.id === doc.id) setSelectedDoc(updated);
+        setShareToast('Quote marked declined.');
+        setTimeout(() => setShareToast(null), 3000);
+      });
+      return;
+    }
     if (newStatus === 'cancelled') {
       handleOpenCancelModal(doc);
       return;
@@ -621,7 +697,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         status: 'paid',
         notes: `Credit note for cancelled invoice #${docToCancel.documentNumber}.\nReason: ${cancelReason}${cancelNotes ? ` (${cancelNotes})` : ''}`,
         originalInvoiceId: docToCancel.id,
-        isTaxExempt: docToCancel.isTaxExempt
+        isTaxExempt: docToCancel.isTaxExempt,
+        ...(docToCancel.vatCode ? { vatCode: docToCancel.vatCode } : {})
       };
       newDocs = [creditNoteDoc, ...newDocs];
     }
@@ -717,6 +794,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if ((await appConfirm(`Delete ${label}? You can undo it for a few seconds afterwards.`))) {
       const before = data;
       const updatedDocs = data.documents.filter(d => d.id !== id);
+      markOwnUndo();
       onUpdateData({
         ...data,
         documents: updatedDocs,
@@ -724,7 +802,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         expenses: linkBilledExpenses(data.expenses || [], id, null)
       });
       setSelectedDoc(null);
-      if (doc) showToast(`Deleted ${label}.`, { undo: () => onUpdateData(restoreDocument(dataRef.current, doc, before)) });
+      if (doc) showToast(`Deleted ${label}.`, { undo: () => { markOwnUndo(); onUpdateData(restoreDocument(dataRef.current, doc, before)); } });
     }
   };
 
@@ -838,15 +916,39 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     }
     if (condition?.noVat && !isTaxExempt) {
       setIsTaxExempt(true);
-      notes.push(`${condition.name} is VAT-free, so tax is off for this ${docType}.`);
+      // A saved code is used; an old "No VAT" tick box becomes Zero-rated only with an overseas signal, otherwise it is left for the owner to choose.
+      const saved = isVatCode(condition.vatCode) && condition.vatCode !== 'standard' ? condition.vatCode : null;
+      const cc: VatCode | '' = saved || suggestCode(`${condition.name} ${condition.description || ''}`, condition.currency || priced.currency, data.userProfile.defaultCurrency || 'FJD').code || '';
+      setExemptCode(cc);
+      notes.push(cc ? `${condition.name} is ${VAT_CODE_LABEL[cc].toLowerCase()}, so VAT is off for this ${docType}.` : `${condition.name} has no VAT, so VAT is off for this ${docType}. Choose its VAT code.`);
     }
     if (priced.parts.length) notes.push(partsLabel(priced.parts, priced.currency));
     setItemRate(rate);
     setItemConditionNote(notes.join(' ') || null);
   };
 
+  const [pickerKind, setPickerKind] = useState<'all' | (typeof KINDS)[number]['id']>('all');
+  const pickerRecent = useMemo(() => recentItemIds(data.documents), [data.documents]);
+  // The picker's items: the chosen Kind only, items you used lately first, then by name. Archived items are left out.
+  const pickerServices = (businessId?: string) => recentFirst(
+    filterCatalogue(data.services.filter(x => !x.businessId || x.businessId === businessId), { kind: pickerKind, status: 'active' }), pickerRecent);
+
   // Handle Catalog Item Selection change in builder
   const handleCatalogSelect = (id: string) => {
+    // A package adds each of its items as its own line under the package's name, at the items' prices today.
+    const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
+    if (pkg && kindOf(pkg) === 'package') {
+      const res = packageDocLines(pkg, data.services, { vatRate: data.userProfile.defaultVatRate ?? 12.5, currency: docCurrency || data.userProfile.defaultCurrency || 'FJD', baseCurrency: data.userProfile.defaultCurrency || 'FJD', business: activeBusiness, units: itemQty > 0 ? itemQty : 1, idPrefix: `item-${Date.now()}` });
+      const lines = res.lines;
+      if (lines.length) {
+        setItems([...items, ...lines]);
+        setSelectedCatalogItemId(''); setCustomItemName(''); setItemRate(0); setItemQty(1);
+        setItemConditionNote(null);
+        showToast(`Added ${lines.length} line${lines.length === 1 ? '' : 's'} from ${pkg.name}.${res.converted.length ? ` ${res.converted.join(', ')} had no price in ${docCurrency}: converted, check it.` : ''}${res.missingFixed ? ` No fixed price in ${docCurrency}, so the items' prices are charged.` : ''}`);
+        return;
+      }
+    }
+
     setSelectedCatalogItemId(id);
     setItemConditionId('');
     setItemSplit(false);
@@ -858,7 +960,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const catalogItem = data.services.find(s => s.id === id);
       if (catalogItem) {
         setCustomItemName(catalogItem.name);
-        setItemRate(catalogItem.rate);
+        setItemRate(rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? 12.5));
+        setItemConditionNote(currencyNote(catalogItem, docCurrency));
         // Items with rates by condition start on the first condition they have a rate for.
         const first = docBusinessConditions.find(c => catalogItem.conditionRates?.some(r => r.conditionId === c.id));
         if (first) applyCatalogCondition(catalogItem.id, first.id);
@@ -879,7 +982,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const stamp = Date.now();
       const lines: DocumentItem[] = priced.parts.map((p, i) => {
         const rate = Math.round(p.rate * scale * 100) / 100;
-        return { id: `item-${stamp}-${i}`, itemId: srv.id, name: `${customItemName} – ${p.label}`, quantity: itemQty, rate, total: Math.round(itemQty * rate * 100) / 100 };
+        return lineFromService(srv, itemQty, rate, `item-${stamp}-${i}`, `${customItemName} – ${p.label}`);
       });
       setItems([...items, ...lines]);
       setSelectedCatalogItemId(''); setCustomItemName(''); setItemQty(1); setItemRate(0);
@@ -887,14 +990,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       return;
     }
 
-    const newItem: DocumentItem = {
-      id: `item-${Date.now()}`,
-      itemId: selectedCatalogItemId !== 'custom' ? selectedCatalogItemId : undefined,
-      name: customItemName,
-      quantity: itemQty,
-      rate: itemRate,
-      total: itemQty * itemRate
-    };
+    const newItem: DocumentItem = srv
+      ? lineFromService(srv, itemQty, itemRate, `item-${Date.now()}`, customItemName)
+      : {
+        id: `item-${Date.now()}`,
+        itemId: selectedCatalogItemId !== 'custom' ? selectedCatalogItemId : undefined,
+        name: customItemName,
+        quantity: itemQty,
+        rate: itemRate,
+        total: itemQty * itemRate
+      };
 
     setItems([...items, newItem]);
     
@@ -918,11 +1023,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const items = liveItems;
     const subtotal = cents(items.reduce((acc, curr) => acc + curr.total, 0));
     // Reimbursable expenses are passed on without VAT or fees unless the line is marked taxable.
-    const { taxableBase: lineTaxableBase, reimbursementsNoVat } = lineTotals(items);
+    const { taxableBase: lineTaxableBase, vatBase: lineVatBase, reimbursementsNoVat } = lineTotals(items);
     // A discount before tax lowers what taxes and percentage fees are charged on.
     const discountRule = (docType === 'quote' || docType === 'invoice' || docType === 'receipt') ? cleanDiscount({ ...discountDraft, value: Number(discountDraft.value) }) : null;
     const before = beforeTaxDiscount(discountRule, subtotal);
     const taxableBase = cents(lineTaxableBase * before.factor);
+    const vatBase = cents(lineVatBase * before.factor); // lines with a non-Standard code of their own carry no VAT
     // After-tax discount and rounding come last, on the taxed total.
     const finish = (taxedTotal: number) => {
       const afterAmount = afterTaxDiscount(discountRule, taxedTotal);
@@ -983,7 +1089,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         // If this is standard VAT, ensure rate matches userProfile's default VAT rate
         const isVat = tax.id === 'ptax-1' || tax.category === 'vat' || tax.name.toLowerCase().includes('vat');
         const effectiveRate = isVat ? (data.userProfile.defaultVatRate ?? tax.rate ?? 12.5) : tax.rate;
-        const amount = cents(tax.rateType === 'flat' ? effectiveRate : taxableBase * (effectiveRate / 100));
+        const amount = cents(tax.rateType === 'flat' ? effectiveRate : (isVat ? vatBase : taxableBase) * (effectiveRate / 100));
         appliedTaxes.push({
           id: tax.id,
           name: isVat ? `Fiji VAT (${effectiveRate}%)` : tax.name,
@@ -1000,7 +1106,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           type: 'tax',
           rate,
           rateType: 'percentage',
-          amount: cents(taxableBase * (rate / 100))
+          amount: cents(vatBase * (rate / 100))
         });
       }
     });
@@ -1010,7 +1116,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Primary Fiji VAT rate & amount
     const vatTax = appliedTaxes.find(t => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat'));
     const vatRate = vatTax ? vatTax.rate : (data.userProfile.defaultVatRate ?? 12.5);
-    const vatAmount = vatTax ? vatTax.amount : cents(taxableBase * (vatRate / 100));
+    const vatAmount = vatTax ? vatTax.amount : cents(vatBase * (vatRate / 100));
 
     return {
       subtotal,
@@ -1073,7 +1179,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       notes,
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
-      isTaxExempt: isTaxExempt || data.userProfile.enableTax === false,
+      terms: termsForSave(editingDoc, snapshotTerms(activeBusiness, docType, items, activeBusiness?.rateCardToken ? `${window.location.origin}/?rates=${activeBusiness.rateCardToken}` : undefined)),
+      isTaxExempt: codeLocked ? editingDoc!.isTaxExempt : isTaxExempt || data.userProfile.enableTax === false,
+      ...(codeLocked ? (editingDoc!.vatCode ? { vatCode: editingDoc!.vatCode } : {}) : (isTaxExempt || data.userProfile.enableTax === false) && exemptCode ? { vatCode: exemptCode } : {}),
+      ...(liveEditingDoc?.vatMissed ? { vatMissed: liveEditingDoc.vatMissed } : {}),
       cancelledAt: editingDoc?.cancelledAt,
       cancellationReason: editingDoc?.cancellationReason,
       cancelledBy: editingDoc?.cancelledBy,
@@ -1101,10 +1210,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       updatedDocs = [savedPayload, ...data.documents];
     }
 
+    const codeLog = editingDoc && liveEditingDoc ? docCodeChangeEntries(liveEditingDoc, savedPayload, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }) : [];
     onUpdateData({
       ...data,
       documents: updatedDocs,
-      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items)
+      expenses: linkBilledExpenses(data.expenses || [], docPayload.id, docPayload.items),
+      ...(codeLog.length ? { activityLogs: [...codeLog, ...(data.activityLogs || [])].slice(0, 500) } : {})
     });
 
     clearDraft(auth.currentUser?.uid, `doc-new-${docType}`);
@@ -1765,7 +1876,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </Card>
           ) : (
             <Card padded={false} className="overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto relative">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1783,7 +1894,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 const client = data.clients.find(c => c.id === doc.clientId);
                 const todayStr = new Date().toISOString().split('T')[0];
                 const isOverdue = doc.type === 'invoice' && doc.status !== 'paid' && doc.status !== 'cancelled' && !!doc.dueDate && doc.dueDate < todayStr;
-                const displayStatus: StatusKey = isOverdue ? 'overdue' : (doc.status as StatusKey);
+                const displayStatus: StatusKey = isOverdue ? 'overdue' : (effectiveStatus(doc, todayStr) as StatusKey);
                 const cur = doc.currency || data.userProfile.defaultCurrency || 'FJD';
                 const isStatusMenuOpen = openStatusMenuDocId === doc.id;
                 const paidSoFar = doc.partiallyPaidAmount || 0;
@@ -1918,14 +2029,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             <div className="bg-white p-3 rounded-2xl border border-slate-100 shadow-xs">
               <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Monthly</span>
               <span className="text-xs font-black text-sky-700 mt-0.5 block font-mono">
-                {data.userProfile.defaultCurrency} ${retainerMetrics.mrr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(retainerMetrics.mrr, data.userProfile.defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-emerald-600 font-bold mt-0.5 block">Recurring revenue</span>
             </div>
             <div className="bg-white p-3 rounded-2xl border border-slate-100 shadow-xs">
               <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Yearly</span>
               <span className="text-xs font-black text-slate-800 mt-0.5 block font-mono">
-                {data.userProfile.defaultCurrency} ${retainerMetrics.arr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatMoney(retainerMetrics.arr, data.userProfile.defaultCurrency)}
               </span>
               <span className="text-[8.5px] text-slate-400 mt-0.5 block">Projected</span>
             </div>
@@ -2095,7 +2206,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="text-right">
                         <span className="text-slate-400 block uppercase text-[8px] font-black tracking-wider">Amount</span>
                         <span className="font-black text-slate-900 mt-0.5 block font-mono text-xs text-sky-700">
-                          {data.userProfile.defaultCurrency} ${totalWithVat.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(totalWithVat, data.userProfile.defaultCurrency)}
                         </span>
                         <span className="text-[8.5px] text-slate-400 block mt-0.5">
                           incl. {vatRate}% Fiji VAT
@@ -2143,7 +2254,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         <div key={item.id || idx} className="flex justify-between text-[10px] text-slate-600">
                           <span className="truncate pr-2 font-medium">• {item.name} ({item.quantity}x)</span>
                           <span className="font-mono font-bold shrink-0">
-                            {data.userProfile.defaultCurrency} ${(item.total || item.quantity * item.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatMoney((item.total || item.quantity * item.rate), data.userProfile.defaultCurrency)}
                           </span>
                         </div>
                       ))}
@@ -2187,7 +2298,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                     {gDoc.status}
                                   </span>
                                   <span className="font-mono font-bold text-slate-700">
-                                    {data.userProfile.defaultCurrency} ${gDoc.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatMoney(gDoc.total, data.userProfile.defaultCurrency)}
                                   </span>
                                   <ArrowUpRight className="w-3 h-3 text-slate-400" />
                                 </div>
@@ -2284,6 +2395,24 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
               )}
 
+              {docType === 'quote' && !editingDoc && (quoteTemplates.length > 0 || items.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2" data-testid="quote-templates">
+                  {quoteTemplates.length > 0 && (
+                    <>
+                      <label className="text-xs font-semibold text-slate-600" htmlFor="tpl-pick">Start from a template</label>
+                      <select id="tpl-pick" data-testid="template-pick" value="" onChange={(e) => { if (e.target.value) applyTemplate(e.target.value); }} className="border border-slate-300 rounded-lg h-8 px-2 text-xs bg-white">
+                        <option value="">Choose…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                      <select aria-label="Delete a template" value="" onChange={(e) => { if (e.target.value) void deleteTemplate(e.target.value); }} className="border border-slate-200 rounded-lg h-8 px-2 text-[11px] text-slate-500 bg-white">
+                        <option value="">Delete a template…</option>
+                        {quoteTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {items.length > 0 && <button type="button" onClick={() => void saveAsTemplate()} data-testid="save-template" className="text-xs font-bold text-sky-700 hover:underline cursor-pointer">Save as template</button>}
+                </div>
+              )}
               {/* Number and Client row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">
@@ -2412,7 +2541,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         </optgroup>
                       )}
                       <optgroup label="All currencies">
-                        {SUPPORTED_CURRENCIES.map(c => (
+                        {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                           <option key={c.code} value={c.code}>
                             {c.flag} {c.code} ({c.symbol}) - {c.name}
                           </option>
@@ -2544,15 +2673,23 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-sm font-medium text-slate-700">From catalog</label>
+                      <div className="flex gap-1 mt-0.5 overflow-x-auto" role="tablist" aria-label="Kind of item" data-testid="picker-kinds">
+                        {([{ id: 'all', label: 'All' }, ...KINDS.map(k => ({ id: k.id, label: k.plural }))] as { id: typeof pickerKind; label: string }[]).map(k => (
+                          <button key={k.id} type="button" role="tab" aria-selected={pickerKind === k.id} data-testid={`picker-kind-${k.id}`}
+                            onClick={() => setPickerKind(k.id)}
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${pickerKind === k.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{k.label}</button>
+                        ))}
+                      </div>
                       <select
                         value={selectedCatalogItemId}
                         onChange={(e) => handleCatalogSelect(e.target.value)}
-                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-0.5"
+                        data-testid="picker-select"
+                        className="w-full bg-white border border-slate-100 rounded-lg py-1.5 px-2 text-sm mt-1"
                       >
                         <option value="">Choose an item</option>
                         <option value="custom">Custom item</option>
-                        {data.services.filter(s => s.isActive !== false && (!s.businessId || s.businessId === data.activeBusinessId)).map(s => (
-                          <option key={s.id} value={s.id}>{s.name} (${s.rate})</option>
+                        {pickerServices(data.activeBusinessId).map(s => (
+                          <option key={s.id} value={s.id}>{kindOf(s) === 'package' ? `${s.name} (package of ${(s.packageItems || []).length})` : `${s.name} (${formatMoney(s.rate, s.currency || docCurrency)})`}</option>
                         ))}
                       </select>
                     </div>
@@ -2665,7 +2802,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                                 <span className="font-semibold">{e.vendor}</span> · {e.date}{e.description && e.description !== e.vendor ? ` · ${e.description}` : ''}
                                 {!e.receiptFile && <span className="text-amber-700"> · no receipt</span>}
                               </span>
-                              <span className="num shrink-0">{e.currency || docCurrency} ${e.amount.toFixed(2)}</span>
+                              <span className="num shrink-0">{formatMoney(e.amount, e.currency || docCurrency)}</span>
                             </label>
                           ))}
                           <div className="flex flex-wrap items-center gap-3 pt-1 text-sm text-slate-700">
@@ -2743,6 +2880,20 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {perLineVat && !isReimbursement(it) && (() => {
+                            const eff: VatCode | '' = it.vatCode || (isTaxExempt ? exemptCode : 'standard');
+                            const fixed = codeLocked || (issuedEditing && eff === 'standard');
+                            const opts: VatCode[] = isTaxExempt || issuedEditing ? ['zero_rated', 'exempt', 'out_of_scope'] : ['standard', 'zero_rated', 'exempt', 'out_of_scope'];
+                            return (
+                              <select data-testid="line-vat-code" aria-label={`VAT code for ${it.name}`} value={eff} disabled={fixed}
+                                title={fixed && !codeLocked ? 'VAT is charged on this line. To add or remove VAT on an issued document, use "VAT was missed".' : eff ? VAT_CODE_HINT[eff] : LOCAL_SALE_HINT}
+                                onChange={e => setItems(items.map(x => x.id === it.id ? { ...x, vatCode: e.target.value as VatCode } : x))}
+                                className="bg-white border border-slate-200 rounded px-1 py-0.5 text-[11px] font-semibold text-slate-700 max-w-[7.5rem]">
+                                {eff === '' && <option value="">Same as the document</option>}
+                                {(fixed && eff && !opts.includes(eff) ? [eff, ...opts] : opts).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                              </select>
+                            );
+                          })()}
                           <span className="font-bold text-slate-700 num shrink-0">
                             {formatMoney(it.total, docCurrency)}
                           </span>
@@ -2784,7 +2935,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     {/* Tax ON / OFF Switch */}
                     <button
                       type="button"
-                      onClick={() => setIsTaxExempt(!isTaxExempt)}
+                      onClick={() => { if (!isTaxExempt && !exemptCode) setExemptCode(suggestCode('', docCurrency, data.userProfile.defaultCurrency || 'FJD').code || ''); setIsTaxExempt(!isTaxExempt); }}
+                      disabled={codeLocked}
                       className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/60'
@@ -2807,12 +2959,47 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </div>
                 </div>
 
+                {codeLocked && (
+                  <p className="p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-700" role="note" data-testid="vat-code-locked">{codeRefusal}</p>
+                )}
+                {(
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" data-testid="per-line-vat" checked={perLineVat}
+                        disabled={codeLocked || (issuedEditing && perLineVat && items.some(it => !!it.vatCode))}
+                        onChange={e => { setPerLineVat(e.target.checked); if (!e.target.checked) setItems(items.map(({ vatCode: _v, ...rest }) => rest)); }} />
+                      <span className="font-semibold">Different VAT per line</span>
+                    </label>
+                    <span className="text-slate-500">{perLineVat ? 'VAT is worked out on Standard lines only. The code above is the default for every line.' : 'One code for the whole document.'}</span>
+                    {issuedEditing && !codeLocked && editingDoc && editingDoc.type !== 'quote' && (
+                      liveEditingDoc?.vatMissed
+                        ? <span className="font-bold text-amber-800" data-testid="vat-missed-flag">Marked: {MISSED_LABEL}</span>
+                        : <button type="button" data-testid="vat-missed-btn" title={MISSED_HINT} className="font-bold text-amber-800 underline cursor-pointer"
+                            onClick={async () => {
+                              if (!(await appConfirm(`${MISSED_HINT} Mark this document?`, { confirmLabel: MISSED_LABEL, danger: false, title: MISSED_LABEL }))) return;
+                              onUpdateData(markVatMissed(data, editingDoc.id, { by: data.userProfile?.email || data.userProfile?.name, screen: 'Document editor' }));
+                            }}>{MISSED_LABEL}</button>
+                    )}
+                  </div>
+                )}
+
                 {/* Notice if tax is toggled OFF */}
                 {isTaxExempt && (
                   <div className="flex items-center justify-between p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-xs text-amber-900">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold">Tax exempt:</span>
-                      <span>No VAT or other taxes will be added to this document.</span>
+                      <span className="font-bold">VAT code:</span>
+                      <select
+                        data-testid="doc-vat-code"
+                        value={exemptCode}
+                        disabled={codeLocked}
+                        onChange={e => setExemptCode(e.target.value as VatCode | '')}
+                        className="bg-white border border-amber-300 rounded px-1.5 py-0.5 text-xs font-bold text-amber-900"
+                        title={exemptCode ? VAT_CODE_HINT[exemptCode] : LOCAL_SALE_HINT}
+                      >
+                        <option value="">Choose</option>
+                        {(['zero_rated', 'exempt', 'out_of_scope'] as VatCode[]).map(c => <option key={c} value={c}>{VAT_CODE_LABEL[c]}</option>)}
+                      </select>
+                      <span>No VAT or other taxes will be added. {exemptCode ? `${VAT_CODE_HINT[exemptCode]}.` : <span data-testid="doc-vat-hint">{LOCAL_SALE_HINT}</span>}</span>
                     </div>
                     <button
                       type="button"
@@ -3177,13 +3364,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Amount received</span>
                         <span className="font-extrabold text-emerald-700">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD'} ${(selectedDoc.partiallyPaidAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney((selectedDoc.partiallyPaidAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
                         </span>
                       </div>
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Balance due</span>
                         <span className="font-extrabold text-amber-800">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD'} ${Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
                         </span>
                       </div>
                     </div>
@@ -3206,11 +3393,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         selectedDoc.status === 'partial' ? 'bg-amber-100 text-amber-800' :
                         selectedDoc.status === 'sent' ? 'bg-sky-100 text-sky-800' :
                         selectedDoc.status === 'accepted' ? 'bg-indigo-100 text-indigo-800' :
+                        selectedDoc.status === 'declined' ? 'bg-red-100 text-red-800' :
                         'bg-slate-200 text-slate-700'
                       }`}>
-                        {selectedDoc.status === 'partial' ? 'Partially paid' : selectedDoc.status}
+                        {selectedDoc.status === 'partial' ? 'Partially paid' : effectiveStatus(selectedDoc, new Date().toISOString().slice(0, 10))}
                       </span>
                     </div>
+
+                    {selectedDoc.type === 'quote' && selectedDoc.status === 'declined' && (
+                      <p data-testid="decline-reason" className="text-xs text-slate-600">Declined{selectedDoc.declinedAt ? ` on ${selectedDoc.declinedAt.slice(0, 10)}` : ''}{selectedDoc.declineReason ? `: ${selectedDoc.declineReason}` : '.'}</p>
+                    )}
 
                     {/* 4-State Interactive Stepper Toggle */}
                     <div className="grid grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200/60 shadow-2xs">
@@ -3253,6 +3445,17 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           title="Record a payment in any currency, with exchange rate and fees"
                         >
                           <DollarSign className="w-3 h-3" /> Record payment
+                        </button>
+                      )}
+
+                      {selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.status !== 'cancelled' && selectedDoc.status !== 'draft' && (
+                        <button
+                          type="button"
+                          onClick={() => setDepositFor(selectedDoc.id)}
+                          className="bg-white hover:bg-slate-50 border border-emerald-600 text-emerald-700 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-all flex items-center gap-1 cursor-pointer"
+                          title="One bank deposit paid this and other invoices"
+                        >
+                          <DollarSign className="w-3 h-3" /> One deposit, several invoices
                         </button>
                       )}
 
@@ -3413,7 +3616,9 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <span>Total</span>
                     </div>
 
-                    {selectedDoc.items.map((it, idx) => (
+                    {groupLines<DocumentItem>(selectedDoc.items).map((g, gi) => (<Fragment key={gi}>
+                    {g.heading && <div className="pt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500" data-testid="doc-group-heading">{g.heading}</div>}
+                    {g.lines.map((it, idx) => (
                       <div key={it.id || idx} className="flex justify-between items-center py-1 border-b border-slate-50">
                         <div>
                           <span className="font-bold text-slate-700 block">{it.name}</span>
@@ -3424,21 +3629,23 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                               {it.receiptFileId && <> · <button type="button" onClick={() => openOwnFile(it.receiptFileId!).catch(err => void appAlert(err.message))} className="underline text-sky-700 cursor-pointer">receipt</button></>}
                             </span>
                           ) : (
-                            <span className="text-[9.5px] text-slate-400">{it.quantity} x {selectedDoc.currency || data.userProfile.defaultCurrency} ${it.rate}</span>
+                            <span className="text-[9.5px] text-slate-400">{it.quantity} x {formatMoney(it.rate, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                           )}
                         </div>
                         <span className="font-mono font-bold text-slate-800">
-                          {selectedDoc.currency || data.userProfile.defaultCurrency} ${it.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {formatMoney(it.total, selectedDoc.currency || data.userProfile.defaultCurrency)}
                         </span>
                       </div>
                     ))}
+                    {g.heading && <div className="flex justify-between text-[10px] font-bold text-slate-500 pb-1" data-testid="doc-group-subtotal"><span>{g.heading} subtotal</span><span className="font-mono">{formatMoney(g.subtotal || 0, selectedDoc.currency || data.userProfile.defaultCurrency)}</span></div>}
+                    </Fragment>))}
                   </div>
 
                   {/* Totals Calculation */}
                   <div className="space-y-1.5 pt-2 border-t border-slate-200 text-[10px]">
                     <div className="flex justify-between text-slate-500">
                       <span>Subtotal:</span>
-                      <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${selectedDoc.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="font-mono">{formatMoney(selectedDoc.subtotal, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                     </div>
                     <DocAdjustmentRows doc={selectedDoc} currency={selectedDoc.currency || data.userProfile.defaultCurrency} position="before" colon />
 
@@ -3446,13 +3653,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       selectedDoc.appliedTaxes.map((tax) => (
                         <div key={tax.id} className="flex justify-between text-sky-800">
                           <span>{chargeLabel(tax)}:</span>
-                          <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${tax.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          <span className="font-mono">{formatMoney(tax.amount, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                         </div>
                       ))
                     ) : (
                       <div className="flex justify-between text-slate-500">
                         <span>Fiji VAT ({selectedDoc.vatRate || 12.5}%):</span>
-                        <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${(selectedDoc.vatAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                        <span className="font-mono">{formatMoney((selectedDoc.vatAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                       </div>
                     )}
 
@@ -3460,7 +3667,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       selectedDoc.appliedFees.map((fee) => (
                         <div key={fee.id} className="flex justify-between text-emerald-800">
                           <span>{fee.name} ({fee.rateType === 'flat' ? `$${fee.rate}` : `${fee.rate}%`}):</span>
-                          <span className="font-mono">{selectedDoc.currency || data.userProfile.defaultCurrency} ${fee.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          <span className="font-mono">{formatMoney(fee.amount, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                         </div>
                       ))
                     )}
@@ -3468,8 +3675,21 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <DocAdjustmentRows doc={selectedDoc} currency={selectedDoc.currency || data.userProfile.defaultCurrency} position="after" colon />
                     <div className="flex justify-between text-slate-900 font-black text-xs pt-1.5 border-t border-slate-200">
                       <span>Total due:</span>
-                      <span className="font-mono text-sky-700">{selectedDoc.currency || data.userProfile.defaultCurrency} ${selectedDoc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="font-mono text-sky-700">{formatMoney(selectedDoc.total, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                     </div>
+                    {(() => {
+                      const home = data.userProfile.defaultCurrency || 'FJD';
+                      const cur = selectedDoc.currency || home;
+                      if (cur === home || !(selectedDoc.total > 0)) return null;
+                      const homeTotal = docHomeTotal(data, selectedDoc);
+                      const homeVat = selectedDoc.total ? (selectedDoc.vatAmount || 0) * (homeTotal / selectedDoc.total) : 0;
+                      return (
+                        <div className="text-[10px] text-slate-500 pt-1 space-y-0.5" data-testid="home-equivalent">
+                          <div className="flex justify-between"><span>About {home} (at the current rate{selectedDoc.status === 'paid' ? ', as received' : ''}):</span><span className="font-mono">{formatMoney(homeTotal, home)}</span></div>
+                          {(selectedDoc.vatAmount || 0) > 0 && <div className="flex justify-between"><span>of which VAT ({home}):</span><span className="font-mono">{formatMoney(homeVat, home)}</span></div>}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Bank Details */}
@@ -3666,7 +3886,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     onChange={(e) => setRetCurrency(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-150 rounded-xl py-2 px-3 text-xs mt-1 font-bold text-sky-800"
                   >
-                    {SUPPORTED_CURRENCIES.map(c => (
+                    {orderedCurrencies(data.userProfile?.otherCurrencies, data.userProfile?.defaultCurrency).map(c => (
                       <option key={c.code} value={c.code}>
                         {c.flag} {c.code} ({c.symbol}) - {c.name}
                       </option>
@@ -3859,7 +4079,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="min-w-0 pr-2">
                         <span className="font-bold text-slate-800 block truncate">{it.name}</span>
                         <span className="text-[9px] text-slate-400">
-                          {it.quantity} x {data.userProfile.defaultCurrency} ${Number(it.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {it.quantity} x {formatMoney(Number(it.rate), data.userProfile.defaultCurrency)}
                         </span>
                         {it.description && <span className="text-[9px] text-slate-500 block line-clamp-2">{it.description}</span>}
                       </div>
@@ -3896,15 +4116,15 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1 text-xs">
                   <div className="flex justify-between text-slate-500 text-[10.5px]">
                     <span>Subtotal</span>
-                    <span className="font-mono font-bold">{data.userProfile.defaultCurrency} ${retCalculatedTotals.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono font-bold">{formatMoney(retCalculatedTotals.subtotal, data.userProfile.defaultCurrency)}</span>
                   </div>
                   <div className="flex justify-between text-slate-500 text-[10.5px]">
                     <span>Fiji {retCalculatedTotals.vatRate}% VAT</span>
-                    <span className="font-mono">{data.userProfile.defaultCurrency} ${retCalculatedTotals.vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono">{formatMoney(retCalculatedTotals.vatAmount, data.userProfile.defaultCurrency)}</span>
                   </div>
                   <div className="flex justify-between font-black text-slate-900 pt-1 border-t border-slate-200">
                     <span>Amount per invoice</span>
-                    <span className="font-mono text-sky-700">{data.userProfile.defaultCurrency} ${retCalculatedTotals.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-sky-700">{formatMoney(retCalculatedTotals.total, data.userProfile.defaultCurrency)}</span>
                   </div>
                 </div>
               </div>
@@ -4009,7 +4229,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </label>
             <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
               <input type="checkbox" checked={generateCreditNote} onChange={e => setGenerateCreditNote(e.target.checked)} className="mt-0.5" />
-              <span>Issue a credit note for {docToCancel.currency || data.userProfile.defaultCurrency || 'FJD'} ${docToCancel.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span>Issue a credit note for {formatMoney(docToCancel.total, docToCancel.currency || data.userProfile.defaultCurrency || 'FJD')}</span>
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setShowCancelModal(false)} className="text-xs font-bold px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
@@ -4051,6 +4271,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       {managePaymentsId && <InvoicePaymentsModal data={data} docId={managePaymentsId} onUpdateData={(d) => { onUpdateData(d); setSelectedDoc(prev => prev ? (d.documents.find(x => x.id === prev.id) || prev) : null); }} onClose={() => setManagePaymentsId(null)} />}
 
       {/* Foreign / Local Currency Payment Logging Modal with FX and Deduction Calculator */}
+      {depositFor && <SplitDepositModal data={data} startDocId={depositFor} onUpdateData={onUpdateData} onClose={() => setDepositFor(null)} />}
       <RecordPaymentModal
         isOpen={!!paymentModalDoc}
         document={paymentModalDoc}

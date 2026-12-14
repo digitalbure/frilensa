@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useState, useEffect } from 'react';
 import { trackAction } from '../lib/analytics';
 import { allowAnother } from '../lib/billingClient';
@@ -1298,7 +1299,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
                     <div className="flex items-center gap-1.5 text-sky-800">
                       <span className="text-sm">{getCurrencyConfig(projCurrency).flag}</span>
                       <span>
-                        In {data.userProfile.defaultCurrency}: <strong>{data.userProfile.defaultCurrency} ${(convertCurrency(projCost, projCurrency, data.userProfile.defaultCurrency).convertedAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                        In {data.userProfile.defaultCurrency}: <strong>{formatMoney((convertCurrency(projCost, projCurrency, data.userProfile.defaultCurrency).convertedAmount), data.userProfile.defaultCurrency)}</strong>
                       </span>
                     </div>
                     <span className="text-[9px] text-sky-600 font-mono">

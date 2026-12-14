@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Minus, Plus, Printer } from 'lucide-react';
 import { fetchPublicRateCard, sendQuoteRequest, type PublicRateCard } from '../lib/rateCards';
@@ -10,7 +11,7 @@ interface RateCardPublicViewProps {
 const INTERVAL: Record<string, string> = { monthly: ' / month', annual: ' / year' };
 
 function money(currency: string, value: number) {
-  return `${currency} $${(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatMoney(value || 0, currency);
 }
 
 /** Public rate card at /?rates=<token>: a business's services and rates, and a quote request form. */
@@ -191,6 +192,8 @@ export default function RateCardPublicView({ token }: RateCardPublicViewProps) {
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Terms</h2>
           <p>{vatRate > 0 ? `Rates exclude VAT (${vatRate}%) unless marked "no VAT".` : 'No VAT is charged.'} Quotes are valid for {card.terms.quoteValidDays} days. Invoices are due {card.terms.paymentTermsDays} days after issue.</p>
           {card.terms.text && <p className="whitespace-pre-line">{card.terms.text}</p>}
+          {card.terms.full?.services && <div data-testid="rate-card-full-terms"><p className="font-bold text-slate-500">{card.terms.full.rentals ? 'Services' : 'Terms and conditions'}</p><p className="whitespace-pre-line">{card.terms.full.services}</p></div>}
+          {card.terms.full?.rentals && <div><p className="font-bold text-slate-500">Rentals</p><p className="whitespace-pre-line">{card.terms.full.rentals}</p></div>}
         </section>
 
         <section className="print:hidden border-t border-slate-100 pt-5 space-y-3">

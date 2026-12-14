@@ -1,3 +1,7 @@
+import { showToast } from '../lib/toast';
+import { serviceVatCode, VAT_CODES, VAT_CODE_LABEL, type VatCode } from '../lib/vatCodes';
+import { KINDS, countsByKind, filterCatalogue, kindOf, isArchived, setArchived, bulkPatch, categoriesOf, packageSubtotal, type Kind } from '../lib/catalogue';
+import { formatMoney } from '../lib/format';
 import { plural } from '../lib/plural';
 import React, { useState, useMemo } from 'react';
 import { trackAction } from '../lib/analytics';
@@ -12,6 +16,12 @@ import { CRMData, ProductService, ActivityLog } from '../types';
 import { INDUSTRY_PRESETS, IndustryPreset } from '../lib/industryPresets';
 import { getCurrencyConfig } from '../lib/currencies';
 import RateSheetModal from './RateSheetModal';
+import CatalogueReviewModal from './CatalogueReviewModal';
+import VatCodeReviewModal from './VatCodeReviewModal';
+import StarterPackagesModal from './StarterPackagesModal';
+import { starterProposals } from '../lib/packages';
+import { vatCodeProposals } from '../lib/vatCodes';
+import { migrationProposals } from '../lib/catalogueMigration';
 import BulkRateAdjustModal from './BulkRateAdjustModal';
 import { RateConditionsManager, ConditionRatesEditor } from './RateConditionsEditor';
 import { cleanConditionRates, partsLabel, type ConditionRate, type RateCondition } from '../lib/rateConditions';
@@ -30,6 +40,8 @@ const ITEM_TYPES = [
   { id: 'equipment_rental', label: 'Equipment hire', icon: Clapperboard, color: 'bg-rose-50 text-rose-700 border-rose-200' },
   { id: 'consultation', label: 'Consultation', icon: Scale, color: 'bg-purple-50 text-purple-700 border-purple-200' },
   { id: 'retainer', label: 'Retainer or subscription', icon: Layers, color: 'bg-sky-50 text-sky-700 border-sky-200' },
+  { id: 'surcharge', label: 'Surcharge', icon: Layers, color: 'bg-orange-50 text-orange-700 border-orange-200' },
+  { id: 'travel', label: 'Travel', icon: Briefcase, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
   { id: 'disbursement', label: 'Disbursement', icon: Receipt, color: 'bg-slate-50 text-slate-700 border-slate-200' }
 ];
 
@@ -53,11 +65,21 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [selectedIndustryFilter, setSelectedIndustryFilter] = useState<string>('all');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [kindTab, setKindTab] = useState<Kind | 'all'>('all');
+  const [statusTab, setStatusTab] = useState<'active' | 'archived'>('active');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkCategory, setBulkCategory] = useState('');
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPresetModal, setShowPresetModal] = useState(false);
   const [showRateSheetModal, setShowRateSheetModal] = useState(false);
+  const [review, setReview] = useState<'migrate' | 'import' | null>(null);
+  const [vatReview, setVatReview] = useState(false);
+  const [starterOpen, setStarterOpen] = useState(false);
+  const starterReady = useMemo(() => starterProposals(data.services, data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0], data.userProfile.defaultCurrency || 'FJD', data.userProfile.defaultVatRate ?? 12.5, i => `s${i}`).filter(p => p.pkg).length, [data]);
+  const vatToReview = useMemo(() => vatCodeProposals(data, data.activeBusinessId).length, [data]);
+  const unsorted = useMemo(() => migrationProposals(data.services, data.userProfile?.catalogueRules || []).length, [data.services, data.userProfile?.catalogueRules]);
   const [showBulkAdjustModal, setShowBulkAdjustModal] = useState(false);
   const [presetToImport, setPresetToImport] = useState<IndustryPreset | null>(null);
   const [selectedPresetServices, setSelectedPresetServices] = useState<number[]>([]);
@@ -87,6 +109,19 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [minQuantity, setMinQuantity] = useState<number>(1);
   const [stockQuantity, setStockQuantity] = useState<number | undefined>(undefined);
   const [isTaxable, setIsTaxable] = useState<boolean>(true);
+  const [svcVatCode, setSvcVatCode] = useState<VatCode>('standard');
+  const pickVatCode = (c: VatCode) => { setSvcVatCode(c); setIsTaxable(c === 'standard'); };
+  const [priceIncludesVat, setPriceIncludesVat] = useState<boolean>(false);
+  const [kind, setKind] = useState<Kind>('service');
+  const [group, setGroup] = useState('');
+  const [weeklyRate, setWeeklyRate] = useState<number | undefined>(undefined);
+  const [pkgItems, setPkgItems] = useState<{ serviceId: string; quantity: number }[]>([]);
+  const [pkgPricing, setPkgPricing] = useState<'sum' | 'fixed'>('sum');
+  const [pkgPrices, setPkgPrices] = useState<{ currency: string; price: number }[]>([]);
+  const [pkgUnit, setPkgUnit] = useState('');
+  const [replacementValue, setReplacementValue] = useState<number | undefined>(undefined);
+  const [serialNumber, setSerialNumber] = useState('');
+  const [rateCurrency, setRateCurrency] = useState<string>('');
   const [showOnRateCard, setShowOnRateCard] = useState<boolean>(true);
   const [tagsInput, setTagsInput] = useState<string>('');
   // Rates by condition (local, international, overseas…) and the conditions manager
@@ -120,9 +155,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     [data.services, data.activeBusinessId]
   );
 
-  const allCategories = useMemo(() => {
-    return Array.from(new Set(businessServices.map(s => s.category || DEFAULT_CATEGORY))).filter(Boolean);
-  }, [businessServices]);
+  const allCategories = useMemo(() => categoriesOf(businessServices), [businessServices]);
 
   const metrics = useMemo(() => {
     const totalItems = businessServices.length;
@@ -138,25 +171,24 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   }, [businessServices]);
 
   const filteredServices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return businessServices.filter(srv => {
-      const matchesSearch = !q ||
-        srv.name.toLowerCase().includes(q) ||
-        (srv.description && srv.description.toLowerCase().includes(q)) ||
-        (srv.sku && srv.sku.toLowerCase().includes(q)) ||
-        (srv.unit && srv.unit.toLowerCase().includes(q)) ||
-        (srv.category && srv.category.toLowerCase().includes(q)) ||
-        (srv.tags && srv.tags.some(t => t.toLowerCase().includes(q)));
-
+    const base = filterCatalogue(businessServices, { search: searchQuery, kind: kindTab, category: selectedCategoryFilter, status: statusTab });
+    return base.filter(srv => {
       const matchesIndustry = selectedIndustryFilter === 'all' || srv.industryId === selectedIndustryFilter;
       const matchesType = selectedTypeFilter === 'all' || (srv.itemType || 'service') === selectedTypeFilter;
-      const matchesCategory = selectedCategoryFilter === 'all' || (srv.category || DEFAULT_CATEGORY) === selectedCategoryFilter;
-
-      return matchesSearch && matchesIndustry && matchesType && matchesCategory;
+      return matchesIndustry && matchesType;
     });
-  }, [businessServices, searchQuery, selectedIndustryFilter, selectedTypeFilter, selectedCategoryFilter]);
+  }, [businessServices, searchQuery, kindTab, statusTab, selectedIndustryFilter, selectedTypeFilter, selectedCategoryFilter]);
+  const kindCounts = useMemo(() => countsByKind(businessServices, statusTab), [businessServices, statusTab]);
+  const archivedCount = useMemo(() => businessServices.filter(isArchived).length, [businessServices]);
+  const visiblePicked = picked.filter(id => filteredServices.some(s => s.id === id));
+  const runBulk = (fn: (services: typeof data.services, ids: string[]) => typeof data.services, label: string) => {
+    if (!visiblePicked.length) return;
+    onUpdateData({ ...data, services: fn(data.services, visiblePicked) });
+    showToast(`${label}: ${visiblePicked.length} item${visiblePicked.length === 1 ? '' : 's'}.`);
+    setPicked([]);
+  };
 
-  const hasActiveFilters = !!searchQuery.trim() || selectedCategoryFilter !== 'all' || selectedTypeFilter !== 'all' || selectedIndustryFilter !== 'all';
+  const hasActiveFilters = !!searchQuery.trim() || kindTab !== 'all' || statusTab !== 'active' || selectedCategoryFilter !== 'all' || selectedTypeFilter !== 'all' || selectedIndustryFilter !== 'all';
 
   const handleOpenAdd = () => {
     setEditingService(null);
@@ -180,6 +212,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setMinQuantity(1);
     setStockQuantity(undefined);
     setIsTaxable(true);
+    setKind('service'); setGroup(''); setWeeklyRate(undefined); setReplacementValue(undefined); setSerialNumber('');
     setShowOnRateCard(true);
     setTagsInput('');
     setConditionRates([]);
@@ -217,6 +250,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
     setStockQuantity(srv.stockQuantity);
     setConditionRates(srv.conditionRates || []);
     setIsTaxable(srv.isTaxable !== false);
+    setSvcVatCode(serviceVatCode(srv));
+    setPriceIncludesVat(!!srv.priceIncludesVat);
+    setKind(kindOf(srv)); setGroup(srv.group || ''); setWeeklyRate(srv.weeklyRate); setReplacementValue(srv.replacementValue); setSerialNumber(srv.serialNumber || ''); setPkgItems(srv.packageItems || []);
+    setPkgPricing(srv.packagePricing === 'fixed' ? 'fixed' : 'sum'); setPkgPrices(srv.packagePrices || []); setPkgUnit(srv.packageUnit || '');
+    setRateCurrency(srv.currency || '');
     setShowOnRateCard(srv.showOnRateCard !== false);
     setTagsInput(srv.tags ? srv.tags.join(', ') : '');
     setShowAddModal(true);
@@ -249,7 +287,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !(rate > 0)) return;
+    if (!name.trim() || !(rate >= 0)) return;
 
     const finalUnit = isCustomUnit ? customUnit.trim() : unit;
     if (!finalUnit) return;
@@ -259,7 +297,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       name: name.trim(),
       sku: sku.trim() || undefined,
       description: description.trim(),
-      rate: Number(rate),
+      rate: kind === 'package' && pkgPricing === 'fixed' && (pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))?.price || 0) > 0 ? pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))!.price : kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5) : Number(rate),
+      packageItems: kind === 'package' && pkgItems.length ? pkgItems.filter(p => p.quantity > 0) : undefined,
+      packagePricing: kind === 'package' && pkgPricing === 'fixed' ? 'fixed' as const : undefined,
+      packagePrices: kind === 'package' && pkgPricing === 'fixed' ? pkgPrices.filter(p => p.price > 0) : undefined,
+      packageUnit: kind === 'package' && pkgUnit.trim() ? pkgUnit.trim().slice(0, 30) : undefined,
       costPrice: costPrice > 0 ? Number(costPrice) : undefined,
       unit: finalUnit,
       type: srvType,
@@ -274,6 +316,14 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       minQuantity: Number(minQuantity) || 1,
       stockQuantity: stockQuantity !== undefined && stockQuantity >= 0 ? Number(stockQuantity) : undefined,
       isTaxable,
+      vatCode: svcVatCode === 'standard' && !isTaxable ? 'zero_rated' : (isTaxable ? 'standard' : svcVatCode),
+      priceIncludesVat: isTaxable && priceIncludesVat ? true : undefined,
+      kind,
+      group: group.trim() || undefined,
+      weeklyRate: kind === 'rental' ? optionalRate(weeklyRate) : undefined,
+      replacementValue: kind === 'rental' && replacementValue && replacementValue > 0 ? Number(replacementValue) : undefined,
+      serialNumber: kind === 'rental' ? serialNumber.trim() || undefined : undefined,
+      currency: rateCurrency && rateCurrency !== currencyConfig.code ? rateCurrency : undefined,
       showOnRateCard,
       tags: parsedTags.length > 0 ? parsedTags : undefined,
       conditionRates: cleanConditionRates(conditionRates)
@@ -551,6 +601,64 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         )}
       </div>
 
+      {activeTab === 'catalogue' && (
+        <div className="flex items-center gap-2 flex-wrap" data-testid="catalogue-sort-bar">
+          {unsorted > 0 && (
+            <button type="button" onClick={() => setReview('migrate')} data-testid="sort-catalogue" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
+              {unsorted} item{unsorted === 1 ? ' has' : 's have'} no Kind yet: review suggestions
+            </button>
+          )}
+          {starterReady > 0 && (
+            <button type="button" onClick={() => setStarterOpen(true)} data-testid="starter-packages-btn" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Add starter packages ({starterReady})</button>
+          )}
+          {vatToReview > 0 && (
+            <button type="button" onClick={() => setVatReview(true)} data-testid="review-vat-codes" className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
+              {vatToReview} item{vatToReview === 1 ? ' needs' : 's need'} a VAT code (marked "No VAT" or made with tax off): review
+            </button>
+          )}
+          <button type="button" onClick={() => setReview('import')} data-testid="import-catalogue" className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Import from a file</button>
+        </div>
+      )}
+
+      {activeTab === 'catalogue' && (
+        <div className="space-y-2" data-testid="catalogue-kinds">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 overflow-x-auto" role="tablist" aria-label="Kind">
+              {([{ id: 'all', plural: 'All' }, ...KINDS] as { id: Kind | 'all'; plural: string }[]).map(k => (
+                <button key={k.id} type="button" role="tab" aria-selected={kindTab === k.id} onClick={() => setKindTab(k.id)} data-testid={`kind-${k.id}`}
+                  className={`whitespace-nowrap px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${kindTab === k.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>
+                  {k.plural} <span className="font-mono text-[10px] text-slate-400">{kindCounts[k.id]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200" role="tablist" aria-label="Status">
+              <button type="button" role="tab" aria-selected={statusTab === 'active'} onClick={() => { setStatusTab('active'); setPicked([]); }} className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${statusTab === 'active' ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Active</button>
+              <button type="button" role="tab" aria-selected={statusTab === 'archived'} onClick={() => { setStatusTab('archived'); setPicked([]); }} data-testid="status-archived" className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${statusTab === 'archived' ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Archived{archivedCount ? ` (${archivedCount})` : ''}</button>
+            </div>
+            {filteredServices.length > 0 && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                <input type="checkbox" aria-label="Select all shown" checked={filteredServices.length > 0 && visiblePicked.length === filteredServices.length} onChange={e => setPicked(e.target.checked ? filteredServices.map(s => s.id) : [])} /> Select all
+              </label>
+            )}
+          </div>
+          {visiblePicked.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-xs" data-testid="bulk-bar">
+              <strong>{visiblePicked.length} selected</strong>
+              {statusTab === 'active'
+                ? <button type="button" onClick={() => runBulk((sv, ids) => setArchived(sv, ids, true), 'Archived')} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer" data-testid="bulk-archive">Archive</button>
+                : <button type="button" onClick={() => runBulk((sv, ids) => setArchived(sv, ids, false), 'Restored')} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer" data-testid="bulk-restore">Restore</button>}
+              <select aria-label="Change kind" value="" onChange={e => e.target.value && runBulk((sv, ids) => bulkPatch(sv, ids, { kind: e.target.value as Kind }), 'Kind changed')} className="bg-white border border-slate-300 rounded-lg py-1 px-2">
+                <option value="">Set kind…</option>
+                {KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+              </select>
+              <input aria-label="New category" value={bulkCategory} onChange={e => setBulkCategory(e.target.value)} placeholder="Category" className="bg-white border border-slate-300 rounded-lg py-1 px-2 w-32" />
+              <button type="button" disabled={!bulkCategory.trim()} onClick={() => { runBulk((sv, ids) => bulkPatch(sv, ids, { category: bulkCategory }), 'Category set'); setBulkCategory(''); }} className="font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 cursor-pointer disabled:opacity-40" data-testid="bulk-category">Set category</button>
+              <button type="button" onClick={() => setPicked([])} className="text-slate-500 underline cursor-pointer">Clear</button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Search and filters */}
       {activeTab !== 'packs' && (
         <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
@@ -656,6 +764,8 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
+                            <input type="checkbox" aria-label={`Select ${srv.name}`} checked={picked.includes(srv.id)} onChange={e => setPicked(p => e.target.checked ? [...p, srv.id] : p.filter(x => x !== srv.id))} className="cursor-pointer" />
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 bg-slate-50 text-slate-600 border-slate-200">{KINDS.find(k => k.id === kindOf(srv))?.label}</span>
                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${itemTypeMeta.color}`}>
                               {itemTypeMeta.label}
                             </span>
@@ -791,11 +901,12 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       return (
                         <tr key={srv.id} className={`hover:bg-slate-50/70 transition-colors ${srv.isActive === false ? 'opacity-60' : ''}`}>
                           <td className="py-2.5 px-4">
+                            <label className="flex items-start gap-2"><input type="checkbox" aria-label={`Select ${srv.name}`} checked={picked.includes(srv.id)} onChange={e => setPicked(p => e.target.checked ? [...p, srv.id] : p.filter(x => x !== srv.id))} className="mt-1 cursor-pointer" /><span>
                             <div className="font-semibold text-slate-900">{srv.name}</div>
                             <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
                               <span>{[srv.sku, srv.category || DEFAULT_CATEGORY].filter(Boolean).join(' · ')}</span>
                               {srv.showOnRateCard === false && <>· {hiddenLabel}</>}
-                            </div>
+                            </div></span></label>
                           </td>
                           <td className="py-2.5 px-3">
                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${itemTypeMeta.color}`}>
@@ -1106,6 +1217,14 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                   )}
 
                   <div>
+                    <label className={labelClass} htmlFor="svc-kind">Kind</label>
+                    <select id="svc-kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={`${inputClass} cursor-pointer`} data-testid="svc-kind">
+                      {KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    </select>
+                    <p className="text-[10px] text-slate-400 mt-1">{KINDS.find(k => k.id === kind)?.help}</p>
+                  </div>
+
+                  <div>
                     <label className={labelClass}>Category</label>
                     <input
                       type="text"
@@ -1119,6 +1238,66 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                       {allCategories.map(c => <option key={c} value={c} />)}
                     </datalist>
                   </div>
+
+                  <div>
+                    <label className={labelClass} htmlFor="svc-group">Group (optional)</label>
+                    <input id="svc-group" type="text" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="e.g. Microphones" className={inputClass} />
+                  </div>
+
+                  {kind === 'package' && (
+                    <div className="sm:col-span-2" data-testid="package-editor">
+                      <label className={labelClass}>Items in this package</label>
+                      <p className="text-[10px] text-slate-400 mb-1">Each item becomes its own line under the package name, at the item's price on the day you add it. Changing an item's price never changes a document already made.</p>
+                      {pkgItems.map((p, i) => (
+                        <div key={i} className="flex gap-1 mb-1">
+                          <select aria-label="Package item" value={p.serviceId} onChange={(e) => setPkgItems(pkgItems.map((x, j) => j === i ? { ...x, serviceId: e.target.value } : x))} className={`${inputClass} cursor-pointer flex-1`}>
+                            {data.services.filter(x => kindOf(x) !== 'package' && x.id !== editingService?.id).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </select>
+                          <input aria-label="Quantity" type="number" min={0} step="0.5" value={p.quantity} onChange={(e) => setPkgItems(pkgItems.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} className={`${inputClass} w-20 font-mono`} />
+                          <button type="button" onClick={() => setPkgItems(pkgItems.filter((_, j) => j !== i))} className="px-2 text-xs text-slate-500">Remove</button>
+                        </div>
+                      ))}
+                      <button type="button" data-testid="package-add-item" onClick={() => { const first = data.services.find(x => kindOf(x) !== 'package' && x.id !== editingService?.id); if (first) setPkgItems([...pkgItems, { serviceId: first.id, quantity: 1 }]); }} className="text-xs font-semibold text-sky-700">+ Add an item</button>
+                      <div className="mt-2 space-y-1.5" data-testid="package-pricing">
+                        <label className={labelClass}>One package is</label>
+                        <input aria-label="Package unit" value={pkgUnit} onChange={(e) => setPkgUnit(e.target.value)} maxLength={30} placeholder="e.g. shoot day. Selling 3 multiplies every item by 3" className={inputClass} data-testid="package-unit" />
+                        <label className={labelClass}>Price</label>
+                        <div className="flex gap-3 text-xs">
+                          <label className="flex items-center gap-1"><input type="radio" name="pkg-pricing" checked={pkgPricing === 'sum'} onChange={() => setPkgPricing('sum')} data-testid="package-pricing-sum" /> Add up the items</label>
+                          <label className="flex items-center gap-1"><input type="radio" name="pkg-pricing" checked={pkgPricing === 'fixed'} onChange={() => setPkgPricing('fixed')} data-testid="package-pricing-fixed" /> Fixed price (the difference shows as a package discount)</label>
+                        </div>
+                        {pkgPricing === 'fixed' && (
+                          <div className="space-y-1" data-testid="package-prices">
+                            {[...new Set([rateCurrency || currencyConfig.code, ...(data.userProfile.otherCurrencies || []), ...pkgPrices.map(p => p.currency)])].map(cur => (
+                              <div key={cur} className="flex items-center gap-2 text-xs">
+                                <span className="w-10 font-mono font-bold">{cur}</span>
+                                <input aria-label={`Fixed price in ${cur}`} type="number" min={0} step="0.01" value={pkgPrices.find(p => p.currency === cur)?.price ?? ''}
+                                  onChange={(e) => setPkgPrices([...pkgPrices.filter(p => p.currency !== cur), ...(e.target.value ? [{ currency: cur, price: Number(e.target.value) }] : [])])} className={`${inputClass} w-32 font-mono`} placeholder="before VAT" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {pkgItems.length > 0 && <p className="text-xs text-slate-600 mt-1" data-testid="package-total">Comes to {formatMoney(packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5), currencyConfig.code)} before VAT.</p>}
+                    </div>
+                  )}
+
+                  {kind === 'rental' && (
+                    <>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-weekly">Weekly rate ({currencyConfig.code}, optional)</label>
+                        <input id="svc-weekly" type="number" min={0} step="0.01" value={weeklyRate ?? ''} onChange={(e) => setWeeklyRate(e.target.value ? Number(e.target.value) : undefined)} className={`${inputClass} font-mono`} placeholder="Leave blank to use 7 days" />
+                      </div>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-replace">Replacement value ({currencyConfig.code})</label>
+                        <input id="svc-replace" type="number" min={0} step="0.01" value={replacementValue ?? ''} onChange={(e) => setReplacementValue(e.target.value ? Number(e.target.value) : undefined)} className={`${inputClass} font-mono`} />
+                      </div>
+                      <div>
+                        <label className={labelClass} htmlFor="svc-serial">Serial or asset number</label>
+                        <input id="svc-serial" type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} className={`${inputClass} font-mono`} />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div>
@@ -1136,11 +1315,11 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className={labelClass}>Rate ({currencyConfig.code}) *</label>
+                      <label className={labelClass}>Rate ({currencyConfig.code})</label>
                       <input
                         type="number"
-                        required
-                        min={0.01}
+                        min={0}
+                        placeholder="Leave blank if it has no price yet"
                         step="any"
                         value={rate || ''}
                         onChange={(e) => setRate(Number(e.target.value))}
@@ -1291,15 +1470,26 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                   </div>
 
                   <div className="flex items-center sm:pt-5">
-                    <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
-                      <input
-                        type="checkbox"
-                        checked={isTaxable}
-                        onChange={(e) => setIsTaxable(e.target.checked)}
-                        className="rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
-                      />
-                      <span>Charge VAT ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
+                    <label className="block w-full">
+                      <span className={labelClass}>VAT code</span>
+                      <select data-testid="service-vat-code" value={isTaxable ? 'standard' : (svcVatCode === 'standard' ? 'zero_rated' : svcVatCode)} onChange={(e) => pickVatCode(e.target.value as VatCode)} className={inputClass}>
+                        {VAT_CODES.map(v => <option key={v} value={v}>{v === 'standard' ? `Standard (${data.userProfile.defaultVatRate ?? 12.5}%)` : VAT_CODE_LABEL[v]}</option>)}
+                      </select>
                     </label>
+                  </div>
+                  {isTaxable && (
+                    <div className="flex items-center sm:pt-5">
+                      <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
+                        <input type="checkbox" checked={priceIncludesVat} onChange={(e) => setPriceIncludesVat(e.target.checked)} className="rounded text-sky-600 focus:ring-sky-500 cursor-pointer" data-testid="price-includes-vat" />
+                        <span>Price includes VAT</span>
+                      </label>
+                    </div>
+                  )}
+                  <div>
+                    <label className={labelClass} htmlFor="svc-currency">Rate is in</label>
+                    <select id="svc-currency" value={rateCurrency || currencyConfig.code} onChange={(e) => setRateCurrency(e.target.value)} className={inputClass}>
+                      {[currencyConfig.code, ...['FJD', 'AUD', 'NZD', 'USD', 'EUR', 'GBP'].filter(c => c !== currencyConfig.code)].map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
                   </div>
                 </div>
 
@@ -1497,6 +1687,9 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
         />
       )}
 
+      {starterOpen && <StarterPackagesModal data={data} onClose={() => setStarterOpen(false)} onUpdateData={onUpdateData} />}
+      {vatReview && <VatCodeReviewModal data={data} onClose={() => setVatReview(false)} onUpdateData={onUpdateData} />}
+      {review && <CatalogueReviewModal data={data} mode={review} onClose={() => setReview(null)} onUpdateData={onUpdateData} />}
       {showRateSheetModal && (
         <RateSheetModal
           data={data}

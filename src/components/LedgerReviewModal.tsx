@@ -1,3 +1,4 @@
+import { formatMoney } from '../lib/format';
 import { useMemo } from 'react';
 import { X } from 'lucide-react';
 import type { CRMData } from '../types';
@@ -5,7 +6,7 @@ import { findLedgerGaps, findLedgerCandidates, linkPaymentToLedger, addMissingLe
 import { paymentsOf } from '../lib/documentPayments';
 import { showToast } from '../lib/toast';
 
-const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (n: number, cur: string) => formatMoney(n, cur);
 
 /**
  * Paid invoices with no Ledger line, one payment at a time. When a Ledger line you entered by hand looks like the

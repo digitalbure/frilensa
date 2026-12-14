@@ -1,4 +1,8 @@
+import { formatMoney } from '../lib/format';
 import { effectiveInactivityMinutes } from '../lib/inactivity';
+import ViewModeCard from './ViewModeCard';
+import { useSimple } from './ViewModeContext';
+import { plain } from '../lib/simpleMode';
 import React, { useState, useEffect, useRef } from 'react';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { allowFeature } from '../lib/billingClient';
@@ -121,6 +125,7 @@ interface SettingsViewProps {
 }
 
 export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdminPanel, onManualCloudSync }: SettingsViewProps) {
+  const simple = useSimple();
   const [showPaywall, setShowPaywall] = useState(false);
   // Profile state
   const [name, setName] = useState(data.userProfile.name);
@@ -398,7 +403,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       mine(data.projects).length && `${mine(data.projects).length} project${mine(data.projects).length === 1 ? '' : 's'}`,
       mine(data.services).length && `${mine(data.services).length} service${mine(data.services).length === 1 ? '' : 's'}`,
       mine(data.recurringInvoices).length && `${mine(data.recurringInvoices).length} retainer${mine(data.recurringInvoices).length === 1 ? '' : 's'}`,
-      (mine(data.expenses).length + mine(data.transactions).length) && `${mine(data.expenses).length + mine(data.transactions).length} expense${mine(data.expenses).length + mine(data.transactions).length === 1 ? '' : 's'} and ledger entries`
+      (mine(data.expenses).length + mine(data.transactions).length) && `${mine(data.expenses).length + mine(data.transactions).length} expense${mine(data.expenses).length + mine(data.transactions).length === 1 ? '' : 's'} and ${plain('ledger entries', simple)}`
     ].filter(Boolean) as string[];
     if (counts.length) {
       const warning = `Delete "${biz.name}" and everything filed under it: ${counts.join(', ')}?${issued.length ? `\n\n${issued.length} of the documents have been issued. They may be tax records you need to keep. Download any you need first.` : ''}\n\nClients you also work with in another business are kept. This can't be undone.\n\nType the business name to confirm:`;
@@ -927,6 +932,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       ) },
       { id: 'features', label: 'My features', icon: Sliders, group: 'Account', description: 'Choose which parts of Frilensa you see, or switch to full mode', keywords: 'focus simplify hide show modules widgets walkthrough setup', render: () => (
 <>
+<ViewModeCard data={data} onUpdateData={onUpdateData} />
 <MyFeaturesCard data={data} onUpdateData={onUpdateData} />
 </>
       ) },
@@ -2035,7 +2041,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-mono font-bold text-xs bg-white px-2 py-1 rounded-md border border-zinc-200 text-zinc-800">
-                      {fee.rateType === 'flat' ? `FJD $${fee.rate.toFixed(2)}` : `${fee.rate}%`}
+                      {fee.rateType === 'flat' ? `${formatMoney(fee.rate, 'FJD')}` : `${fee.rate}%`}
                     </span>
 
                     <button

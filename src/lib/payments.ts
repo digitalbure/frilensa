@@ -145,6 +145,7 @@ export function recordPayment(data: CRMData, docId: string, input: PaymentInput)
     ...(input.reference ? { reference: input.reference } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
     amountHome: homeThis,
+    ...(input.accountId ? { accountId: input.accountId } : {}),
     ...(transactionId ? { transactionId } : {}),
     ledgered: transactionId !== undefined,
     ...(input.correction ? { correction: true } : {})
@@ -279,6 +280,7 @@ export function buildPaymentReceipt(data: CRMData, invoice: CRMDocument, payment
     vatRate: invoice.vatRate,
     vatAmount: vat,
     isTaxExempt: invoice.isTaxExempt,
+    ...(invoice.vatCode ? { vatCode: invoice.vatCode } : {}),
     total: payment.amount,
     status: 'paid',
     paymentMethod: payment.method,
@@ -317,6 +319,7 @@ export function buildReceiptFor(
     vatRate: invoice.vatRate,
     vatAmount: invoice.vatAmount,
     isTaxExempt: invoice.isTaxExempt,
+    ...(invoice.vatCode ? { vatCode: invoice.vatCode } : {}),
     appliedTaxes: invoice.appliedTaxes,
     taxBreakdown: invoice.taxBreakdown,
     appliedFees: invoice.appliedFees,

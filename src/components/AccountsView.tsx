@@ -1,4 +1,6 @@
+import { formatMoney } from '../lib/format';
 import React, { useMemo, useState } from 'react';
+import { noEnterSubmit } from '../lib/enterGuard';
 import TypedDateInput from './TypedDateInput';
 import { appAlert } from '../lib/appConfirm';
 import { Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, Star, X } from 'lucide-react';
@@ -7,12 +9,13 @@ import { ACCOUNT_KINDS, cleanAccount, suggestedMatchWords, type AccountKind, typ
 import { accountActivity, accountBalances, assignEntryAccount } from '../lib/journal';
 import { trackAction } from '../lib/analytics';
 import OwnerAccountCard from './OwnerAccountCard';
+import StatementCheckPanel from './StatementCheckPanel';
 
 // Finance → Accounts: bank accounts, cash, cards and mobile money with their balances, worked out from
 // everything recorded (lib/journal.ts). Entries Frilensa can't place can be assigned here.
 
 const today = () => new Date().toISOString().slice(0, 10);
-const fjd = (n: number) => `FJD ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fjd = (n: number) => formatMoney(n, 'FJD');
 const input = 'w-full bg-white border border-zinc-300 rounded-xl py-2 px-3 text-xs text-zinc-900 focus:outline-none focus:border-emerald-600';
 const label = 'block text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1';
 const ICONS: Record<AccountKind, React.ReactNode> = {
@@ -28,7 +31,9 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
   const live = accounts.filter(a => !a.account.archived);
   const total = live.reduce((s, a) => s + a.balance, 0) + unassigned;
   const code = selected === 'unassigned' ? 'cash:unassigned' : selected ? `cash:${selected}` : null;
-  const activity = useMemo(() => code ? accountActivity(journal, code).slice(0, 200) : [], [journal, code]);
+  const allActivity = useMemo(() => code ? accountActivity(journal, code) : [], [journal, code]);
+  const activity = useMemo(() => allActivity.slice(0, 200), [allActivity]);
+  const matchedIds = useMemo(() => new Set((data.statementMatches || []).filter(m => m.accountId === selected).map(m => m.entryId)), [data.statementMatches, selected]);
 
   const save = (a: MoneyAccount) => {
     let list = data.bankAccounts || [];
@@ -97,7 +102,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
           {activity.length === 0 ? <p className="text-xs text-zinc-500">Nothing yet.</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs" data-testid="acct-activity">
-                <thead><tr className="text-[10px] uppercase text-zinc-500 text-left"><th className="py-1">Date</th><th>What</th><th className="text-right">In / out</th><th className="text-right">Balance</th>{live.length > 0 && <th className="text-right">Account</th>}</tr></thead>
+                <thead><tr className="text-[10px] uppercase text-zinc-500 text-left"><th className="py-1">Date</th><th>What</th><th className="text-right">In / out</th><th className="text-right">Balance</th>{selected !== 'unassigned' && <th className="text-right pl-2">Statement</th>}{live.length > 0 && <th className="text-right">Account</th>}</tr></thead>
                 <tbody className="divide-y divide-zinc-100">
                   {activity.map(r => (
                     <tr key={r.entry.id}>
@@ -105,6 +110,7 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
                       <td className="pr-2">{r.entry.description}</td>
                       <td className={`text-right font-mono whitespace-nowrap ${r.amount < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{r.amount.toFixed(2)}</td>
                       <td className="text-right font-mono whitespace-nowrap pl-2">{r.balance.toFixed(2)}</td>
+                      {selected !== 'unassigned' && <td className="text-right pl-2 whitespace-nowrap">{r.entry.source.kind === 'opening' ? '' : matchedIds.has(r.entry.id) ? <span className="text-[10px] font-bold text-emerald-700" data-testid="acct-matched">Matched</span> : <span className="text-[10px] font-bold text-amber-800" data-testid="acct-unmatched">Not matched</span>}</td>}
                       {live.length > 0 && r.entry.source.kind !== 'opening' && (
                         <td className="text-right pl-2">
                           <select aria-label={`Account for ${r.entry.description}`} className="bg-white border border-zinc-200 rounded-lg py-0.5 px-1 text-[11px]" value=""
@@ -121,6 +127,10 @@ export default function AccountsView({ data, onUpdateData }: { data: CRMData; on
             </div>
           )}
         </div>
+      )}
+
+      {selected && selected !== 'unassigned' && (
+        <StatementCheckPanel data={data} accountId={selected} accountName={live.find(a => a.account.id === selected)?.account.name || 'this account'} businessId={businessId} rows={allActivity} onUpdateData={onUpdateData} />
       )}
 
       {editing && <AccountForm initial={editing} onCancel={() => setEditing(null)} onSave={save} />}
@@ -147,7 +157,7 @@ function AccountForm({ initial, onCancel, onSave }: { initial: Partial<MoneyAcco
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-zinc-950/70 overflow-y-auto" role="dialog" aria-modal="true" aria-label={initial.id ? 'Edit account' : 'Add account'}>
-      <form onSubmit={submit} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl my-auto p-4 space-y-3">
+      <form onKeyDown={noEnterSubmit} onSubmit={submit} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl my-auto p-4 space-y-3">
         <div className="flex items-center justify-between"><h3 className="text-sm font-black">{initial.id ? 'Edit account' : 'Add account'}</h3>
           <button type="button" onClick={onCancel} aria-label="Close" className="p-1 rounded-full hover:bg-zinc-100"><X className="w-4 h-4" /></button></div>
         <div className="grid grid-cols-2 gap-3">

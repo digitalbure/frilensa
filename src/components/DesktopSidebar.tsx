@@ -5,6 +5,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useModules } from './ModuleGuard';
 import { sharedWorkspace } from '../lib/db';
 import { tabVisible, type FocusProfile } from '../lib/focusProfile';
+import { simpleTabVisible, SIMPLE_TAB_LABELS } from '../lib/simpleMode';
+import { useSimple } from './ViewModeContext';
 import { allowAnother } from '../lib/billingClient';
 import { inboxDocumentCount } from '../lib/inbox';
 import { motion, AnimatePresence } from 'motion/react';
@@ -49,7 +51,8 @@ export default function DesktopSidebar({
   const modules = useModules();
   const focus = crmData.userProfile?.focus;
   // In someone else's books (team access), the owner-only screens are hidden.
-  const tabOn = (id: string) => !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant', 'bookings'].includes(id) ? false : id === 'bookings' ? modules.bookingEngine.enabled : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
+  const simple = useSimple();
+  const tabOn = (id: string) => (simple && !simpleTabVisible(id)) || !tabVisible(focus, id) ? false : sharedWorkspace() && ['marketplace', 'directory', 'assistant', 'bookings'].includes(id) ? false : id === 'bookings' ? modules.bookingEngine.enabled : id === 'marketplace' ? modules.marketplace.enabled : id === 'projects' ? modules.projects.enabled : id === 'services' ? modules.bookkeeping.enabled : id === 'assistant' ? modules.assistant.enabled : id === 'directory' ? modules.directory.enabled : true;
   const brand = useBranding();
   const online = useOnlineStatus();
   const plan = crmData.platformSettings?.activePlan || 'free';
@@ -112,7 +115,7 @@ export default function DesktopSidebar({
     { id: 'directory' as const, label: 'Directory', icon: Globe, badge: undefined, badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
     { id: 'assistant' as const, label: 'Assistant', icon: Sparkles, badge: 'AI', badgeColor: 'bg-gradient-to-r from-amber-500/20 to-sky-500/20 text-amber-300 border-amber-500/30' },
     { id: 'settings' as const, label: 'Settings', icon: Settings, badge: undefined },
-  ]).filter(item => tabOn(item.id));
+  ]).filter(item => tabOn(item.id)).map(item => simple && SIMPLE_TAB_LABELS[item.id] ? { ...item, label: SIMPLE_TAB_LABELS[item.id] } : item);
 
   const handleSelectBusiness = (bizId: string) => {
     onUpdateData({

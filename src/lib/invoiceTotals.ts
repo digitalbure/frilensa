@@ -9,16 +9,21 @@ export const isReimbursement = (it: Pick<DocumentItem, 'kind'>) => it.kind === '
 /** Lines that taxes and percentage fees are charged on. */
 export const isTaxableLine = (it: DocumentItem) => !isReimbursement(it) || it.taxable === true;
 
+/** Lines VAT is charged on: taxable lines whose own VAT code (if any) is Standard. A line with another code carries no VAT. */
+export const isVatLine = (it: DocumentItem) => isTaxableLine(it) && (!it.vatCode || it.vatCode === 'standard');
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function lineTotals(items: DocumentItem[]) {
   const subtotal = items.reduce((s, it) => s + (it.total || 0), 0);
   const taxableBase = items.filter(isTaxableLine).reduce((s, it) => s + (it.total || 0), 0);
+  /** What VAT is worked out on: the taxable base without the lines coded Zero-rated, Exempt or Out of scope. Same as taxableBase when no line has its own code. */
+  const vatBase = items.filter(isVatLine).reduce((s, it) => s + (it.total || 0), 0);
   const reimbursements = items.filter(isReimbursement).reduce((s, it) => s + (it.total || 0), 0);
   const reimbursementsNoVat = items.filter(it => isReimbursement(it) && !it.taxable).reduce((s, it) => s + (it.total || 0), 0);
   /** Cost recovered from the client (reimbursement totals less any markup). */
   const recoveredCost = items.filter(isReimbursement).reduce((s, it) => s + Math.min(it.total || 0, it.costAmount ?? it.total ?? 0), 0);
-  return { subtotal: r2(subtotal), taxableBase: r2(taxableBase), reimbursements: r2(reimbursements), reimbursementsNoVat: r2(reimbursementsNoVat), recoveredCost: r2(recoveredCost) };
+  return { subtotal: r2(subtotal), taxableBase: r2(taxableBase), vatBase: r2(vatBase), reimbursements: r2(reimbursements), reimbursementsNoVat: r2(reimbursementsNoVat), recoveredCost: r2(recoveredCost) };
 }
 
 /** Invoice lines for expenses being billed to a client. */
@@ -83,19 +88,21 @@ export function linkBilledExpenses<E extends { id: string; billedDocumentId?: st
 export function recalcDocumentTotals<D extends Pick<CRMDocument, 'items' | 'vatRate' | 'appliedTaxes' | 'appliedFees' | 'isTaxExempt' | 'discount' | 'roundingAdjustment' | 'roundingRule'>>(
   doc: D, items: DocumentItem[], taxOff = false, { keepAdjustments = false }: { keepAdjustments?: boolean } = {}
 ) {
-  const { subtotal, taxableBase: lineTaxableBase } = lineTotals(items);
+  const { subtotal, taxableBase: lineTaxableBase, vatBase: lineVatBase } = lineTotals(items);
   const rule = cleanDiscount(doc.discount);
   const kept = keepAdjustments && doc.discount ? { ...rule!, type: 'amount' as const, value: doc.discount.amount } : rule;
   const before = beforeTaxDiscount(kept, subtotal);
   const taxableBase = cents(lineTaxableBase * before.factor);
+  const vatBase = cents(lineVatBase * before.factor); // lines with a non-Standard code of their own carry no VAT
   const noTax = taxOff || doc.isTaxExempt === true;
-  const reapply = (c: { rateType: 'percentage' | 'flat'; rate: number; amount: number }) =>
-    c.rateType === 'percentage' ? cents(taxableBase * c.rate / 100) : c.amount;
+  const isVatTax = (t: { id: string; name: string }) => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat');
+  const reapply = (c: { rateType: 'percentage' | 'flat'; rate: number; amount: number }, base = taxableBase) =>
+    c.rateType === 'percentage' ? cents(base * c.rate / 100) : c.amount;
   const appliedFees = (doc.appliedFees || []).map(f => ({ ...f, amount: reapply(f) }));
-  const appliedTaxes = noTax ? [] : (doc.appliedTaxes || []).map(t => ({ ...t, amount: reapply(t) }));
-  const vatTax = appliedTaxes.find(t => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat'));
+  const appliedTaxes = noTax ? [] : (doc.appliedTaxes || []).map(t => ({ ...t, amount: reapply(t, isVatTax(t) ? vatBase : taxableBase) }));
+  const vatTax = appliedTaxes.find(isVatTax);
   const vatRate = noTax ? 0 : (vatTax ? vatTax.rate : doc.vatRate || 0);
-  const vatAmount = noTax ? 0 : (vatTax ? vatTax.amount : cents(taxableBase * vatRate / 100));
+  const vatAmount = noTax ? 0 : (vatTax ? vatTax.amount : cents(vatBase * vatRate / 100));
   const taxTotal = appliedTaxes.length ? cents(appliedTaxes.reduce((s, t) => s + t.amount, 0)) : vatAmount;
   const feeTotal = cents(appliedFees.reduce((s, f) => s + f.amount, 0));
   const taxed = cents(subtotal - before.amount + taxTotal + feeTotal);

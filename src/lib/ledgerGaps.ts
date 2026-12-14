@@ -53,7 +53,18 @@ function gapFor(data: CRMData, d: CRMDocument, byDoc?: Map<string, Transaction[]
   const linked = (byDoc ? (byDoc.get(d.id) || []) : (data.transactions || []).filter(t => ids(t).includes(d.id))).filter(t => t.category !== 'Provisional Tax Withheld');
   // A ledger line that covers several invoices at once is left alone: how it is shared out is the owner's call.
   if (linked.some(t => ids(t).length > 1)) return null;
-  const inLedger = round2(linked.reduce((s, t) => s + (t.originalAmount ?? t.amount), 0));
+  let inLedger = round2(linked.reduce((s, t) => s + (t.originalAmount ?? t.amount), 0));
+  // A payment that points at its own Ledger line is covered by it, even when the line doesn't name the invoice (the payment-link check
+  // and this one must agree). Its share counts as the payment's amount, which is what that line records.
+  const have = new Set(linked.map(t => t.id));
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  for (const p of paymentsOf(d)) {
+    if (!p.transactionId || have.has(p.transactionId) || p.amount <= 0) continue;
+    const t = (data.transactions || []).find(x => x.id === p.transactionId);
+    if (!t || ids(t).length > 1 || (t.documentId && !ids(t).includes(d.id)) || t.category === 'Provisional Tax Withheld') continue;
+    have.add(t.id);
+    inLedger = round2(inLedger + (t.originalAmount ?? ((d.currency || home) === home ? t.amount : p.amount)));
+  }
   const missing = round2(paid - inLedger);
   return missing > TOLERANCE ? { missing, inLedger, paid } : null;
 }
@@ -180,15 +191,105 @@ export function linkPaymentToLedger(data: CRMData, docId: string, paymentId: str
   return { data: { ...data, documents, transactions } };
 }
 
-/** Takes the link off again. The Ledger line and the payment both stay. */
+/** The account a payment went into: its Ledger line's, else the one kept on the payment itself. */
+export function paymentAccountId(data: CRMData, doc: CRMDocument, p: DocumentPayment): string | undefined {
+  return ledgerEntryFor(data, doc, p)?.accountId || p.accountId || undefined;
+}
+
+/**
+ * Before Ledger lines are removed, copies each one's account onto the payment it paid, so the payment keeps showing
+ * where the money went. Returns the data with the payments updated; the lines themselves are left for the caller.
+ */
+export function keepPaymentAccounts(data: CRMData, txIds: string[]): CRMData {
+  const gone = new Set(txIds);
+  let changed = false;
+  const documents = data.documents.map(d => {
+    if (d.type !== 'invoice' || !d.payments?.length) return d;
+    let touched = false;
+    const payments = paymentsOf(d).map(p => {
+      const tx = ledgerEntryFor(data, d, p);
+      if (!tx || !gone.has(tx.id) || !tx.accountId || p.accountId === tx.accountId) return p;
+      touched = true;
+      return { ...p, accountId: tx.accountId };
+    });
+    if (!touched) return d;
+    changed = true;
+    return { ...d, payments };
+  });
+  return changed ? { ...data, documents } : data;
+}
+
+/**
+ * Takes the link off again. The Ledger line and the payment both stay, and the payment keeps its account.
+ * Works on any line that belongs to the payment, including ones matched only by amount and date.
+ */
 export function unlinkPaymentFromLedger(data: CRMData, docId: string, paymentId: string): CRMData {
   const doc = data.documents.find(d => d.id === docId);
   const p = doc && paymentsOf(doc).find(x => x.id === paymentId);
-  if (!doc || !p?.transactionId) return data;
-  const txId = p.transactionId;
-  const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => { if (x.id !== paymentId) return x; const { transactionId, ...rest } = x; return { ...rest, ledgered: false }; }) });
-  const transactions = (data.transactions || []).map(t => { if (t.id !== txId) return t; const { documentId, paymentId: _p, ...rest } = t; return rest as Transaction; });
+  if (!doc || !p) return data;
+  const tx = ledgerEntryFor(data, doc, p);
+  if (!tx) return data;
+  const accountId = tx.accountId || p.accountId;
+  const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => {
+    if (x.id !== paymentId) return x;
+    const { transactionId, ...rest } = x;
+    return { ...rest, ledgered: false, ...(accountId ? { accountId } : {}) };
+  }) });
+  const transactions = (data.transactions || []).map(t => {
+    if (t.id !== tx.id) return t;
+    const { documentId, paymentId: _p, ...rest } = t;
+    return rest as Transaction;
+  });
   return { ...data, documents, transactions };
+}
+
+export interface HomeAmountDifference { docId: string; number: string; client?: string; currency: string; paymentId: string; paymentDate: string; txId: string; onPayment: number; inLedger: number }
+
+/**
+ * Payments whose home amount differs from their own Ledger line (one line for one payment): the line is what reached the account,
+ * so it is the figure to keep. Only reports; `fixHomeAmounts` writes the payment's home amount and nothing else.
+ */
+export function findHomeAmountDifferences(data: CRMData, businessId?: string | null): HomeAmountDifference[] {
+  const out: HomeAmountDifference[] = [];
+  const clientName = new Map((data.clients || []).map(c => [c.id, c.name]));
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  for (const d of data.documents || []) {
+    if (d.type !== 'invoice' || !d.payments?.length) continue;
+    if (businessId && d.businessId !== businessId) continue;
+    for (const p of paymentsOf(d)) {
+      if (p.amountHome === undefined) continue;
+      const tx = ledgerEntryFor(data, d, p);
+      if (!tx || ids(tx).length !== 1 || tx.category === 'Provisional Tax Withheld') continue;
+      // Only a line that is this payment's alone: its original amount (or, for home-currency invoices, its amount) is the payment.
+      if (Math.abs((tx.originalAmount ?? tx.amount) - p.amount) > 0.01) continue;
+      if (Math.abs(tx.amount - p.amountHome) <= 0.01) continue;
+      out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || home, paymentId: p.id, paymentDate: p.date, txId: tx.id, onPayment: round2(p.amountHome), inLedger: round2(tx.amount) });
+    }
+  }
+  return out;
+}
+
+/** Sets each listed payment's home amount to its Ledger line's (the ones named in `only`, as "docId:paymentId", or all). */
+export function fixHomeAmounts(data: CRMData, only?: string[]): { data: CRMData; fixed: number } {
+  const list = findHomeAmountDifferences(data).filter(x => !only || only.includes(`${x.docId}:${x.paymentId}`));
+  if (!list.length) return { data, fixed: 0 };
+  const byDoc = new Map<string, Map<string, number>>();
+  for (const x of list) { const m = byDoc.get(x.docId) || new Map<string, number>(); m.set(x.paymentId, x.inLedger); byDoc.set(x.docId, m); }
+  const documents = data.documents.map(d => {
+    const m = byDoc.get(d.id);
+    return m ? { ...d, payments: paymentsOf(d).map(p => m.has(p.id) ? { ...p, amountHome: m.get(p.id)! } : p) } : d;
+  });
+  return { data: { ...data, documents }, fixed: list.length };
+}
+
+/**
+ * After a Ledger line is edited, brings the home amount of the payment it belongs to in line with it
+ * (one line for one payment only; shared lines are left alone).
+ */
+export function syncPaymentHomeFromLedger(data: CRMData, txIds: string[]): CRMData {
+  const set = new Set(txIds);
+  const list = findHomeAmountDifferences(data).filter(x => set.has(x.txId));
+  return list.length ? fixHomeAmounts(data, list.map(x => `${x.docId}:${x.paymentId}`)).data : data;
 }
 
 export interface LedgerMismatch { docId: string; number: string; client?: string; currency: string; received: number; inLedger: number; difference: number; kind: 'over' | 'under' }
@@ -289,4 +390,25 @@ export function applyPaymentLinks(data: CRMData, only?: string[]): { data: CRMDa
     linked++;
   }
   return { data: next, linked };
+}
+
+export interface MissingLinePreview { docId: string; txId: string; number: string; client?: string; date: string; currency: string; original: number; amount: number; estimated: boolean }
+
+/** What `addMissingLedgerEntries` would add, line by line, without changing anything. Foreign lines made from the app's own rate are flagged as estimates. */
+export function previewMissingLedgerLines(data: CRMData): MissingLinePreview[] {
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const before = new Set((data.transactions || []).map(t => t.id));
+  const after = addMissingLedgerEntries(data).data;
+  const docs = new Map(data.documents.map(d => [d.id, d]));
+  const clientName = new Map((data.clients || []).map(c => [c.id, c.name]));
+  const out: MissingLinePreview[] = [];
+  for (const t of after.transactions || []) {
+    if (before.has(t.id) || !t.documentId) continue;
+    const d = docs.get(t.documentId);
+    if (!d) continue;
+    const cur = d.currency || home;
+    const p = paymentsOf(d).find(x => !x.transactionId && x.date === t.date);
+    out.push({ docId: d.id, txId: t.id, number: d.documentNumber, client: clientName.get(d.clientId), date: t.date, currency: cur, original: t.originalAmount ?? t.amount, amount: t.amount, estimated: cur !== home && p?.amountHome === undefined });
+  }
+  return out;
 }

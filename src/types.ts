@@ -22,6 +22,9 @@ export interface UserProfile {
   accountType?: 'free' | 'business';
   inactivityTimeoutMinutes?: number; // Minutes of inactivity before auto-logout (e.g. 5, 15, 30, 60, or 0 for disabled)
   emailNotifications?: boolean; // Email me when clients act (payments, quotes, messages, bookings). Default on.
+  catalogueRules?: { word: string; kind: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; category?: string }[]; // sorting rules remembered from the catalogue review
+  viewMode?: 'simple' | 'accountant'; // Simple mode (new businesses) shows only what a small business needs; missing means Accountant mode
+  otherCurrencies?: string[]; // Other currencies this business invoices in (asked at sign-up), shown first in currency lists
   focus?: import("./lib/focusProfile").FocusProfile; // First-login walkthrough choices: which parts of the app to show
   firstWeek?: import("./lib/firstWeek").FirstWeekState; // First-week checklist on Home: when it started, and whether the person hid it
   automation?: AutomationSettings; // Daily server job: retainer emails and overdue reminders (both off by default)
@@ -246,6 +249,7 @@ export interface Business {
   id: string;
   name: string;
   rateConditions?: import('./lib/rateConditions').RateCondition[]; // e.g. Local production, International production, Overseas work
+  quoteTemplates?: import('./lib/quoteTemplates').QuoteTemplate[]; // saved starting points for new quotes (lib/quoteTemplates.ts)
   tin: string;
   registrationNumber?: string; // Company / Business Registration Number (e.g. ROC / BN / Reg No)
   legalName?: string; // When this is a registered business name: the company or person that owns it (shown as "<legalName> trading as <name>")
@@ -280,6 +284,7 @@ export interface Business {
   quoteValidDays?: number; // Quotes are valid for this many days (default 30)
   invoiceTerms?: string; // Default terms and notes on new invoices
   quoteTerms?: string; // Default terms and notes on new quotes
+  terms?: import('./lib/terms').BusinessTerms; // Terms and conditions by document type, with Services and Rentals blocks (lib/terms.ts)
   // Shareable rate card (/?rates=<token>); the token is registered on the server
   rateCardToken?: string;
   rateCardIntro?: string;
@@ -403,14 +408,32 @@ export interface ProductService {
   billingInterval?: 'monthly' | 'annual' | 'one-time';
   businessId?: string; // Links this service/SaaS plan to a specific business venture
   category?: string; // e.g. "Cinematography", "Mechanical Labor", "Legal Advisory", "Web Dev", "Parts", etc.
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   industryId?: string; // e.g. "film_audio_av", "web_digital", "legal_medical_pro", "automotive_mechanics", "construction_trades", "creative_events"
   
   // Enhanced Rates Management & Costing
   costPrice?: number; // Internal unit cost (for profit margin calculations)
   sku?: string; // SKU code / Part # (e.g. "SRV-001", "PT-882")
   stockQuantity?: number; // Stock count for physical items/materials
-  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true)
+  isTaxable?: boolean; // Whether VAT/tax applies (defaults to true); kept in step with vatCode
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // The item's VAT code (see lib/vatCodes.ts)
+  priceIncludesVat?: boolean; // The rate entered already includes VAT (otherwise rates are VAT-exclusive); see lib/serviceModel.ts
+  currency?: string; // The currency the rate is in (default: the business's)
+  kind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // What sort of thing it is (lib/catalogue.ts); missing = worked out from itemType
+  group?: string; // optional heading inside a category
+  weeklyRate?: number; // rentals: price for a week when not simply 7 days
+  replacementValue?: number; // rentals: what it costs to replace
+  serialNumber?: string; // rentals: serial or asset number
+  bookableId?: string;
+  /** Package only: the items it is made of. Each becomes its own line under the package heading, at the item's current price. */
+  packageItems?: { serviceId: string; quantity: number }[]; // rentals: the bookable thing (Bookings module) this is hired through
+  /** Package only: 'sum' (default) charges the items' prices; 'fixed' charges `packagePrices` and shows the difference as a package discount line. */
+  packagePricing?: 'sum' | 'fixed';
+  /** Package only, fixed pricing: the price before VAT per unit in each currency (for example FJD and AUD). */
+  packagePrices?: { currency: string; price: number }[];
+  /** Package only: what one unit of the package is, such as "shoot day". Every item's quantity is multiplied by the units sold. */
+  packageUnit?: string;
+  source?: { app: string; itemId: string }; // imported from another app (Packer Tools, CSV), kept so a re-import updates it
   
   // Rate Tier Variants
   rushRate?: number; // Urgent/Rush job rate
@@ -473,13 +496,16 @@ export interface DocumentItem {
   total: number;
   unit?: string; // e.g. "Hour", "Day", "Shoot Day", "Part", "Sprint", "m²", "Brief"
   category?: string; // e.g. "Labor", "Parts", "Equipment", "Legal Counsel"
-  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement';
+  itemType?: 'service' | 'product' | 'labor' | 'parts' | 'equipment_rental' | 'consultation' | 'retainer' | 'disbursement' | 'surcharge' | 'travel';
   partNumber?: string; // Useful for auto mechanics / hardware parts
+  groupName?: string; // heading this line sits under (a package's name); lines with the same heading are shown together with a subtotal
+  catalogueKind?: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; // the item's Kind when the line was made, for reports
   // Reimbursable expense billed to the client (see lib/invoiceTotals.ts)
   kind?: 'reimbursement';
   expenseId?: string;       // the expense this line recovers
   costAmount?: number;      // what the expense cost; total minus this is markup
   taxable?: boolean;        // reimbursement lines only: charge VAT on this line (default no)
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // this line's own VAT code; absent = the document's code. Only Standard lines carry VAT (lib/vatCodes.ts)
   receiptFileId?: string;   // receipt shown to the client (server-stored file)
   receiptFileName?: string;
 }
@@ -505,6 +531,8 @@ export interface DocumentPayment {
   notes?: string;
   amountHome?: number; // what reached the account in the home currency (net of fees)
   transactionId?: string; // the ledger entry for this payment
+  /** The money account the payment went into. Kept on the payment so it survives unlinking or deleting its Ledger line. */
+  accountId?: string;
   receiptId?: string; // the receipt issued for this payment
   /** Made from the fields older versions kept on the invoice itself (see migrateDocumentPayments). */
   legacy?: boolean;
@@ -541,6 +569,8 @@ export interface CRMDocument {
   vatRate: number; // e.g., 12.5 for 12.5% VAT (decimal support)
   vatAmount: number;
   isTaxExempt?: boolean; // Toggle to turn off tax component completely
+  vatCode?: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope'; // How VAT applies to the whole document (see lib/vatCodes.ts); absent = worked out from isTaxExempt and the VAT charged
+  vatMissed?: { at: string; by?: string }; // The owner marked "VAT was missed" on this issued document: no number changes; the fix is a credit note and a corrected invoice, made by hand
   appliedTaxes?: AppliedChargeItem[]; // itemized taxes (VAT, ECAL, STT, Levies)
   taxBreakdown?: Array<{ name: string; amount: number; rate?: number }>; // Compatibility tax breakdown
   appliedFees?: AppliedChargeItem[]; // itemized fees (Handling, Service Fee, Processing)
@@ -550,7 +580,9 @@ export interface CRMDocument {
   roundingAdjustment?: number; // + or − so the total lands on a round figure
   roundingRule?: import('./lib/documentAdjustments').RoundingRule; // how the rounding was chosen, for editing
   total: number;
-  status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted';
+  status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined' | 'expired';
+  declinedAt?: string; // On a quote: when it was marked declined
+  declineReason?: string; // On a quote: why the client declined, if known
   payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
   amountPaid?: number; // sum of payments (document currency); kept in step with payments
   balanceDue?: number; // total less amountPaid, never below zero
@@ -606,6 +638,8 @@ export interface CRMDocument {
     rejectionReason?: string;
   };
   acceptedAt?: string; // When the client accepted a quote
+  acceptedTermsVersion?: string; // The version of the terms (document.terms.version) in front of the client when they accepted
+  terms?: import('./lib/terms').DocumentTerms; // The terms and conditions copied onto this document when it was saved (lib/terms.ts)
   acceptanceSeenAt?: string; // When the consultant dismissed the "quote accepted" inbox item
   // Transactional Email Dispatch Audit
   lastSentAt?: string; // Last timestamp email was sent
@@ -723,6 +757,7 @@ export interface CRMData {
   contractors?: import('./lib/withholding').Contractor[]; // people the business pays for services (provisional tax)
   vatFilings?: import('./lib/vatFilings').VatFiling[]; // VAT periods the person marked as filed with FRCS
   ptRemittances?: import('./lib/withholding').PtRemittance[]; // provisional tax paid to FRCS, by month
+  statementMatches?: import('./lib/statementMatch').StatementMatch[]; // bank statement lines the person confirmed against a recorded entry (notes only, never amounts)
   employees?: import('./lib/payroll').Employee[]; // people on the payroll (PAYE and FNPF)
   payRuns?: import('./lib/payroll').PayRun[]; // pay runs with each employee's pay line
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month
@@ -746,6 +781,8 @@ export interface AiChatMessage {
   text: string;
   timestamp: string;
   isFallback?: boolean;
+  /** On a "no answer" notice: the question to send again with Try again. */
+  retryText?: string;
   attachments?: AiAttachment[];
   memoryExtracted?: string[];
   proposals?: AiProposal[]; // Things the assistant suggested creating, waiting for the user to confirm

@@ -1,3 +1,4 @@
+import { effectiveStatus } from "../src/lib/quoteStatus";
 import { serverFeatureProblem } from "./billing";
 import { notifyConsultant, later } from "./notify";
 import { sendDocumentFile } from "./files";
@@ -109,14 +110,34 @@ type DocumentOwner = Pick<PortalClaims, "consultantId" | "clientId">;
 export function acceptQuote(owner: DocumentOwner, documentId: string) {
   return updateClientDocument(
     owner, documentId,
-    d => d.type !== "quote" ? "Only quotes can be accepted." : d.status === "accepted" ? "This quote is already accepted." : d.status !== "sent" ? "This quote can no longer be accepted." : null,
-    () => ({ status: "accepted", acceptedAt: new Date().toISOString() })
+    d => d.type !== "quote" ? "Only quotes can be accepted." : d.status === "accepted" ? "This quote is already accepted." : d.status !== "sent" ? "This quote can no longer be accepted." : effectiveStatus(d as any, new Date().toISOString().slice(0, 10)) === "expired" ? "This quote has expired. Ask for a new one." : null,
+    d => ({ status: "accepted", acceptedAt: new Date().toISOString(), ...(d?.terms?.version ? { acceptedTermsVersion: String(d.terms.version).slice(0, 40) } : {}) })
   ).then(result => {
     if (result.doc) later(syncBookingStages(owner.consultantId));
     if (result.doc) later(notifyConsultant(owner.consultantId, {
       subject: `Quote ${result.doc.documentNumber} accepted by ${result.doc.clientName || "your client"}`,
       heading: "A client accepted your quote",
       lines: [`${result.doc.clientName || "Your client"} accepted quote ${result.doc.documentNumber} (${money(result.doc)}).`, "You can now turn it into an invoice."],
+      actionLabel: "Open Frilensa",
+      actionPath: "/?tab=dashboard"
+    }));
+    return result;
+  });
+}
+
+/** Declines a sent quote on behalf of its client, with an optional reason (up to 500 characters). The owner is told. */
+export function declineClientQuote(owner: DocumentOwner, documentId: string, rawReason: unknown) {
+  const reason = String(rawReason ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  const declinedAt = new Date().toISOString();
+  return updateClientDocument(
+    owner, documentId,
+    d => d.type !== "quote" ? "Only quotes can be declined." : d.status === "declined" ? "This quote is already declined." : d.status === "accepted" ? "This quote is already accepted. Contact the business to change it." : d.status !== "sent" ? "This quote can no longer be declined." : null,
+    () => ({ status: "declined", declinedAt, ...(reason ? { declineReason: reason } : {}) })
+  ).then(result => {
+    if (result.doc) later(notifyConsultant(owner.consultantId, {
+      subject: `Quote ${result.doc.documentNumber} declined by ${result.doc.clientName || "your client"}`,
+      heading: "A client declined your quote",
+      lines: [`${result.doc.clientName || "Your client"} declined quote ${result.doc.documentNumber} (${money(result.doc)}).`, reason ? `Their reason: ${reason}` : "They did not give a reason."],
       actionLabel: "Open Frilensa",
       actionPath: "/?tab=dashboard"
     }));
@@ -373,6 +394,12 @@ export function createPortalRouter() {
 
   router.post("/documents/:id/accept", requirePortal, rateLimit({ name: "portal-action", max: 30, windowMs: 60_000, key: r => (r as PortalRequest).portal!.email }), async (req: PortalRequest, res) => {
     const result = await acceptQuote(req.portal!, req.params.id);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ ok: true });
+  });
+
+  router.post("/documents/:id/decline", requirePortal, rateLimit({ name: "portal-action", max: 30, windowMs: 60_000, key: r => (r as PortalRequest).portal!.email }), async (req: PortalRequest, res) => {
+    const result = await declineClientQuote(req.portal!, req.params.id, req.body?.reason);
     if (result.error) return res.status(result.status).json({ error: result.error });
     res.json({ ok: true });
   });

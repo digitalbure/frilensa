@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
+import { plain } from '../lib/simpleMode';
+import { useSimple } from './ViewModeContext';
 import { HeartPulse, ChevronRight } from 'lucide-react';
 import type { CRMData } from '../types';
-import { booksHealth, type HealthTab } from '../lib/booksHealth';
-import { addMissingLedgerEntries, applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
+import { booksHealth, groupByUrgency, URGENCY_TITLE, type HealthTab, type HealthGap } from '../lib/booksHealth';
+import { applyPaymentLinks, findPaymentLinkProposals } from '../lib/ledgerGaps';
 import LedgerReviewModal from './LedgerReviewModal';
+import AddLedgerLinesModal from './AddLedgerLinesModal';
+import ReceiptsFixModal from './ReceiptsFixModal';
+import HomeAmountsModal from './HomeAmountsModal';
 import PaymentVatFixModal from './PaymentVatFixModal';
 import SplitDifferenceModal from './SplitDifferenceModal';
 import { appConfirm } from '../lib/appConfirm';
@@ -13,9 +18,10 @@ import { showToast } from '../lib/toast';
 export default function BooksHealthCard({ data, today, onUpdateData, onNavigateToTab }: {
   data: CRMData; today: string; onUpdateData: (d: CRMData) => void; onNavigateToTab: (tab: HealthTab, docId?: string) => void;
 }) {
-  const [modal, setModal] = useState<'ledger' | 'vat' | null>(null);
+  const simple = useSimple();
+  const [modal, setModal] = useState<'ledger' | 'vat' | 'addLines' | 'homeAmounts' | 'receipts' | null>(null);
   const [splitDoc, setSplitDoc] = useState<string | null>(null);
-  const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today), [data, today]);
+  const gaps = useMemo(() => booksHealth(data, data.activeBusinessId, today).filter(g => !(simple && g.id === 'accounts')), [data, today, simple]);
   if (!gaps.length) return null;
 
   const fix = async (id: string) => {
@@ -27,26 +33,25 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
       showToast(`Linked ${r.linked} payment${r.linked === 1 ? '' : 's'}.`);
       return;
     }
-    if (id === 'ledger') {
-      if (!(await appConfirm('Add the missing Ledger entries for your paid invoices? Each is dated on the day the payment was recorded. Invoices with a possible match already in your Ledger are left for you to review. Nothing else changes.', { confirmLabel: 'Add to Ledger', danger: false, title: 'Add missing entries' }))) return;
-      const r = addMissingLedgerEntries(data);
-      onUpdateData(r.data);
-      showToast(`Added ${r.added} Ledger entr${r.added === 1 ? 'y' : 'ies'}.${r.skippedForReview ? ` ${r.skippedForReview} left for review.` : ''}`);
-    }
+    if (id === 'ledger') setModal('addLines');
   };
 
   return (
     <section aria-label="Books health" data-testid="books-health" className="bg-white rounded-2xl border border-amber-200 shadow-xs p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <HeartPulse className="w-4 h-4 text-amber-600" aria-hidden="true" /> Books health
+        <HeartPulse className="w-4 h-4 text-amber-600" aria-hidden="true" /> {simple ? 'Things to check' : 'Books health'}
         <span className="text-xs font-normal text-slate-500">{gaps.length} thing{gaps.length === 1 ? '' : 's'} to look at</span>
       </h2>
-      <ul className="mt-3 divide-y divide-slate-100">
-        {gaps.map(g => (
+      {groupByUrgency<HealthGap>(gaps).map(grp => (
+        <div key={grp.urgency} className="mt-3" data-testid={`health-group-${grp.urgency}`}>
+          <h3 className={`text-xs font-bold uppercase tracking-wide ${grp.urgency === 'wrong' ? 'text-rose-700' : grp.urgency === 'links' ? 'text-amber-700' : 'text-slate-500'}`}>{plain(URGENCY_TITLE[grp.urgency].title, simple)} <span className="font-normal normal-case text-slate-500">({grp.gaps.length})</span></h3>
+          <p className="text-[11px] text-slate-500">{plain(URGENCY_TITLE[grp.urgency].help, simple)}</p>
+        <ul className="divide-y divide-slate-100">
+          {grp.gaps.map(g => (
           <li key={g.id} className="py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900">{g.title}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{g.detail}</p>
+              <p className="text-sm font-medium text-slate-900">{plain(g.title, simple)}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{plain(g.detail, simple)}</p>
               {g.items && (
                 <ul className="mt-1 space-y-0.5">
                   {g.items.map((it, i) => (
@@ -59,15 +64,20 @@ export default function BooksHealthCard({ data, today, onUpdateData, onNavigateT
               )}
             </div>
             <button type="button"
-              onClick={() => g.action.kind === 'fix' ? fix(g.id) : g.action.kind === 'review' ? setModal(g.id === 'paymentVat' ? 'vat' : 'ledger') : onNavigateToTab(g.action.tab, g.items?.[0]?.docId)}
+              onClick={() => g.action.kind === 'fix' ? fix(g.id) : g.action.kind === 'review' ? setModal(g.id === 'paymentVat' ? 'vat' : g.id === 'homeAmounts' ? 'homeAmounts' : g.id === 'receipts_mismatch' ? 'receipts' : 'ledger') : onNavigateToTab(g.action.tab, g.items?.[0]?.docId)}
               className="shrink-0 h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-medium inline-flex items-center gap-1 cursor-pointer">
-              {g.action.label}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
+              {plain(g.action.label, simple)}{g.action.kind !== 'fix' && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
             </button>
           </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+        </div>
+      ))}
       {modal === 'ledger' && <LedgerReviewModal data={data} businessId={data.activeBusinessId} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
       {splitDoc && <SplitDifferenceModal data={data} docId={splitDoc} onUpdateData={onUpdateData} onClose={() => setSplitDoc(null)} />}
+      {modal === 'addLines' && <AddLedgerLinesModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
+      {modal === 'receipts' && <ReceiptsFixModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
+      {modal === 'homeAmounts' && <HomeAmountsModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
       {modal === 'vat' && <PaymentVatFixModal data={data} onUpdateData={onUpdateData} onClose={() => setModal(null)} />}
     </section>
   );
