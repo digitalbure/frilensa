@@ -12,7 +12,7 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
   const [items, setItems] = useState<PendingChangeView[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = () => listPendingChanges('pending').then(setItems).catch(() => setItems([]));
+  const load = () => listPendingChanges('pending').then(r => setItems(Array.isArray(r) ? r : [])).catch(() => setItems([]));
   useEffect(() => { load(); }, []);
   if (!items.length) return null;
 
