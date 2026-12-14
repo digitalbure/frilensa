@@ -2947,7 +2947,10 @@ try {
     await put({ ...cfg0, modules: { ...cfg0.modules, bookingEngine: { ...cfg0.modules.bookingEngine, enabled: true } } });
     const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
     const compact = d => d.replace(/-/g, '');
-    const [d1, d2, d3, d4] = [day(40), day(41), day(42), day(43)];
+    // Start on a Monday so none of the four days is a Sunday (things here are closed Sundays, which would turn a clash into "Closed").
+    const mon = n => { let k = n; while (new Date(Date.now() + k * 86400000).getUTCDay() !== 1) k++; return k; };
+    const m0 = mon(40);
+    const [d1, d2, d3, d4] = [day(m0), day(m0 + 1), day(m0 + 2), day(m0 + 3)];
     // A calendar from "another site", served locally.
     let ics = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ext1\r\nDTSTART;VALUE=DATE:${compact(d1)}\r\nDTEND;VALUE=DATE:${compact(d4)}\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
     const cal = http.createServer((req, res) => {
