@@ -5,7 +5,7 @@ import { appConfirm } from '../lib/appConfirm';
 import { showToast } from '../lib/toast';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const SHOW = ['date', 'description', 'amount', 'category', 'vatAmount', 'accountId', 'status', 'amountPaid', 'balanceDue', 'reference', 'method'];
+const SHOW = ['date', 'description', 'amount', 'category', 'vatAmount', 'accountId', 'status', 'amountPaid', 'balanceDue', 'reference', 'method', 'paidBy'];
 
 /** Home: changes an assistant asked for, waiting for you. Nothing changes until you press Approve. */
 export default function PendingChangesCard({ onApproved }: { onApproved?: () => Promise<void> | void }) {
@@ -48,6 +48,11 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
                     {moved !== 0 && <> · Ledger total {moved > 0 ? '+' : '−'}{money(Math.abs(moved))}</>}
                   </p>
                   {c.reason && <p className="text-xs text-slate-600 mt-1">“{c.reason}”</p>}
+                  {(c.effects as any).figures && (
+                    <p className="text-[11px] text-slate-600 mt-0.5" data-testid="pending-figures">
+                      {([['Owner\'s account', 'ownerBalance'], ['Money in', 'moneyIn'], ['Expenses', 'expenses'], ['VAT claimed', 'vatClaimed']] as const).map(([label, k]) => `${label} ${money((c.effects as any).figures.before[k])} → ${money((c.effects as any).figures.after[k])}`).join(' · ')}
+                    </p>
+                  )}
                   {c.effects.invoices.map(i => (
                     <p key={i.number} className="text-[11px] text-slate-600 mt-0.5">{i.number}: paid {money(i.paidBefore)} → {money(i.paidAfter)}, balance {money(i.balanceBefore)} → {money(i.balanceAfter)}</p>
                   ))}

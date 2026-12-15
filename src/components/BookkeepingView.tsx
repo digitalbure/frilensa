@@ -22,6 +22,7 @@ import { CRMData, Transaction, RateRule, ProductService, ExpenseRecord } from '.
 import { getVentureConfig, VENTURE_MODELS } from '../lib/ventureModels';
 import DateInput from './DateInput';
 import ExpenseLoggingModal from './ExpenseLoggingModal';
+import PaidByMeCard from './PaidByMeCard';
 import VatReturnView from './VatReturnView';
 import ContractorsView from './ContractorsView';
 import { ledgerFor } from '../lib/bills';
@@ -1756,6 +1757,8 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                 </div>
               </div>
             )}
+
+            <PaidByMeCard data={data} onUpdateData={onUpdateData} />
 
             {/* Permanent Ledger List with Advanced Filtering */}
             <div className="bg-white border border-zinc-150 rounded-2xl shadow-sm overflow-hidden flex flex-col">

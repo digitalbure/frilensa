@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.80.0] - 2026-12-15
+
+### Added
+- "Paid with your own card, still marked as paid by the business" card on the Ledger screen: lists expenses (2026 onward) whose payment method names a personal card, and sets them all to "Paid by me" in one press. Card payments that are already in the Ledger as their own line (same date and amount, or linked) are left out and listed, so nothing is counted twice. Before you press it, it shows the owner's account before and after, and money in, expenses and VAT, which must not change; if they would, the button is blocked. Nothing dated 2025 is ever offered.
+- Assistants with bookkeeping access can propose the same change (`propose_expense_paid_by`, up to 200 expenses). It waits in "Waiting for your approval" with the same before and after figures, and respects 2025 and locked periods.
+
 ## [4.79.0] - 2026-12-14
 
 ### Added
