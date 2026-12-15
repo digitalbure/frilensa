@@ -17,14 +17,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card'
 };
 
 export interface ChangeResult { data: CRMData; error?: string; summary?: string }
@@ -195,9 +195,53 @@ function quoteStatus(data: CRMData, a: Args): ChangeResult {
   return { data: { ...data, documents: data.documents!.map(d => d.id === doc.id ? next : d) }, summary: `${status === 'sent' ? 'Extend' : status === 'declined' ? 'Decline' : 'Cancel'} quote ${doc.documentNumber || doc.id}` };
 }
 
+const MAX_SERVICES = 50;
+export interface ProposedService { name: string; category: string; rate: number; unit: string; description?: string; currency?: string; vatCode?: string; serviceId?: string; expectedRate?: number }
+/** What the owner may change in the approve table before approving: which rows, and each row's name, category, price, unit and description. */
+export interface ServiceSelection { index: number; name?: string; category?: string; rate?: number; unit?: string; description?: string }
+const sameText = (x: unknown, y: unknown) => String(x ?? '').trim().toLowerCase() === String(y ?? '').trim().toLowerCase();
+
+/** Rate card items: new ones are added; a name already in the same category is refused, with the existing item named so an edit can be proposed instead (serviceId + expectedRate). */
+function serviceAdd(data: CRMData, a: Args): ChangeResult {
+  const rows: ProposedService[] = Array.isArray(a.services) ? a.services : [];
+  if (!rows.length || rows.length > MAX_SERVICES) return { data, error: `Give between 1 and ${MAX_SERVICES} items.` };
+  const businessId = str(a.businessId, 80) || data.activeBusinessId || (data.businesses || []).find(b => (b as any).isPrimary)?.id || (data.businesses || [])[0]?.id;
+  if (!(data.businesses || []).some(b => b.id === businessId)) return { data, error: 'That business was not found.' };
+  const pick: ServiceSelection[] | undefined = Array.isArray(a.selection) ? a.selection : undefined;
+  const chosen = pick ? pick.filter(x => rows[x.index]).map(x => ({ row: { ...rows[x.index], ...Object.fromEntries(Object.entries(x).filter(([k, v]) => k !== 'index' && v !== undefined)) } as ProposedService, index: x.index })) : rows.map((row, index) => ({ row, index }));
+  if (!chosen.length) return { data, error: 'No item was chosen.' };
+  let services = [...(data.services || [])];
+  const made: string[] = [];
+  const seen: string[] = [];
+  for (const { row, index } of chosen) {
+    const n = index + 1, name = str(row.name, 120), category = str(row.category, 80), unit = str(row.unit, 40), rate = Number(row.rate);
+    if (!name || !unit) return { data, error: `Item ${n}: needs a name and a unit.` };
+    if (!Number.isFinite(rate) || rate < 0 || rate > 10_000_000) return { data, error: `Item ${n} (${name}): the price must be a number from 0.` };
+    if (row.serviceId) {
+      // An edit of an existing item: the price the assistant saw must still be the current one.
+      const cur = services.find(x => x.id === row.serviceId);
+      if (!cur) return { data, error: `Item ${n} (${name}): the item to change was not found.` };
+      if (row.expectedRate !== undefined && r2(Number(row.expectedRate)) !== r2(cur.rate)) return { data, error: `Item ${n} (${name}): the price is now ${cur.rate}, not ${row.expectedRate}. Ask again.` };
+      services = services.map(x => x.id === cur.id ? { ...x, name, category, rate: r2(rate), unit, ...(row.description !== undefined ? { description: str(row.description, 1000) } : {}) } : x);
+      made.push(name); continue;
+    }
+    const key = `${businessId}|${category.toLowerCase()}|${name.toLowerCase()}`;
+    const dup = services.find(x => (x.businessId || businessId) === businessId && sameText(x.category, category) && sameText(x.name, name));
+    if (dup || seen.includes(key)) return { data, error: dup ? `Item ${n} (${name}) is already in "${category}" (id ${dup.id}, price ${dup.rate} per ${dup.unit}). To change it, propose an edit: send it again with serviceId "${dup.id}" and expectedRate ${dup.rate}.` : `Item ${n} (${name}) appears twice in "${category}".` };
+    seen.push(key);
+    services.push({
+      id: `svc-${str(a.changeId, 40) || 'x'}-${index}`, name, description: str(row.description, 1000), rate: r2(rate), unit, category, businessId, isActive: true,
+      ...(row.currency ? { currency: str(row.currency, 3).toUpperCase() } : {}),
+      ...(['standard', 'zero_rated', 'exempt', 'out_of_scope'].includes(String(row.vatCode)) ? { vatCode: row.vatCode as any, isTaxable: row.vatCode === 'standard' } : {})
+    } as any);
+    made.push(name);
+  }
+  return { data: { ...data, services }, summary: `Add ${made.length} item${made.length === 1 ? '' : 's'} to your rate card` };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -226,14 +270,14 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
   const after = out.data;
   const problems = changeProblems(locks ?? data.periodLocks, data, after);
   const diffs: RecordDiff[] = [];
-  for (const list of ['transactions', 'expenses', 'documents'] as const) {
+  for (const list of ['transactions', 'expenses', 'documents', 'services'] as const) {
     const was = new Map<string, any>(((data as any)[list] || []).map((r: any) => [r.id, r]));
     const now = new Map<string, any>(((after as any)[list] || []).map((r: any) => [r.id, r]));
     for (const id of new Set([...was.keys(), ...now.keys()])) {
       const a = was.get(id) ?? null, b = now.get(id) ?? null;
       if (stableJson(a) === stableJson(b)) continue;
       const src = b || a;
-      diffs.push({ list, id, label: list === 'documents' ? `${src.documentNumber || id}` : `${src.description || id}`, before: a, after: b });
+      diffs.push({ list, id, label: list === 'documents' ? `${src.documentNumber || id}` : list === 'services' ? `${src.name || id}` : `${src.description || id}`, before: a, after: b });
     }
   }
   const invoices: ChangeEffects['invoices'] = [];
@@ -248,7 +292,6 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
 }
 
 /** Trims the records kept with a pending change (long lists, big fields). */
-export const briefDiffs = (diffs: RecordDiff[]) => diffs.slice(0, 50).map(d => ({
-  ...d, before: d.before && { ...d.before, paymentLog: undefined, paymentAttachments: undefined, receiptImage: undefined },
-  after: d.after && { ...d.after, paymentLog: undefined, paymentAttachments: undefined, receiptImage: undefined }
-}));
+const BIG_FIELDS = ['paymentLog', 'paymentAttachments', 'receiptImage'];
+const brief = (r: any) => { if (!r) return r; const o = { ...r }; for (const k of BIG_FIELDS) delete o[k]; return o; };
+export const briefDiffs = (diffs: RecordDiff[]) => diffs.slice(0, 50).map(d => ({ ...d, before: brief(d.before), after: brief(d.after) }));

@@ -7,20 +7,35 @@ import { showToast } from '../lib/toast';
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SHOW = ['date', 'description', 'amount', 'category', 'vatAmount', 'accountId', 'status', 'amountPaid', 'balanceDue', 'reference', 'method', 'paidBy'];
 
+const groupByCategory = (rows: { category: string }[]): [string, number[]][] => {
+  const g: Record<string, number[]> = {};
+  rows.forEach((r, i) => { (g[r.category || 'No category'] ||= []).push(i); });
+  return Object.entries(g);
+};
+
 /** Home: changes an assistant asked for, waiting for you. Nothing changes until you press Approve. */
 export default function PendingChangesCard({ onApproved }: { onApproved?: () => Promise<void> | void }) {
   const [items, setItems] = useState<PendingChangeView[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Rate card proposals: rows left out and prices or names changed in the table before approving.
+  const [skip, setSkip] = useState<Record<string, Set<number>>>({});
+  const [edits, setEdits] = useState<Record<string, Record<number, { rate?: string; name?: string; unit?: string }>>>({});
+  const selectionFor = (c: PendingChangeView) => (c.services || []).map((r, index) => ({ r, index })).filter(x => !skip[c.id]?.has(x.index)).map(({ index }) => {
+    const e = edits[c.id]?.[index] || {};
+    return { index, ...(e.name ? { name: e.name } : {}), ...(e.unit ? { unit: e.unit } : {}), ...(e.rate !== undefined && e.rate !== '' && Number.isFinite(Number(e.rate)) ? { rate: Number(e.rate) } : {}) };
+  });
   const load = () => listPendingChanges('pending').then(r => setItems(Array.isArray(r) ? r : [])).catch(() => setItems([]));
   useEffect(() => { load(); }, []);
   if (!items.length) return null;
 
   const decide = async (c: PendingChangeView, decision: 'approve' | 'reject') => {
-    if (decision === 'approve' && !(await appConfirm(`${c.summary}. ${c.effects.recordsChanged} record${c.effects.recordsChanged === 1 ? '' : 's'} will change. Approve it?`, { confirmLabel: 'Approve', danger: false, title: 'Approve this change' }))) return;
+    const sel = c.kind === 'service_add' && c.services ? selectionFor(c) : undefined;
+    if (sel && decision === 'approve' && !sel.length) { showToast('Tick at least one item, or decline the request.'); return; }
+    if (decision === 'approve' && !(await appConfirm(sel ? `Add ${sel.length} of ${c.services!.length} item${c.services!.length === 1 ? '' : 's'} to your rate card?` : `${c.summary}. ${c.effects.recordsChanged} record${c.effects.recordsChanged === 1 ? '' : 's'} will change. Approve it?`, { confirmLabel: 'Approve', danger: false, title: 'Approve this change' }))) return;
     setBusy(c.id);
     try {
-      await decidePendingChange(c.id, decision);
+      await decidePendingChange(c.id, decision, decision === 'approve' ? sel : undefined);
       showToast(decision === 'approve' ? 'Change approved and saved.' : 'Change rejected.');
       if (decision === 'approve') await onApproved?.();
     } catch (err: any) {
@@ -65,6 +80,26 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
               <button type="button" onClick={() => setOpen(isOpen ? null : c.id)} className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-indigo-700 cursor-pointer" aria-expanded={isOpen}>
                 <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} /> {isOpen ? 'Hide' : 'See'} before and after
               </button>
+              {c.kind === 'service_add' && c.services && (
+                <div className="mt-2 overflow-x-auto" data-testid="services-table">
+                  {groupByCategory(c.services).map(([cat, idx]) => (
+                    <table key={cat} className="w-full text-[11px] mb-2">
+                      <caption className="text-left font-semibold text-slate-800 pb-1">{cat}</caption>
+                      <thead><tr className="text-slate-500 text-left"><th className="w-6"></th><th>Item</th><th className="w-24">Price</th><th className="w-20">Unit</th></tr></thead>
+                      <tbody>
+                        {idx.map(i => { const r = c.services![i]; const on = !skip[c.id]?.has(i); const e = edits[c.id]?.[i] || {}; return (
+                          <tr key={i} className={on ? '' : 'opacity-40'}>
+                            <td><input type="checkbox" aria-label={`Add ${r.name}`} checked={on} onChange={() => setSkip(p => { const s = new Set(p[c.id] || []); s.has(i) ? s.delete(i) : s.add(i); return { ...p, [c.id]: s }; })} /></td>
+                            <td className="pr-2"><input value={e.name ?? r.name} onChange={ev => setEdits(p => ({ ...p, [c.id]: { ...p[c.id], [i]: { ...e, name: ev.target.value } } }))} className="w-full border border-slate-200 rounded px-1.5 py-0.5" aria-label="Item name" /></td>
+                            <td className="pr-2"><input inputMode="decimal" value={e.rate ?? String(r.rate)} onChange={ev => setEdits(p => ({ ...p, [c.id]: { ...p[c.id], [i]: { ...e, rate: ev.target.value } } }))} className="w-full border border-slate-200 rounded px-1.5 py-0.5 text-right" aria-label={`Price of ${r.name}`} /></td>
+                            <td><input value={e.unit ?? r.unit} onChange={ev => setEdits(p => ({ ...p, [c.id]: { ...p[c.id], [i]: { ...e, unit: ev.target.value } } }))} className="w-full border border-slate-200 rounded px-1.5 py-0.5" aria-label="Unit" /></td>
+                          </tr>); })}
+                      </tbody>
+                    </table>
+                  ))}
+                  <p className="text-[11px] text-slate-500">Untick what you don't want and change a price or name if needed. Approve adds the ticked items; Reject adds none.</p>
+                </div>
+              )}
               {isOpen && (
                 <div className="mt-2 space-y-2">
                   {c.changes.map(ch => {

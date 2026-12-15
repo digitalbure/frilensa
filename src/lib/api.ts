@@ -474,12 +474,14 @@ export interface PendingChangeView {
   createdBy: { kind: string; name: string }; createdAt: string; expiresAt: string; failure: string | null;
   effects: { ledgerNet: { before: number; after: number }; invoices: { number: string; paidBefore: number; paidAfter: number; balanceBefore: number; balanceAfter: number }[]; recordsChanged: number };
   changes: { list: string; id: string; label: string; before: any; after: any }[];
+  /** Rate card proposals: the rows as asked for, so the approve table can show them for editing. */
+  services?: { name: string; category: string; rate: number; unit: string; description?: string; serviceId?: string }[];
 }
 export async function listPendingChanges(status = 'pending'): Promise<PendingChangeView[]> {
   return (await readJson(await fetch(`/api/pending-changes?status=${encodeURIComponent(status)}`))).changes;
 }
-export async function decidePendingChange(id: string, decision: 'approve' | 'reject'): Promise<void> {
-  const res = await fetch(`/api/pending-changes/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+export async function decidePendingChange(id: string, decision: 'approve' | 'reject', selection?: { index: number; name?: string; category?: string; rate?: number; unit?: string; description?: string }[]): Promise<void> {
+  const res = await fetch(`/api/pending-changes/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection ? { selection } : {}) });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error([body?.error, ...(body?.problems || []).slice(1, 3)].filter(Boolean).join(' '));
 }
