@@ -385,6 +385,7 @@ export interface ClientSubscription {
 }
 
 export interface Client {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   name: string; // Company / Business Name or Client Name
   contactPerson?: string; // Specific Name of Contact / Representative
@@ -401,6 +402,7 @@ export interface Client {
 }
 
 export interface ProductService {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   name: string;
   description: string;
@@ -513,6 +515,7 @@ export interface DocumentItem {
 }
 
 export interface PaymentAttachment {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   name: string;
   type: string; // "image/png", "image/jpeg", "application/pdf", etc.
@@ -526,6 +529,7 @@ export interface PaymentAttachment {
 
 /** One payment received against an invoice. Each keeps its own date and amount (in the document's currency). */
 export interface DocumentPayment {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   date: string; // YYYY-MM-DD, the day the money was received
   amount: number; // document currency; negative only for a correction of an earlier entry
@@ -559,6 +563,7 @@ export interface PaymentAuditEntry {
 }
 
 export interface CRMDocument {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   type: 'quote' | 'invoice' | 'receipt' | 'credit_note';
   documentNumber: string; // e.g., INV-0012, QT-0004, CN-0001
@@ -848,6 +853,7 @@ export interface SupportMessage {
 }
 
 export interface ExpenseRecord {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   date: string; // YYYY-MM-DD
   vendor: string; // e.g. "MH Supermarket", "Vodafone Fiji", "EFL Suva", "AWS Cloud"
@@ -882,6 +888,15 @@ export interface ExpenseRecord {
   claimableAmount?: number; // amount x businessUsePercent, kept for exports; reports work it out from the percentage
 }
 
+/** Who made a record: an assistant asked for it and the owner approved it (src/lib/createdVia.ts). */
+export interface CreatedVia {
+  kind: 'oauth' | 'key' | 'user';
+  name: string; // the connection or key that asked, e.g. "Claude"
+  pendingChangeId: string;
+  approvedBy: string;
+  approvedAt: string; // ISO timestamp
+}
+
 /** A file kept in server file storage (see server/files.ts). */
 export interface StoredFile {
   id: string;
@@ -891,6 +906,7 @@ export interface StoredFile {
 }
 
 export interface Transaction {
+  createdVia?: CreatedVia; // set when an assistant's pending change was approved (lib/createdVia.ts)
   id: string;
   date: string; // YYYY-MM-DD
   description: string;

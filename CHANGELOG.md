@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.89.0] - 2026-12-15
+
+### Added
+- Anything an AI assistant adds and you approve now says so on the record itself: "Added by Claude, approved by you, with the date and time". It shows on Ledger lines, expenses and payments on an invoice, and is included in "Download everything". It covers payments, receipts, expenses, Ledger lines, transfers, attached files and anything else made through a waiting change. Records you add yourself, and old records, are unchanged, and no totals move.
+
 ## [4.88.0] - 2026-12-15
 
 ### Added

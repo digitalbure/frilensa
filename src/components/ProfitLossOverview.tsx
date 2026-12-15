@@ -26,6 +26,7 @@ import Button from './ui/Button';
 import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
 import { formatMoney, formatAmount, formatDate } from '../lib/format';
+import { describeCreatedVia } from '../lib/createdVia';
 
 interface ProfitLossOverviewProps {
   data: CRMData;
@@ -307,6 +308,7 @@ export default function ProfitLossOverview({
                     <td className="px-4 py-2 max-w-[16rem]">
                       <div className="font-medium text-slate-900 truncate">{expense.vendor}</div>
                       {expense.description && <div className="text-slate-600 truncate">{expense.description}</div>}
+                      {expense.createdVia && <div data-testid="created-via" className="text-xs text-slate-500 truncate">{describeCreatedVia(expense.createdVia)}</div>}
                     </td>
                     <td className="px-4 py-2 text-slate-700 hidden md:table-cell">{expense.category}</td>
                     <td className="px-4 py-2 text-slate-700 hidden lg:table-cell">{expense.paymentMethod}</td>

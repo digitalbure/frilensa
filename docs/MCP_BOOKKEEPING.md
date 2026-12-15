@@ -89,3 +89,5 @@ Not built yet (round 6): `createdVia` on created records, and the `record_invoic
 
 ## Tests
 Unit tests per pure function; server tests per tool for: scope refusal, OAuth cannot confirm, idempotent retry, locked period refusal, before/after contents, "books moved underneath" failure; rules tests for locked periods.
+
+Created via (4.89.0): when a pending change is approved, every record it creates (a payment, receipt, expense, Ledger line, transfer leg, attachment) carries `createdVia: { kind: "oauth" | "key" | "user", name, pendingChangeId, approvedBy, approvedAt }`, stamped on the server by `stampCreatedVia` (`src/lib/createdVia.ts`) inside the same write. It is shown on Ledger lines, expenses and the payments list as "Added by Claude, approved by you, 12 Dec 2026 6:40 PM" and is part of the data export. It is never changed by later edits, and records you add yourself have none.
