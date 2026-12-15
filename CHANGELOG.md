@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.78.1] - 2026-12-15
+
+### Fixed
+- Services priced in another currency (for example a package at AUD 1,000) now show that currency on the catalogue card, in the Rate label and on the rate sheet, instead of the home currency.
+- A fixed-price package priced in another currency is now converted at the document's rate when the document is in a different currency (and flagged "converted, check the rate"), instead of falling back to the items' prices.
+- Adding an item whose rate is in another currency to a document now converts the rate at the document's rate and says so, instead of copying the number across unchanged.
+
 ## [4.78.0] - 2026-12-13
 
 ### Added
