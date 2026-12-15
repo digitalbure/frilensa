@@ -50,6 +50,18 @@ if (scene === 'books-health') {
   // What App does after signing back in: it asks for the window the person was in, and Billing opens it.
   setPendingDialog(new URLSearchParams(location.search).get('dialog'));
   root.render(<Stateful>{(d, set) => <BillingView data={d} onUpdateData={set} selectedDocId={null} onClearSelectedDocId={() => {}} {...({} as any)} />}</Stateful>);
+} else if (scene === 'expired-quote') {
+  // A quote still marked sent whose valid-until date has passed: the owner can extend, decline or cancel it.
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.documents = [...b.documents, { id: 'qx', type: 'quote', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'QT-T1', issueDate: '2026-01-05', dueDate: '2026-01-20', currency: 'FJD', items: [], subtotal: 100, total: 100, vatAmount: 0 }];
+      set(b);
+      return null;
+    }
+    return <BillingView data={d} onUpdateData={set} selectedDocId="qx" onClearSelectedDocId={() => {}} />;
+  }}</Stateful>);
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
   root.render(<p>return-to ready</p>);

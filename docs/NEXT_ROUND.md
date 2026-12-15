@@ -32,7 +32,7 @@ Planned order: Phase 2 (round 4 items 21 to 31 plus quote statuses), then Phase 
 ## Round 5 phase 2 status (v4.68.0)
 
 Done: 21 (edit Ledger lines with History), 22 (typed dates on blur, more formats), 23 (account follows method, mismatch note), 24 (receipts: found and rewritten from the payment), 25 (Add all list with checkboxes shipped in phase 1; lists refresh as items are fixed), 26 (VAT amount beside the setting), 27, 28, 29 (earlier), 30 (phase 1), 31 (already in Settings → Release notes: version and build date), quote statuses Accepted, Declined, Expired.
-Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; (client Decline button on the portal and public page: done in Phase 3, see Phase 3 progress); no decline/expired entries in Part D quote tools yet.
+Not done: the Undo of an edited Ledger line restores the Ledger only, not the payment's home amount (Books health "Fix home amounts" would list it); "Method and account as one single choice" is the account following the method with a warning, not a merged control; (client Decline button on the portal and public page: done in Phase 3, see Phase 3 progress); quote expiry (items 81-87) done in 4.81.0, except the optional "Close expired quotes automatically" setting (84), dropped because Expired is already derived and never changes stored status.
 
 ## Assistant revision (items 46 to 65), to build after Part D is live and checked on SLEDIEN
 

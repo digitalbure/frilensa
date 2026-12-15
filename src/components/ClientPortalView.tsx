@@ -1,3 +1,5 @@
+import { effectiveStatus } from '../lib/quoteStatus';
+import { todayIn } from '../lib/retainers';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import DeclineQuoteButton from './DeclineQuoteButton';
 import { appAlert } from '../lib/appConfirm';
@@ -1020,7 +1022,10 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
                 {/* Active Action Bottom Bar */}
                 <div className="p-3.5 border-t border-zinc-100 bg-zinc-50 space-y-2">
                   <div className="flex gap-2">
-                    {selectedDoc.type === 'quote' && selectedDoc.status === 'sent' && (
+                    {selectedDoc.type === 'quote' && effectiveStatus(selectedDoc as any, todayIn()) === 'expired' && (
+                      <p data-testid="quote-expired" className="flex-1 text-xs font-semibold text-slate-600 text-center py-2.5">This quote has expired, please contact us.</p>
+                    )}
+                    {selectedDoc.type === 'quote' && selectedDoc.status === 'sent' && effectiveStatus(selectedDoc as any, todayIn()) !== 'expired' && (
                       <button
                         onClick={() => handleAcceptQuote(selectedDoc.id)}
                         className="flex-1 text-white font-bold py-2.5 rounded-xl text-xs text-center flex items-center justify-center gap-1.5 transition-all shadow-xs"

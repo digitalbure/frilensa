@@ -24,3 +24,8 @@ export function declineQuote(doc: CRMDocument, reason: string, now = new Date().
   const r = (reason || '').trim().slice(0, 500);
   return { ...doc, status: 'declined', declinedAt: now, ...(r ? { declineReason: r } : {}), updatedAt: now };
 }
+
+/** Extends a quote's valid-until date. A quote that was "sent" stays sent, so it stops showing as expired. Nothing is emailed. */
+export function extendQuote(doc: CRMDocument, validUntil: string, now = new Date().toISOString()): CRMDocument {
+  return { ...doc, dueDate: validUntil, updatedAt: now };
+}

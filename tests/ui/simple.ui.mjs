@@ -107,6 +107,17 @@ await check('Saved. Undo: recording a payment can be reversed, taking the receip
   assert.ok(!d.documents.some(x => x.type === 'receipt'));
 });
 
+await check('An expired quote offers extend, decline and cancel, and extending it makes it valid again', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=expired-quote');
+  await page.getByTestId('expired-actions').waitFor();
+  for (const id of ['extend-quote', 'decline-expired', 'cancel-expired']) assert.ok(await page.getByTestId(id).count(), id + ' is there');
+  await page.getByTestId('extend-date').fill('2099-01-31');
+  await page.getByTestId('extend-quote').click();
+  await page.waitForFunction(() => window.__data.documents.find(d => d.id === 'qx').dueDate === '2099-01-31');
+  const q = await page.evaluate(() => window.__data.documents.find(d => d.id === 'qx'));
+  assert.equal(q.status, 'sent', 'still sent, not expired');
+  await page.getByTestId('expired-actions').waitFor({ state: 'detached' });
+});
 await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
   await page.getByTestId('decline-quote').click();

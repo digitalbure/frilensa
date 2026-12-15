@@ -6,6 +6,8 @@ import FigureValue from './FigureValue';
 import RateReviewCard from './RateReviewCard';
 import BooksHealthCard from './BooksHealthCard';
 import PendingChangesCard from './PendingChangesCard';
+import { effectiveStatus } from '../lib/quoteStatus';
+import { todayIn } from '../lib/retainers';
 import { QUICK_ACTIONS, type QuickAction } from '../lib/quickCreate';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { collected as collectedFigure, outstanding as outstandingFigure, pnlVat, periodLabel } from '../lib/figures';
@@ -502,6 +504,17 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
         </div>
       )}
       <PendingChangesCard onApproved={onManualCloudSync} />
+      {(() => {
+        const nowFiji = todayIn();
+        const expiredQuotes = data.documents.filter(d => d.businessId === data.activeBusinessId && d.type === 'quote' && effectiveStatus(d, nowFiji) === 'expired').length;
+        if (!expiredQuotes) return null;
+        return (
+          <button type="button" data-testid="expired-quotes-card" onClick={() => { try { sessionStorage.setItem('frilensa.billingFilter', 'expired'); } catch { /* ignore */ } onNavigateToTab('billing'); }}
+            className="w-full text-left rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 cursor-pointer">
+            <span className="font-semibold">{expiredQuotes} quote{expiredQuotes === 1 ? '' : 's'} expired</span> <span>without an answer. Open them to extend, decline or cancel.</span>
+          </button>
+        );
+      })()}
       {simple && <SimpleHomeCard data={data} today={periodState.today} onOpen={tab => onNavigateToTab?.(tab)} />}
       <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={(tab, docId) => onNavigateToTab(tab, docId)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />

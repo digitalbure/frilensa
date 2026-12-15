@@ -71,7 +71,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
 
   server.registerTool("list_documents", {
     title: "List quotes and invoices",
-    description: "Quotes, invoices, receipts and credit notes, newest first. Filter by type, status, client, business, issue date, or overdue: true for unpaid invoices past their due date.",
+    description: "Quotes, invoices, receipts and credit notes, newest first. Filter by type, status, client, business, issue date, or overdue: true for unpaid invoices past their due date. Quotes still marked sent whose valid-until date has passed show expired: true, and status \"expired\" lists them (never stored; it is worked out in Fiji time).",
     inputSchema: api.listDocumentsInput, annotations: readOnly
   }, args => run(() => api.listDocuments(uid, args)));
 
@@ -255,6 +255,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     propose("payment_void", "payment_void", "Void a recorded payment (the invoice goes back to unpaid for that amount; the history keeps it)", { documentId: z.string(), paymentId: z.string() });
     propose("payment_split", "payment_split", "Record one invoice's money as several payments (2 to 10 parts)", { documentId: z.string(), parts: z.array(z.object({ amount: z.number().positive(), date })).min(2).max(10), method: z.string().max(60).optional(), reference: z.string().max(120).optional(), makeReceipts: z.boolean().optional() });
     propose("expense_paid_by", "expense_paid_by", "Mark personal-card expenses as paid by the owner (paidBy: owner), up to 200 at once. Only expenses dated 2026 or later whose payment method names a personal card are changed; any already in the Ledger as their own card payment are left out. Money in, expenses and VAT do not change", { expenseIds: z.array(z.string().max(120)).min(1).max(200), paidBy: z.literal("owner"), businessId: z.string().max(80).optional() });
+    propose("quote_status", "quote_status", "Decline or cancel a quote, or send an expired quote again with a new valid-until date. Quotes only (never invoices, receipts or credit notes), not accepted or converted quotes, not quotes issued before 2026. Nothing is emailed to the client", { documentId: z.string().max(120), status: z.enum(["declined", "cancelled", "sent"]), validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), reason: z.string().max(500).optional() });
     propose("statement_match", "statement_match", "Match a bank statement line to an invoice payment already in the Ledger", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
     propose("statement_import", "bank_statement_import", "Add bank statement lines to the Ledger (lines already there are skipped; they wait to be categorised and reconciled)", { rows: statementLines, accountId: z.string().max(80).optional(), bankName: z.string().max(60).optional(), businessId: z.string().max(80).optional() });
 

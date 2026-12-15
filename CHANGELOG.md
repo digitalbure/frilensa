@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.81.0] - 2026-12-15
+
+### Added
+- Expired quotes: a quote still marked sent whose valid-until date has passed (Fiji time) shows as Expired in the list, with an Expired filter, a count on Home, and Extend valid-until, Mark declined and Cancel quote buttons on the quote. Nothing is emailed.
+- The client portal and the public quote page show "This quote has expired, please contact us." and hide the Accept button for an expired quote.
+- Assistants: `list_documents` can filter `status: "expired"` and shows `expired` and `validUntil` on quotes. With bookkeeping access they can propose declining, cancelling or sending a quote again (`propose_quote_status`); it waits for your approval, never touches invoices, accepted quotes or 2025, and never emails anyone.
+
+### Fixed
+- Opening a quote in Billing could fail with "depositFor is not a function" (a name clash with the deposit dialog's switch). Quotes open normally again.
+
 ## [4.80.0] - 2026-12-15
 
 ### Added

@@ -5,6 +5,7 @@ import { linkPaymentToLedger } from './ledgerGaps';
 import { editPayment, removePayment, type PaymentPatch } from './paymentEdits';
 import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
+import { declineQuote, extendQuote, effectiveStatus } from './quoteStatus';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
@@ -16,14 +17,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status'
 };
 
 export interface ChangeResult { data: CRMData; error?: string; summary?: string }
@@ -165,9 +166,38 @@ function expensePaidBy(data: CRMData, a: Args): ChangeResult {
   return { data: out, summary: `Mark ${apply.length} expense${apply.length === 1 ? '' : 's'} as paid by the owner${note}` };
 }
 
+/** Quotes only: decline, cancel, or send again with a new valid-until date. Nothing is emailed; invoices, receipts, credit notes, accepted or converted quotes and 2025 quotes are refused. */
+function quoteStatus(data: CRMData, a: Args): ChangeResult {
+  const key = str(a.documentId, 120);
+  const doc = (data.documents || []).find(d => d.id === key || d.documentNumber === key);
+  if (!doc) return { data, error: 'That quote was not found.' };
+  if (doc.type !== 'quote') return { data, error: 'Only quotes can be changed here, not invoices, receipts or credit notes.' };
+  if (doc.status === 'accepted' || doc.convertedToInvoiceId) return { data, error: 'This quote was accepted or turned into an invoice, so its status is not changed.' };
+  if ((doc.issueDate || '') < '2026-01-01') return { data, error: 'Quotes issued before 2026 are filed with FRCS and are never changed.' };
+  const status = str(a.status, 20);
+  const now = new Date().toISOString();
+  const eff = effectiveStatus(doc, today());
+  let next = doc;
+  if (status === 'declined') {
+    if (doc.status === 'declined') return { data, error: 'This quote is already declined.' };
+    next = declineQuote(doc, str(a.reason, 500), now);
+  } else if (status === 'cancelled') {
+    if (doc.status === 'cancelled') return { data, error: 'This quote is already cancelled.' };
+    next = { ...doc, status: 'cancelled', updatedAt: now };
+  } else if (status === 'sent') {
+    const until = str(a.validUntil, 10);
+    if (!DATE.test(until)) return { data, error: 'Give a new valid-until date (YYYY-MM-DD) to send the quote again.' };
+    if (until < today()) return { data, error: 'The new valid-until date must not be in the past.' };
+    if (doc.status !== 'sent' && doc.status !== 'declined' && doc.status !== 'cancelled') return { data, error: 'Only a sent, declined or cancelled quote can be reopened here. Send a draft from the app.' };
+    if (doc.status === 'sent' && eff === 'sent' && (doc.dueDate || '').slice(0, 10) === until) return { data, error: 'Nothing to change: the quote is already valid until that date.' };
+    next = extendQuote({ ...doc, status: 'sent' }, until, now);
+  } else return { data, error: 'Status must be declined, cancelled or sent (with validUntil).' };
+  return { data: { ...data, documents: data.documents!.map(d => d.id === doc.id ? next : d) }, summary: `${status === 'sent' ? 'Extend' : status === 'declined' ? 'Decline' : 'Cancel'} quote ${doc.documentNumber || doc.id}` };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
