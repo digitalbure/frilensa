@@ -38,7 +38,7 @@ export function monthInOut(data: CRMData, businessId: string, today: string): { 
   const month = today.slice(0, 7);
   let moneyIn = 0, moneyOut = 0;
   for (const t of data.transactions || []) {
-    if ((t.businessId && t.businessId !== businessId) || !t.date.startsWith(month) || t.ownerEntry) continue;
+    if ((t.businessId && t.businessId !== businessId) || !t.date.startsWith(month) || t.ownerEntry || t.transferId) continue;
     if (t.amount >= 0) moneyIn += t.amount; else moneyOut += -t.amount;
   }
   return { moneyIn: r2(moneyIn), moneyOut: r2(moneyOut), month };

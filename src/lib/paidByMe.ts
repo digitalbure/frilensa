@@ -34,7 +34,7 @@ export function paidByReview(data: Pick<CRMData, 'expenses' | 'transactions'> & 
     if (!(mentionsPersonalCard(e.paymentMethod) || personalAcct)) continue;
     if (!e.date || e.date < FILED_BEFORE) { out.hiddenBefore2026++; continue; }
     const other = txs.find(t => t.id !== e.id && t.expenseId === e.id);
-    const same = other ? undefined : txs.find(t => t.id !== e.id && !t.expenseId && !t.documentId && !t.ownerEntry && t.amount < 0 && t.date === e.date && Math.abs(Math.abs(t.amount) - (e.amount || 0)) < 0.005);
+    const same = other ? undefined : txs.find(t => t.id !== e.id && !t.expenseId && !t.documentId && !t.ownerEntry && !t.transferId && t.amount < 0 && t.date === e.date && Math.abs(Math.abs(t.amount) - (e.amount || 0)) < 0.005);
     const line = other || same;
     if (line) out.excluded.push({ expense: e, reason: other ? 'linked' : 'same_date_amount', ledgerLine: { id: line.id, date: line.date, amount: line.amount, description: line.description } });
     else out.candidates.push(e);
@@ -53,7 +53,7 @@ export interface PaidByFigures { ownerBalance: number; moneyIn: number; expenses
 /** The figures the owner checks: the owner's account moves or not; money in, expenses and VAT must not. */
 export function paidByFigures(data: CRMData, businessId?: string | null): PaidByFigures {
   const inBiz = (x: { businessId?: string }) => !businessId || !x.businessId || x.businessId === businessId;
-  const moneyIn = (data.transactions || []).filter(t => inBiz(t) && t.amount > 0 && !t.ownerEntry && t.category !== 'Provisional Tax Withheld').reduce((s, t) => s + t.amount, 0);
+  const moneyIn = (data.transactions || []).filter(t => inBiz(t) && t.amount > 0 && !t.ownerEntry && !t.transferId && t.category !== 'Provisional Tax Withheld').reduce((s, t) => s + t.amount, 0);
   const exp = (data.expenses || []).filter(e => inBiz(e) && !e.bill?.voided);
   return {
     ownerBalance: ownerAccountOf(data as any, businessId).balance,

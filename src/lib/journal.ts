@@ -27,6 +27,7 @@ export interface JournalEntry {
 
 const FIXED: LedgerAccount[] = [
   { code: 'cash:unassigned', name: 'Money not assigned to an account', type: 'asset', group: 'Cash and bank' },
+  { code: 'transfers', name: 'Transfers between your accounts (should be nil)', type: 'asset', group: 'Cash and bank' },
   { code: 'ar', name: 'Accounts receivable (clients owe you)', type: 'asset', group: 'Receivables' },
   { code: 'tax_credit', name: 'Tax withheld by clients (claim in your return)', type: 'asset', group: 'Receivables' },
   { code: 'ap', name: 'Accounts payable (you owe suppliers)', type: 'liability', group: 'Payables' },
@@ -182,6 +183,12 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     if (expenseIds.has(t.id) || (t.expenseId && expenseIds.has(t.expenseId))) continue;
     const ids = (t.documentId || '').split(',').map(s => s.trim()).filter(id => docTotal.has(id));
     const acct = t.category === 'Provisional Tax Withheld' ? 'tax_credit' : cash({ accountId: t.accountId, method: t.bankName || t.paymentMethod, businessId: t.businessId });
+    if (t.transferId) {
+      // Money moved between the owner's own accounts: one line out, one in, through a clearing account that nets to nil.
+      const a = Math.abs(t.amount);
+      push({ id: `tx:${t.id}`, date: day(t.date), description: t.description || 'Transfer between accounts', source: { kind: 'transaction', id: t.id }, lines: t.amount < 0 ? [dr('transfers', a), cr(acct, a)] : [dr(acct, a), cr('transfers', a)] });
+      continue;
+    }
     if (t.ownerEntry === 'drawing') {
       // Money taken out or transferred to the owner: equity, not a cost.
       const a = Math.abs(t.amount);

@@ -3309,6 +3309,30 @@ try {
     assert.equal((await call({})).body.result.isError, true, 'accountId is required');
     assert.equal((await call({ documentId: 'd3', accountId: 'x' })).body.result.isError, true);
   });
+  await check('propose_transfer: proposes only, refuses the same account and the owner\'s account, approved lines are two linked Ledger lines', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-transfer', access: 'bookkeeping' }) }))).body;
+    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_transfer'), 'not offered to a draft key');
+    assert.ok((await mcp(bk.key, 'tools/list')).body.result.tools.some(t => t.name === 'propose_transfer'), 'offered with bookkeeping');
+    const ws = await get(`consultants/${A.uid}`);
+    const acct = (id, name, extra = {}) => ({ id, name, kind: 'bank', matchWords: [name], openingBalance: 0, openingDate: '2026-01-01', businessId: 'b1', createdAt: '2026-01-01', ...extra });
+    await put(`consultants/${A.uid}`, { ...ws, bankAccounts: [...(ws.bankAccounts || []), acct('xf-bsp', 'XF BSP', { openingBalance: 500 }), acct('xf-hfc', 'XF HFC'), acct('xf-own', 'XF owner', { personal: true })] });
+    const call = args => mcp(bk.key, 'tools/call', { name: 'propose_transfer', arguments: { fromAccountId: 'xf-bsp', toAccountId: 'xf-hfc', amount: 200, date: '2026-11-05', idempotencyKey: 'xfer-e2e-' + Math.random().toString(36).slice(2, 10), ...args } });
+    assert.equal((await call({ toAccountId: 'xf-bsp' })).body.result.isError, true, 'same account refused');
+    assert.equal((await call({ toAccountId: 'xf-own' })).body.result.isError, true, "the owner's account is refused");
+    assert.equal((await call({ amount: 0 })).body.result.isError, true, 'zero refused');
+    const before = ((await get(`consultants/${A.uid}`)).transactions || []).length;
+    const ok = await call({ idempotencyKey: 'xfer-e2e-ok-0001' });
+    assert.notEqual(ok.body.result.isError, true, JSON.stringify(ok.body.result));
+    const out = JSON.parse(ok.body.result.content[0].text);
+    assert.ok(out.approveUrl, 'has an approve link');
+    assert.equal(((await get(`consultants/${A.uid}`)).transactions || []).length, before, 'nothing is written before approval');
+    assert.equal((await fetch(`${API}/api/pending-changes/${out.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const tx = ((await get(`consultants/${A.uid}`)).transactions || []).filter(t => t.transferId);
+    assert.equal(tx.length, 2); assert.deepEqual(tx.map(t => t.amount).sort((a, b) => a - b), [-200, 200]);
+    assert.equal((await call({ date: '2026-11-06' })).body.result.isError, true, 'the same transfer again is refused as a duplicate');
+    const led = JSON.parse((await mcp(bk.key, 'tools/call', { name: 'list_ledger', arguments: { accountId: 'xf-hfc' } })).body.result.content[0].text);
+    assert.ok(led.lines.some(l => l.transferId), 'list_ledger shows the transfer id');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

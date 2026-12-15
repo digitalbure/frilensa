@@ -61,7 +61,7 @@ export async function proposeChange(uid: string, actor: Actor, input: { kind: st
   const plan = planChange(ws.data, kind, { ...input.args, changeId: sha256(key).slice(0, 12) }, cleanLocks(ws.data.periodLocks));
   if (!plan.ok) throw new ChangeError(400, plan.error || "That change can't be made.", plan.problems);
   // The same money tool twice in the waiting list: refused unless the owner has said it is not a duplicate.
-  const dupKey = ["payment_record", "bill_payment"].includes(kind) ? `${kind}|${String(input.args.documentId ?? input.args.billId ?? "")}|${Math.round(Number(input.args.amount) * 100)}` : undefined;
+  const dupKey = ["payment_record", "bill_payment", "transfer"].includes(kind) ? `${kind}|${String(input.args.documentId ?? input.args.billId ?? (input.args.fromAccountId ? `${input.args.fromAccountId}>${input.args.toAccountId}` : ""))}|${Math.round(Number(input.args.amount) * 100)}` : undefined;
   if (dupKey && input.args.confirmDuplicate !== true) {
     const waiting = await getAdminDb().collection(PENDING).where("uid", "==", uid).where("dupKey", "==", dupKey).get();
     const other = waiting.docs.find(d => d.id !== id && (d.data() as PendingChange).status === "pending");

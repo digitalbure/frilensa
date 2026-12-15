@@ -105,7 +105,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
                         <button type="button" onClick={() => { setError(''); onUpdateData(unlinkPaymentFromLedger(data, doc.id, p.id)); }} className="text-xs text-slate-500 underline cursor-pointer">Unlink from this ledger line</button>
                       ) : linking === p.id ? (() => {
                         const near = findLedgerCandidates(data, doc, p, 45);
-                        const others = (data.transactions || []).filter(t => t.amount > 0 && !t.ownerEntry && !t.expenseId && !t.documentId && !t.paymentId && (!t.businessId || t.businessId === doc.businessId) && !near.some(c => c.txId === t.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 25);
+                        const others = (data.transactions || []).filter(t => t.amount > 0 && !t.ownerEntry && !t.transferId && !t.expenseId && !t.documentId && !t.paymentId && (!t.businessId || t.businessId === doc.businessId) && !near.some(c => c.txId === t.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 25);
                         return (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <select aria-label="Ledger line to link" value={pick} onChange={e => setPick(e.target.value)} className="h-9 border border-slate-300 rounded-lg px-2 text-sm bg-white max-w-full">

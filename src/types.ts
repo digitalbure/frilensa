@@ -906,6 +906,8 @@ export interface Transaction {
   paymentId?: string; // the payment on that invoice this line records (set when linked, so the link shows both ways)
   expenseId?: string; // the bill this entry pays (bill payments)
   ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
+  transferId?: string; // one of the two lines of a transfer between the owner's own accounts (lib/transfers.ts): never income, never a cost, never on the VAT return
+  transferLeg?: 'out' | 'in';
   reversalOf?: string; // on a reversing line: the line it cancels (nothing is deleted)
   reversedBy?: string; // on a line that was reversed: the reversing line
   receiptId?: string; // other income / reimbursement received with this receipt (lib/otherIncome.ts)
