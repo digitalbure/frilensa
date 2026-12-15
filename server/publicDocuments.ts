@@ -27,6 +27,8 @@ function publicView(d: any) {
     businessTin, businessBankDetails, businessMPaisaId, businessMyCashId, businessLegalName, businessRegistrationNumber,
     clientName, ...document
   } = d;
+  // Files an assistant attached to the books (fileId) are the owner's records, never part of what a client sees.
+  if (Array.isArray(document.paymentAttachments)) document.paymentAttachments = document.paymentAttachments.filter((a: any) => !a?.fileId);
   return {
     document,
     client: { name: clientName || "" },

@@ -70,10 +70,13 @@ No tool sends email or messages, pays out money, or files with FRCS. `record_inv
 | 67 | `propose_deposit` | bookkeeping | one deposit paying 2+ invoices at the bank's actual rate (the app's "One deposit, several invoices") |
 | 73 | `propose_bill_payment` | bookkeeping | a payment already made on a supplier bill; balance before and after |
 | 72 | `propose_transfer` | bookkeeping | money moved between two of the owner's own business accounts (fromAccountId, toAccountId, amount, date): two linked Ledger lines (`transferId`), never income, a cost or VAT; only the two balances move. Refuses the same account, the owner's own account, archived or other-business accounts; duplicate check (same accounts and amount within 3 days); 2025 warning and tick |
+| 74 | `upload_file` | draft | keeps a receipt or photo (same types, 8 MB limit and code as `POST /api/files`); `status: unattached`, same file again returns the same id, removed after 14 days if never attached, at most 50 waiting; server-only, never on a client's document |
+| 75 | `propose_attach_file` | bookkeeping | attach an uploaded file to an expense or bill (`receiptFile`; a replaced receipt stays in the record's history), an invoice's proof of payment, or a Ledger line (`paymentAttachments`); the card shows the file; `receiptFileId` on `add_expense` and `propose_payment` |
+| 76 | `get_file`, `missingReceipt` | read | a file's status and what it is on (never its contents); `list_expenses` with `missingReceipt: true` |
 | 77 | `list_accounts`, `list_ledger`, `get_owner_account` | read | accounts and balances, Ledger lines with filters, the owner's account; each names the business |
 | 78 | `approveUrl` | all propose tools | opens the pending change on Home |
 
-Not built yet (round 6): `upload_file` and `propose_attach_file`, the "Expenses added by assistants" approval setting on `add_expense`, `createdVia` on created records, and the `record_invoice_payment` account, home-currency and lock checks (items 69, 71, 72, 74 to 76, 79).
+Not built yet (round 6): the "Expenses added by assistants" approval setting on `add_expense`, `createdVia` on created records, and the `record_invoice_payment` account, home-currency and lock checks (items 69, 71, 72, 74 to 76, 79).
 | 45 | `get_books_health` | read | each finding with the tool call that would fix it |
 
 ## Order of work

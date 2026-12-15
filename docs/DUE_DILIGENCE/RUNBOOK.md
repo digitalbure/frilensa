@@ -20,7 +20,7 @@ See `docs/BACKUPS.md`. Whole database: `gcloud firestore import gs://<project>-b
 
 | Job | When | Does |
 | --- | --- | --- |
-| `frilensa-daily` | 08:00 daily | Reminders and recurring documents, analytics totals, bookings calendar sync, AI budget sweep, backup reminders |
+| `frilensa-daily` | 08:00 daily | Reminders and recurring documents, analytics totals, bookings calendar sync, AI budget sweep, backup reminders, removal of assistant-uploaded files nobody attached after 14 days |
 | `frilensa-marketing` | every 5 minutes | Sends due scheduled posts (only if posting is switched on), ends expired Concierge access |
 
 Both call `POST /api/jobs/*` with `X-Job-Secret`. If jobs stop, check the scheduler job's last run and that the secret matches the service's `JOBS_SECRET`; re-running `deploy.sh` re-creates them.

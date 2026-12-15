@@ -5,6 +5,8 @@ import {
   FileSpreadsheet, ExternalLink, RefreshCw
 } from 'lucide-react';
 import { PaymentAttachment } from '../types';
+import { openOwnFile } from '../lib/files';
+import { appAlert } from '../lib/appConfirm';
 
 interface PaymentAttachmentWidgetProps {
   attachments: PaymentAttachment[];
@@ -194,7 +196,12 @@ export default function PaymentAttachmentWidget({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  // A file kept in server storage (added by an assistant, approved by you) opens with your sign-in, not from a link.
+  const openStored = (att: PaymentAttachment) => openOwnFile(att.fileId!).catch(err => void appAlert(err.message || 'The file could not be opened.'));
+  const view = (att: PaymentAttachment) => att.fileId ? openStored(att) : setPreviewItem(att);
+
   const isImage = (att: PaymentAttachment) => {
+    if (att.fileId) return false;
     return att.type.startsWith('image/') || att.dataUrl.startsWith('data:image/');
   };
 
@@ -378,7 +385,7 @@ export default function PaymentAttachmentWidget({
                   {/* Thumbnail / Icon */}
                   {image ? (
                     <div
-                      onClick={() => setPreviewItem(att)}
+                      onClick={() => view(att)}
                       className="w-12 h-12 rounded-lg bg-slate-100 overflow-hidden border border-slate-200 shrink-0 cursor-pointer relative group/thumb"
                     >
                       <img
@@ -393,7 +400,7 @@ export default function PaymentAttachmentWidget({
                     </div>
                   ) : (
                     <div
-                      onClick={() => setPreviewItem(att)}
+                      onClick={() => view(att)}
                       className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 cursor-pointer border ${
                         pdf 
                           ? 'bg-rose-50 border-rose-200 text-rose-600' 
@@ -440,7 +447,7 @@ export default function PaymentAttachmentWidget({
                     ) : (
                       <>
                         <h5 
-                          onClick={() => setPreviewItem(att)}
+                          onClick={() => view(att)}
                           className="text-xs font-bold text-slate-900 truncate hover:text-sky-600 cursor-pointer" 
                           title={att.caption || att.name}
                         >
@@ -462,20 +469,20 @@ export default function PaymentAttachmentWidget({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setPreviewItem(att)}
+                      onClick={() => view(att)}
                       className="p-1 rounded text-slate-400 hover:text-sky-600 hover:bg-slate-100 transition-colors cursor-pointer"
                       title="View file"
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
-                    <a
+                    {att.fileId ? null : <a
                       href={att.dataUrl}
                       download={att.name}
                       className="p-1 rounded text-slate-400 hover:text-emerald-600 hover:bg-slate-100 transition-colors cursor-pointer"
                       title="Download"
                     >
                       <Download className="w-3.5 h-3.5" />
-                    </a>
+                    </a>}
                     {!readOnly && (
                       <button
                         type="button"

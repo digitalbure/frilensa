@@ -15,6 +15,7 @@ import { CRMDocument, Business, Client, UserProfile } from '../types';
 import { downloadDocumentPdf } from '../lib/pdfGenerator';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { chargeLabel } from '../lib/invoiceTotals';
+import { openOwnFile } from '../lib/files';
 
 interface OnlineDocumentModalProps {
   document: CRMDocument;
@@ -646,7 +647,8 @@ export default function OnlineDocumentModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {document.paymentAttachments.map((att) => {
-                  const isImage = att.type.startsWith('image/') || att.dataUrl.startsWith('data:image/');
+                  const stored = Boolean(att.fileId);
+                  const isImage = !stored && (att.type.startsWith('image/') || att.dataUrl.startsWith('data:image/'));
                   return (
                     <div
                       key={att.id}
@@ -674,6 +676,9 @@ export default function OnlineDocumentModal({
                         </div>
                       </div>
 
+                      {stored ? (
+                        <button type="button" onClick={() => openOwnFile(att.fileId!).catch(() => {})} className="px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg flex items-center gap-1 shrink-0 transition-all cursor-pointer"><Eye className="w-3 h-3" />View</button>
+                      ) : (
                       <a
                         href={att.dataUrl}
                         target="_blank"
@@ -683,6 +688,7 @@ export default function OnlineDocumentModal({
                         <Eye className="w-3 h-3" />
                         View
                       </a>
+                      )}
                     </div>
                   );
                 })}
