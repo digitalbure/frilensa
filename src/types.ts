@@ -581,6 +581,7 @@ export interface CRMDocument {
   roundingRule?: import('./lib/documentAdjustments').RoundingRule; // how the rounding was chosen, for editing
   total: number;
   status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined' | 'expired';
+  otherIncome?: { id: string; type: 'reimbursement' | 'other_income'; description: string; amount: number; transactionId: string }[]; // On a receipt: money received with it that is not a sale. Each line is its own Ledger entry; the receipt's total and VAT do not change
   declinedAt?: string; // On a quote: when it was marked declined
   declineReason?: string; // On a quote: why the client declined, if known
   payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
@@ -904,6 +905,8 @@ export interface Transaction {
   ownerEntry?: 'funding' | 'repayment' | 'drawing'; // the owner's account: money put in, repaid, or taken as drawings (never income or a cost)
   reversalOf?: string; // on a reversing line: the line it cancels (nothing is deleted)
   reversedBy?: string; // on a line that was reversed: the reversing line
+  receiptId?: string; // other income / reimbursement received with this receipt (lib/otherIncome.ts)
+  otherIncomeType?: 'reimbursement' | 'other_income'; // money received that is not a sale: no output VAT, not on the VAT return sales
   takings?: boolean; // cash, card or mobile money sales recorded without an invoice (Record takings)
   accountId?: string; // the bank, cash or card account it went through
   referenceNumber?: string; // Bank telegraphic transfer / receipt reference

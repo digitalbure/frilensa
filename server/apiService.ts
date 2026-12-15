@@ -422,15 +422,24 @@ export async function getSummary(uid: string, input: unknown) {
     if (e.isVatClaimable) inputVat += e.vatAmount || 0;
   }
 
+  // Money received that is not a sale (reimbursements, compensation): no VAT, never in `received`.
+  let reimbursements = 0, otherIncome = 0;
+  for (const t of data.transactions || []) {
+    if (!t.otherIncomeType || t.amount <= 0 || !inBusiness(t.businessId) || t.date < from || t.date > to) continue;
+    if (t.otherIncomeType === "reimbursement") reimbursements += t.amount; else otherIncome += t.amount;
+  }
+
   return {
     period: { from, to },
     currency: home,
-    basis: "cash: invoices count when paid; amounts include VAT",
+    basis: "cash: invoices count when paid; amounts include VAT. reimbursements and otherIncome are money received that is not a sale (no VAT); profit includes them",
     invoiced: round2(invoiced),
     received: round2(received),
     paidInvoices: paidCount,
     expenses: round2(expenses),
-    profit: round2(received - expenses),
+    reimbursements: round2(reimbursements),
+    otherIncome: round2(otherIncome),
+    profit: round2(received + reimbursements + otherIncome - expenses),
     outstanding: round2(outstanding),
     overdue: round2(overdue),
     vat: { collected: round2(outputVat), claimable: round2(inputVat), net: round2(outputVat - inputVat) }

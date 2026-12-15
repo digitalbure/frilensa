@@ -6,6 +6,7 @@ import { groupLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds 
 import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
 import { effectiveStatus, declineQuote, extendQuote } from '../lib/quoteStatus';
+import ReceiptOtherIncome from './ReceiptOtherIncome';
 import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
@@ -3392,6 +3393,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   </div>
                 )}
 
+                {selectedDoc.type === 'receipt' && <ReceiptOtherIncome doc={data.documents.find(d => d.id === selectedDoc.id) || selectedDoc} data={data} onUpdateData={onUpdateData} />}
                 {/* Quick Status Transition Stepper & Toolbar */}
                 {selectedDoc.status !== 'cancelled' && (
                   <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-2xl space-y-2">

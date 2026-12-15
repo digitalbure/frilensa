@@ -685,6 +685,27 @@ export function generateDocumentPdf(
   doc.text(totalFormatted, pageWidth - margin, totalsY, { align: 'right' });
   totalsY += 6;
 
+  // Receipt: money received with it that is not a sale (reimbursements, compensation). Not part of the total above and carries no VAT.
+  if (document.type === 'receipt' && document.otherIncome?.length) {
+    const money = (n: number) => `${docCurrency} $${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(slate500[0], slate500[1], slate500[2]);
+    for (const l of document.otherIncome) {
+      const label = `${l.type === 'reimbursement' ? 'Reimbursement' : 'Other income'}: ${l.description}`;
+      const wrapped = doc.splitTextToSize(label, pageWidth - margin - totalsBoxX - 28) as string[];
+      doc.text(wrapped, totalsBoxX, totalsY);
+      doc.text(money(l.amount), pageWidth - margin, totalsY, { align: 'right' });
+      totalsY += wrapped.length * 3.6 + 1;
+    }
+    const received = (document.total || 0) + document.otherIncome.reduce((a, l) => a + l.amount, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(slate900[0], slate900[1], slate900[2]);
+    doc.text('TOTAL RECEIVED:', totalsBoxX, totalsY + 1);
+    doc.text(money(Math.round(received * 100) / 100), pageWidth - margin, totalsY + 1, { align: 'right' });
+    totalsY += 7;
+  }
+
   currentY = totalsY + 3;
 
   // Terms: a one-line summary near the total (with a link to the full terms when the business chose that), and the full terms on

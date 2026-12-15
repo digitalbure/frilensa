@@ -62,6 +62,17 @@ if (scene === 'books-health') {
     }
     return <BillingView data={d} onUpdateData={set} selectedDocId="qx" onClearSelectedDocId={() => {}} />;
   }}</Stateful>);
+} else if (scene === 'receipt-other-income') {
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.documents = [...b.documents, { id: 'rx', type: 'receipt', status: 'paid', businessId: 'b1', clientId: 'c1', documentNumber: 'REC-T1', issueDate: '2026-10-30', currency: 'FJD', items: [], subtotal: 5600, total: 5600, vatAmount: 0 }];
+      set(b);
+      return null;
+    }
+    return <BillingView data={d} onUpdateData={set} selectedDocId="rx" onClearSelectedDocId={() => {}} />;
+  }}</Stateful>);
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
   root.render(<p>return-to ready</p>);
