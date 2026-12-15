@@ -6,6 +6,7 @@ import { editPayment, removePayment, type PaymentPatch } from './paymentEdits';
 import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
 import { declineQuote, extendQuote, effectiveStatus } from './quoteStatus';
+import { applyRecordEdits, type RecordEdit } from './recordEdits';
 import { addOtherIncome } from './otherIncome';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
@@ -18,14 +19,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records'
 };
 
 export interface ChangeResult { data: CRMData; error?: string; summary?: string }
@@ -248,9 +249,17 @@ function incomeAdd(data: CRMData, a: Args): ChangeResult {
   return { data: r.data, summary: `Record ${r.added.length} other income line${r.added.length === 1 ? '' : 's'} (${total.toFixed(2)})` };
 }
 
+/** Edits to expenses, clients and draft quotes or invoices (and deletes of an expense or a draft), up to 200 in one batch; stale values are refused. */
+function recordsEdit(data: CRMData, a: Args): ChangeResult {
+  const r = applyRecordEdits(data, Array.isArray(a.edits) ? (a.edits as RecordEdit[]) : [], 'assistant');
+  if (r.error) return { data, error: r.error };
+  const parts = [r.changed ? `Change ${r.changed} record${r.changed === 1 ? '' : 's'}` : '', r.deleted ? `delete ${r.deleted}` : ''].filter(Boolean).join(', ');
+  return { data: r.data, summary: parts.charAt(0).toUpperCase() + parts.slice(1) };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -277,16 +286,17 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
   try { out = handler(data, args); } catch (e: any) { return fail(e?.message || 'That change could not be worked out.'); }
   if (out.error) return fail(out.error);
   const after = out.data;
-  const problems = changeProblems(locks ?? data.periodLocks, data, after);
+  // Edits may delete an unlinked expense or a draft when the owner approves it (never in a locked period); every other kind never hard-deletes.
+  const problems = changeProblems(locks ?? data.periodLocks, data, after, kind === 'records_edit' ? { noHardDeletes: false } : undefined);
   const diffs: RecordDiff[] = [];
-  for (const list of ['transactions', 'expenses', 'documents', 'services'] as const) {
+  for (const list of ['transactions', 'expenses', 'documents', 'services', 'clients'] as const) {
     const was = new Map<string, any>(((data as any)[list] || []).map((r: any) => [r.id, r]));
     const now = new Map<string, any>(((after as any)[list] || []).map((r: any) => [r.id, r]));
     for (const id of new Set([...was.keys(), ...now.keys()])) {
       const a = was.get(id) ?? null, b = now.get(id) ?? null;
       if (stableJson(a) === stableJson(b)) continue;
       const src = b || a;
-      diffs.push({ list, id, label: list === 'documents' ? `${src.documentNumber || id}` : list === 'services' ? `${src.name || id}` : `${src.description || id}`, before: a, after: b });
+      diffs.push({ list, id, label: list === 'documents' ? `${src.documentNumber || id}` : list === 'services' || list === 'clients' ? `${src.name || id}` : `${src.description || id}`, before: a, after: b });
     }
   }
   const invoices: ChangeEffects['invoices'] = [];
@@ -296,7 +306,7 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
   }
   return {
     ok: problems.length === 0, problems, error: problems[0], summary: out.summary || KIND_LABEL[kind], diffs,
-    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(kind === 'expense_paid_by' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
+    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(kind === 'expense_paid_by' || kind === 'records_edit' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
   };
 }
 

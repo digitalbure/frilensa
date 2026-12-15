@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.84.0] - 2026-12-15
+
+### Added
+- Assistants with bookkeeping access can propose edits to existing records in one batch of up to 200 (`propose_edits`): expenses (vendor, date, amount, category, description, who paid, payment method, VAT, business-use share, bill-to client, project, notes), clients (name, contact, address, TIN, currency) and draft quotes and invoices (notes, dates, client, project). It can also propose deleting an expense or a draft.
+- For every field the assistant names the value it saw and the new value; if the record has changed since, the proposal is refused instead of overwriting your work. Records dated before 2026, filed VAT periods, locked periods, sent, paid or void documents, and expenses tied to a payment, bill, contractor payment or invoice are never touched.
+- "Waiting for your approval" shows each record's fields before and after (the first 50 of a big batch, with the total count) and the owner's account, money in, expenses and VAT before and after for the whole batch. Approving applies the batch once. Each changed record keeps a history of when and which fields an assistant changed, after your approval.
+
 ## [4.83.0] - 2026-12-15
 
 ### Added

@@ -396,6 +396,7 @@ export interface Client {
   subscriptions?: ClientSubscription[]; // Active SaaS/retention subscriptions
   accessToken?: string; // Unique access token for direct client portal access link
   tokenCreatedAt?: string; // ISO timestamp when token was generated
+  editHistory?: { at: string; by: string; fields: string[] }[]; // who changed which fields and when (assistant edits the owner approved; newest last, at most 20)
 }
 
 export interface ProductService {
@@ -582,6 +583,7 @@ export interface CRMDocument {
   total: number;
   status: 'draft' | 'sent' | 'partial' | 'paid' | 'cancelled' | 'accepted' | 'declined' | 'expired';
   otherIncome?: { id: string; type: 'reimbursement' | 'other_income'; description: string; amount: number; transactionId: string }[]; // On a receipt: money received with it that is not a sale. Each line is its own Ledger entry; the receipt's total and VAT do not change
+  editHistory?: { at: string; by: string; fields: string[] }[]; // see ExpenseRecord.editHistory
   declinedAt?: string; // On a quote: when it was marked declined
   declineReason?: string; // On a quote: why the client declined, if known
   payments?: DocumentPayment[]; // every payment received, each with its own date and amount (invoices only)
@@ -874,6 +876,7 @@ export interface ExpenseRecord {
   accountId?: string; // the bank, cash, card or mobile money account it was paid from
   paidBy?: 'business' | 'owner'; // 'owner': the owner paid personally; the business owes them the business share (see lib/expenseUse)
   businessUsePercent?: number; // share for the business, 0 to 100 (left out = 100). amount stays the full charge
+  editHistory?: { at: string; by: string; fields: string[] }[]; // who changed which fields and when (assistant edits the owner approved; newest last, at most 20)
   claimableAmount?: number; // amount x businessUsePercent, kept for exports; reports work it out from the percentage
 }
 

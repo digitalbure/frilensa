@@ -65,6 +65,7 @@ No tool sends email or messages, pays out money, or files with FRCS. `record_inv
 | 86 | `propose_quote_status` | bookkeeping | declines or cancels a quote, or sends it again with a new valid-until date (`status: sent`, `validUntil`); quotes only, not accepted or converted, not issued before 2026, locked periods refused; nothing is emailed; the approver sees the before and after |
 | 96-98 | `propose_services` | bookkeeping | adds up to 50 rate card items; refuses a name already in the same category (names the existing item, offers an edit with `serviceId` + `expectedRate`); the approve screen is a table grouped by category where rows can be unticked and prices changed |
 | 100-102 | `propose_other_income` | bookkeeping | records reimbursements and other income (not sales): a Ledger entry per line, no VAT, off the VAT return sales, listed on the receipt; duplicates and 2025 refused |
+| 103-106 | `propose_edits` | bookkeeping | batch of up to 200 edits or deletes (expenses, clients, draft quotes/invoices); each field carries `expected` and `value`; stale values, 2025, filed VAT periods, locked periods, sent/paid/void documents and linked expenses refused; approve screen shows before/after per field and the batch totals; history kept on each record |
 | 45 | `get_books_health` | read | each finding with the tool call that would fix it |
 
 ## Order of work
