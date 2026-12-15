@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.78.2] - 2026-12-15
+
+### Fixed
+- The Services Add item and Edit item form tells browsers and password managers it isn't a sign-in form, so automated browsers and password tools no longer treat its fields as secrets. Only real secret fields (sign-in, portal PIN, PayPal secret, Facebook token, delete-account confirmation) are password fields, and a test now keeps it that way.
+
 ## [4.78.1] - 2026-12-15
 
 ### Fixed

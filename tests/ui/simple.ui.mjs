@@ -186,6 +186,14 @@ await check('An AUD fixed-price package shows AUD on its card and in the form, n
   assert.ok(!/FJ\$\s*1,000\.00/.test(text), 'not FJ$ 1,000.00');
 });
 
+await check('Services Add item form has no password-type or password-autocomplete fields', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
+  await page.getByRole('button', { name: /Add item/ }).first().click();
+  await page.locator('form').filter({ has: page.locator('button[type=submit]', { hasText: 'Add item' }) }).waitFor();
+  const bad = await page.evaluate(() => [...document.querySelectorAll('form')].flatMap(f => [...f.querySelectorAll('input,select,textarea')]).filter(e => e.type === 'password' || /password|one-time-code/i.test(e.getAttribute('autocomplete') || '') || /pass(word)?|pwd|pin/i.test(`${e.name} ${e.id}`)).map(e => `${e.tagName}:${e.type}:${e.name}:${e.id}`));
+  assert.deepEqual(bad, [], 'no field in the Services form looks like a password field');
+});
+
 await check('Catalogue review: suggestions are only proposals until Confirm, then Kinds are set and prices stay', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
   await page.getByTestId('sort-catalogue').waitFor();
