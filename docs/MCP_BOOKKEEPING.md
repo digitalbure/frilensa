@@ -76,7 +76,9 @@ No tool sends email or messages, pays out money, or files with FRCS. `record_inv
 | 77 | `list_accounts`, `list_ledger`, `get_owner_account` | read | accounts and balances, Ledger lines with filters, the owner's account; each names the business |
 | 78 | `approveUrl` | all propose tools | opens the pending change on Home |
 
-Not built yet (round 6): the "Expenses added by assistants" approval setting on `add_expense`, `createdVia` on created records, and the `record_invoice_payment` account, home-currency and lock checks (items 69, 71, 72, 74 to 76, 79).
+Expenses added by assistants (4.88.0): Settings → API and AI assistants has "Ask me before an assistant adds an expense" (`userProfile.assistantExpenses`, off by default). When on, `add_expense` over the API or MCP (never the in-app assistant, which you already confirm) makes a pending change (`expense_add`, the same record) instead of writing it.
+
+Not built yet (round 6): `createdVia` on created records, and the `record_invoice_payment` account, home-currency and lock checks (items 69, 71, 72, 74 to 76, 79).
 | 45 | `get_books_health` | read | each finding with the tool call that would fix it |
 
 ## Order of work

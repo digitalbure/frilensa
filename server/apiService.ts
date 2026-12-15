@@ -19,6 +19,8 @@ import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/docume
 import { recordPayment } from "../src/lib/payments";
 import { accountBalances } from "../src/lib/journal";
 import { ownerAccountOf } from "../src/lib/expenseUse";
+import { buildAssistantExpense, type AssistantExpenseInput } from "../src/lib/expenseAdd";
+import { proposeChange, actorOf, ChangeError } from "./pendingChanges";
 import { ownFile, markAttached, parseUpload, storeFile, FileError, UNATTACHED_DAYS } from "./files";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
 
@@ -647,40 +649,25 @@ export async function createTask(uid: string, keyName: string, input: unknown) {
   });
 }
 
-export async function addExpense(uid: string, keyName: string, input: unknown) {
+/** `key` is set for the API and MCP (they honour the owner's "ask me first" setting); the in-app assistant has already been confirmed by the owner, so it passes none. */
+export async function addExpense(uid: string, keyName: string, input: unknown, key?: { id: string; name: string }) {
   const q = parse(addExpenseInput, input);
   const file = q.receiptFileId ? await ownFile(uid, q.receiptFileId) : null;
   if (q.receiptFileId && !file) throw new ApiError(404, "That file was not found. Make it with upload_file first.");
+  const { receiptFileId: _f, ...fields } = q;
+  // "Ask me first": the owner can make assistants' expenses wait for approval (Settings → Connect an AI assistant).
+  if (key && (await load(uid)).userProfile.assistantExpenses === "approval") {
+    const sent = await proposeChange(uid, actorOf(key), {
+      kind: "expense_add", args: { ...fields, ...(q.receiptFileId ? { receiptFileId: q.receiptFileId } : {}) },
+      idempotencyKey: `addexp-${key.id.slice(0, 20)}-${crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 32)}`,
+      reason: "An assistant added this expense. Your setting asks you to approve expenses first."
+    }).catch(err => { if (err instanceof ChangeError) throw new ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" ")); throw err; });
+    return { pendingApproval: true, id: sent.id, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(sent.id)}`), note: "Not added yet: you have asked to approve assistants' expenses first. The user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone)." };
+  }
   const out = await updateWorkspace(uid, (raw, data) => {
-    if (q.businessId && !data.businesses.some(b => b.id === q.businessId)) throw new ApiError(404, "Business not found.");
-    if (q.projectId && !(data.projects || []).some(p => p.id === q.projectId)) throw new ApiError(404, "Project not found.");
-    if (q.billToClientId && !data.clients.some(c => c.id === q.billToClientId)) throw new ApiError(404, "Client not found.");
-    const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
-    const vatAmount = q.vatAmount ?? (q.vatClaimable ? round2(q.amount * vatRate / (100 + vatRate)) : 0);
-    if (vatAmount > q.amount) throw new ApiError(400, "vatAmount can't be more than the amount.");
-    const fx = [q.originalCurrency, q.originalAmount, q.exchangeRate];
-    if (fx.some(v => v !== undefined) && fx.some(v => v === undefined)) throw new ApiError(400, "Send originalCurrency, originalAmount and exchangeRate together.");
-    const home = homeCurrency(data);
-    if (q.originalCurrency && q.originalCurrency === home) throw new ApiError(400, "originalCurrency is the foreign currency; it can't be the home currency.");
-    if (q.originalCurrency && Math.abs(q.originalAmount! * q.exchangeRate! - q.amount) > Math.max(0.05, q.amount * 0.01)) {
-      throw new ApiError(400, `amount (${q.amount}) doesn't match originalAmount x exchangeRate (${round2(q.originalAmount! * q.exchangeRate!)}). amount is what it cost in ${home}.`);
-    }
-    const expense0: ExpenseRecord = {
-      id: newId("exp"), date: q.date, vendor: q.vendor, description: q.description || q.vendor, amount: round2(q.amount),
-      category: q.category || "Other Expense", paymentMethod: q.paymentMethod || "Bank Transfer", vatAmount,
-      isVatClaimable: Boolean(q.vatClaimable), currency: q.currency || homeCurrency(data),
-      businessId: q.businessId || data.activeBusinessId || undefined, projectId: q.projectId, notes: q.notes,
-      billToClientId: q.billToClientId,
-      ...(q.originalCurrency ? { originalCurrency: q.originalCurrency, originalAmount: round2(q.originalAmount!), exchangeRate: q.exchangeRate } : {}),
-      ...(q.paidBy ? { paidBy: q.paidBy } : {}),
-      ...(file ? { receiptFile: { id: file.id, name: file.name, type: file.type, size: file.size } } : {}),
-      createdAt: new Date().toISOString()
-    };
-    // The vendor's saved defaults fill in business use and payer when the call doesn't say.
-    const withDefaults = applyVendorDefault(data.userProfile, { ...expense0, ...(q.businessUsePercent !== undefined ? { businessUsePercent: q.businessUsePercent } : {}) });
-    if (withDefaults.paidBy === "business") delete withDefaults.paidBy;
-    const expense: ExpenseRecord = withBusinessUse(withDefaults, withDefaults.businessUsePercent);
-    (expense as any).updatedAt = expense.createdAt;
+    const built = buildAssistantExpense(data, fields as AssistantExpenseInput, { id: newId("exp"), createdAt: new Date().toISOString(), ...(file ? { receiptFile: { id: file.id, name: file.name, type: file.type, size: file.size } } : {}) });
+    if ("error" in built) throw new ApiError(built.status, built.error);
+    const expense = built.expense;
     return {
       set: {
         expenses: [expense, ...(raw.expenses || [])],

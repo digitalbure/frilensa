@@ -21,6 +21,7 @@ export interface UserProfile {
   onboardingCompleted?: boolean;
   accountType?: 'free' | 'business';
   inactivityTimeoutMinutes?: number; // Minutes of inactivity before auto-logout (e.g. 5, 15, 30, 60, or 0 for disabled)
+  assistantExpenses?: 'direct' | 'approval'; // Expenses an AI assistant adds (add_expense): 'approval' makes each one wait for you to approve it. Missing means they are added straight away.
   emailNotifications?: boolean; // Email me when clients act (payments, quotes, messages, bookings). Default on.
   catalogueRules?: { word: string; kind: 'service' | 'rental' | 'product' | 'package' | 'passthrough'; category?: string }[]; // sorting rules remembered from the catalogue review
   viewMode?: 'simple' | 'accountant'; // Simple mode (new businesses) shows only what a small business needs; missing means Accountant mode

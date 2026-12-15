@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.88.0] - 2026-12-15
+
+### Added
+- New setting in Settings → API and AI assistants: "Ask me before an assistant adds an expense". When it is on, an expense added by an AI assistant or script waits under "Waiting for your approval" on Home and is added only when you press Approve (a declined one is never added). When it is off, as before, it is added straight away. It is off for everyone until you switch it on; expenses you confirm in the in-app assistant are unaffected.
+
 ## [4.87.0] - 2026-12-15
 
 ### Added

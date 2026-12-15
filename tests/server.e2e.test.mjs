@@ -3396,6 +3396,35 @@ try {
     assert.equal((await fetch(`${API}/api/files/${first.fileId}`, { headers: auth(B) })).status, 404);
     await fetch(`${API}/api/keys/${bk.id}`, { method: 'DELETE', headers: auth(A) }); // keys are capped per person
   });
+  await check('ask me before an assistant adds an expense: waits for approval, approved once, off by default', async () => {
+    const mine = async () => ((await get(`consultants/${A.uid}`)).expenses || []).filter(e => /^Approval e2e/.test(e.vendor));
+    const add = (vendor, extra = {}) => mcp(aliceKey, 'tools/call', { name: 'add_expense', arguments: { date: '2026-11-12', vendor, amount: 20, ...extra } });
+    const direct = await add('Approval e2e direct');
+    assert.ok(JSON.parse(direct.body.result.content[0].text).expense, 'added straight away by default');
+    const ws = await get(`consultants/${A.uid}`);
+    await put(`consultants/${A.uid}`, { ...ws, userProfile: { ...ws.userProfile, assistantExpenses: 'approval' } });
+    try {
+      const waiting = JSON.parse((await add('Approval e2e waits')).body.result.content[0].text);
+      assert.equal(waiting.pendingApproval, true); assert.ok(waiting.approveUrl);
+      assert.equal((await mine()).length, 1, 'only the first was added');
+      const again = JSON.parse((await add('Approval e2e waits')).body.result.content[0].text);
+      assert.equal(again.id, waiting.id, 'the same request again is the same waiting change');
+      const rest = await j(await fetch(`${API}/api/v1/expenses`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify({ date: '2026-11-13', vendor: 'Approval e2e rest', amount: 7 }) }));
+      assert.equal(rest.body.pendingApproval, true, 'the REST API honours it too');
+      assert.equal((await mine()).length, 1, 'still nothing written');
+      assert.equal((await fetch(`${API}/api/pending-changes/${waiting.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+      const done = await mine();
+      assert.equal(done.length, 2); assert.ok(done.some(e => e.vendor === 'Approval e2e waits' && e.amount === 20));
+      assert.equal((await fetch(`${API}/api/pending-changes/${waiting.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200, 'approving twice is harmless');
+      assert.equal((await mine()).length, 2, 'not added twice');
+      const rej = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes.find(c => c.kind === 'expense_add');
+      assert.equal((await fetch(`${API}/api/pending-changes/${rej.id}/reject`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+      assert.equal((await mine()).length, 2, 'a declined one is never added');
+    } finally {
+      const w2 = await get(`consultants/${A.uid}`);
+      await put(`consultants/${A.uid}`, { ...w2, userProfile: { ...w2.userProfile, assistantExpenses: 'direct' } });
+    }
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

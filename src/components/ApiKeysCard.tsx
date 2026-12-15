@@ -4,7 +4,7 @@ import { listApiKeys, createApiKey, revokeApiKey, listOAuthConnections, removeOA
 import { appConfirm } from '../lib/appConfirm';
 
 /** Settings card: personal API keys for the Frilensa API and MCP server (AI assistants). */
-export default function ApiKeysCard() {
+export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantExpensesChange }: { assistantExpenses?: 'direct' | 'approval'; onAssistantExpensesChange?: (v: 'direct' | 'approval') => void } = {}) {
   const [keys, setKeys] = useState<ApiKeyInfo[] | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [name, setName] = useState('');
@@ -85,6 +85,13 @@ export default function ApiKeysCard() {
           </p>
         </div>
       </div>
+
+      {onAssistantExpensesChange && (
+        <label className="flex items-start gap-2 text-xs text-zinc-700 cursor-pointer" data-testid="assistant-expenses">
+          <input type="checkbox" className="mt-0.5" checked={assistantExpenses === 'approval'} onChange={e => onAssistantExpensesChange(e.target.checked ? 'approval' : 'direct')} />
+          <span><span className="font-bold">Ask me before an assistant adds an expense.</span> When on, an expense added by an AI assistant or script waits under "Waiting for your approval" on Home until you press Approve. When off, it is added straight away.</span>
+        </label>
+      )}
 
       {newKey && (
         <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-2">
