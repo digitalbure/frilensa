@@ -48,7 +48,7 @@ export function createApiV1Router() {
   router.get("/clients", ...read, handle(req => api.listClients(uid(req), query(req))));
   router.get("/clients/:id", ...read, handle(req => api.getClient(uid(req), String(req.params.id))));
   // Needs a key with "payments" access (never given by default or through OAuth). Sends nothing to the client.
-  router.post("/documents/:id/payments", ...payments, handle(req => api.recordInvoicePayment(uid(req), req.apiKey!.name, { ...req.body, documentId: String(req.params.id) })));
+  router.post("/documents/:id/payments", ...payments, handle(req => api.recordInvoicePayment(uid(req), req.apiKey!.name, { ...req.body, documentId: String(req.params.id) }, req.apiKey!)));
   router.post("/clients", ...draft, handle(req => api.createClient(uid(req), req.apiKey!.name, req.body)));
   router.get("/documents", ...read, handle(req => api.listDocuments(uid(req), query(req))));
   router.get("/documents/:id", ...read, handle(req => api.getDocument(uid(req), String(req.params.id))));

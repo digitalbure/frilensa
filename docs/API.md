@@ -65,7 +65,7 @@ Tools:
 | `add_expense` | drafts | Record an expense (if the owner has switched on "Ask me before an assistant adds an expense" in Settings, it returns `pendingApproval: true` with an `approveUrl` and is added only when the owner approves it); `billToClientId` marks it reimbursable by that client; `receiptFileId` keeps a file from `upload_file` as its receipt |
 | `upload_file` | drafts | Keep a receipt, photo or PDF (`name`, `mimeType`, base64 `data`; JPG, PNG, WebP, HEIC or PDF, up to 8 MB, the same checks as the app). Returns `fileId`, status `unattached`; the same file again returns the same id; removed after 14 days if never attached. Never shown to clients |
 | `get_file` | read | A file's name, type, size, status and what it is attached to. Never its contents |
-| `record_invoice_payment` | payments | Record money already received on a sent invoice: `documentId` (id or number), `amount` (this payment only, not above `balanceDue`), `date?`, `method`, `reference?`, `notes?`, `idempotencyKey?`, `dryRun?`. Part payments make the invoice `partial`; each payment gets its own ledger entry and receipt. Nothing is emailed to the client |
+| `record_invoice_payment` | payments | Record money already received on a sent invoice: `documentId` (id or number), `amount` (this payment only, not above `balanceDue`), `date?`, `method`, `reference?`, `notes?`, `accountId?` (a money account from `list_accounts`), `fjdReceived` (required on a foreign-currency invoice: the home currency that reached the account), `linkTransactionId?` (use an existing Ledger line instead of adding one), `confirmDuplicate?`, `idempotencyKey?`, `dryRun?`. A likely duplicate is refused (409) and named; a locked period and any date in 2025 are refused; each recorded payment is written to the audit log. Part payments make the invoice `partial`; each payment gets its own ledger entry and receipt. Nothing is emailed to the client |
 
 ### Claude on the web, desktop and phone (OAuth)
 
@@ -130,7 +130,7 @@ have no limit. Upgrading never moves or changes records: the plan is a setting o
 | `GET /api/v1/projects` | read | |
 | `GET /api/v1/tasks?projectId=&status=open&dueBefore=&limit=` | read | Soonest due first |
 | `POST /api/v1/tasks` | drafts | `{ projectId, title, description?, dueDate?, priority?: "low" \| "medium" \| "high", status?: "todo" \| "in_progress" }` |
-| `POST /api/v1/documents/{id or number}/payments` | payments | `{ amount, date?, method, reference?, notes?, idempotencyKey?, dryRun? }`. Invoices only (a quote returns 400); more than `balanceDue` returns 400. Same `idempotencyKey` returns the payment already recorded (`duplicate: true`); `dryRun: true` saves nothing. Documents show `amountPaid`, `balanceDue` and `payments` |
+| `POST /api/v1/documents/{id or number}/payments` | payments | `{ amount, date?, method, reference?, notes?, accountId?, fjdReceived?, linkTransactionId?, confirmDuplicate?, idempotencyKey?, dryRun? }`. Invoices only (a quote returns 400); more than `balanceDue` returns 400. Same `idempotencyKey` returns the payment already recorded (`duplicate: true`); `dryRun: true` saves nothing. Documents show `amountPaid`, `balanceDue` and `payments` |
 | `GET /api/v1/summary?from=&to=&businessId=` | read | Defaults to this year to date |
 | `GET /api/v1/vat-return?period=last_quarter&basis=invoice&businessId=&includeLines=true` | read | Or `from=&to=` for custom dates. Same figures as Bookkeeping → VAT return |
 

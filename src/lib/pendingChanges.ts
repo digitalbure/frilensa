@@ -271,7 +271,7 @@ const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${a.slice(0, 10)}
 const find = (data: CRMData, key: string) => (data.documents || []).find(d => d.id === key || d.documentNumber === key);
 
 /** Money tools share one duplicate rule: same party and amount, and the same reference or a date within 60 days. Names the record it matches. */
-function paymentDuplicate(data: CRMData, doc: { id: string; documentNumber: string }, amount: number, date: string, reference: string): string | null {
+export function paymentDuplicate(data: CRMData, doc: { id: string; documentNumber: string }, amount: number, date: string, reference: string): string | null {
   for (const t of data.transactions || []) {
     if ((t.documentId || '').split(',').map(x => x.trim()).includes(doc.id) && r2(t.amount) === r2(amount) && ((reference && t.referenceNumber === reference) || dayDiff(t.date, date) <= MONEY_DAYS))
       return `${doc.documentNumber}, ${amount.toFixed(2)}, ${t.date}`;
