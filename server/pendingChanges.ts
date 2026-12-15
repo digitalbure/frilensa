@@ -24,7 +24,7 @@ export const actorOf = (key: { id: string; name: string }): Actor => ({ kind: ke
 
 export interface PendingChange {
   uid: string; kind: ChangeKind; args: Record<string, unknown>; summary: string; reason: string;
-  diffs: ReturnType<typeof briefDiffs>; effects: Plan["effects"];
+  diffs: ReturnType<typeof briefDiffs>; effects: Plan["effects"]; warnings?: string[]; duplicateOf?: string; dupKey?: string;
   status: "pending" | "approving" | "approved" | "rejected" | "expired" | "failed";
   createdBy: Actor; createdAt: string; expiresAt: string; idempotencyKey: string;
   decidedAt?: string; decidedBy?: Actor; failure?: string;
@@ -32,7 +32,7 @@ export interface PendingChange {
 
 const view = (id: string, c: PendingChange) => ({
   id, kind: c.kind, label: KIND_LABEL[c.kind], summary: c.summary, reason: c.reason, status: c.status, createdBy: c.createdBy, createdAt: c.createdAt,
-  expiresAt: c.expiresAt, decidedAt: c.decidedAt || null, decidedBy: c.decidedBy || null, failure: c.failure || null, effects: c.effects, changes: c.diffs,
+  expiresAt: c.expiresAt, decidedAt: c.decidedAt || null, decidedBy: c.decidedBy || null, failure: c.failure || null, effects: c.effects, changes: c.diffs, warnings: c.warnings || [], duplicateOf: c.duplicateOf || null,
   ...(c.kind === "service_add" ? { services: (Array.isArray((c.args as any).services) ? (c.args as any).services : []).slice(0, 50) } : {})
 });
 
@@ -60,10 +60,17 @@ export async function proposeChange(uid: string, actor: Actor, input: { kind: st
   const kind = input.kind as ChangeKind;
   const plan = planChange(ws.data, kind, { ...input.args, changeId: sha256(key).slice(0, 12) }, cleanLocks(ws.data.periodLocks));
   if (!plan.ok) throw new ChangeError(400, plan.error || "That change can't be made.", plan.problems);
+  // The same money tool twice in the waiting list: refused unless the owner has said it is not a duplicate.
+  const dupKey = ["payment_record", "bill_payment"].includes(kind) ? `${kind}|${String(input.args.documentId ?? input.args.billId ?? "")}|${Math.round(Number(input.args.amount) * 100)}` : undefined;
+  if (dupKey && input.args.confirmDuplicate !== true) {
+    const waiting = await getAdminDb().collection(PENDING).where("uid", "==", uid).where("dupKey", "==", dupKey).get();
+    const other = waiting.docs.find(d => d.id !== id && (d.data() as PendingChange).status === "pending");
+    if (other) throw new ChangeError(409, `This looks like a duplicate of a change already waiting for approval: ${(other.data() as PendingChange).summary}. If the owner says it is not, send it again with confirmDuplicate: true.`);
+  }
   const now = new Date();
   const record: PendingChange = {
     uid, kind, args: JSON.parse(JSON.stringify(input.args || {})), summary: plan.summary, reason: String(input.reason || "").slice(0, 500),
-    diffs: briefDiffs(plan.diffs), effects: plan.effects, status: "pending", createdBy: actor, createdAt: now.toISOString(),
+    diffs: briefDiffs(plan.diffs), effects: plan.effects, warnings: plan.warnings || [], ...(plan.duplicateOf ? { duplicateOf: plan.duplicateOf } : {}), ...(dupKey ? { dupKey } : {}), status: "pending", createdBy: actor, createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + EXPIRES_DAYS * 86400000).toISOString(), idempotencyKey: key
   };
   await ref.create(record).catch(async err => {
@@ -96,10 +103,11 @@ function cleanSelection(raw: unknown) {
   }));
 }
 
-export async function approveChange(uid: string, id: string, by: Actor, selection?: unknown) {
+export async function approveChange(uid: string, id: string, by: Actor, selection?: unknown, acknowledge2025?: boolean) {
   const { ref, c } = await loadOwn(uid, id);
   if (c.status === "approved") return { ...view(id, c), alreadyDone: true };
   if (c.status !== "pending") throw new ChangeError(409, `This change is ${c.status} and can't be approved.`);
+  if (c.warnings?.includes("before_2026") && acknowledge2025 !== true) throw new ChangeError(400, "This date is in 2025, which you've filed with FRCS. Tick the box to approve it anyway.");
   if (new Date(c.expiresAt).getTime() < Date.now()) { await ref.update({ status: "expired" }); throw new ChangeError(409, "This change has expired. Ask for it again."); }
   // Claim it so a double press can't write it twice.
   const claimed = await getAdminDb().runTransaction(async tx => {
@@ -200,7 +208,7 @@ export function createPendingChangesRouter() {
   const me = (req: AuthedRequest): Actor => ({ kind: "user", id: req.user!.uid.slice(0, 8), name: "You" });
   router.get("/", async (req: AuthedRequest, res, next) => { try { res.json({ changes: await listChanges(req.user!.uid, typeof req.query.status === "string" ? req.query.status : undefined) }); } catch (e) { fail(res, e, next); } });
   router.get("/audit", async (req: AuthedRequest, res, next) => { try { res.json({ entries: await listAudit(req.user!.uid, Number(req.query.limit) || 50) }); } catch (e) { fail(res, e, next); } });
-  router.post("/:id/approve", async (req: AuthedRequest, res, next) => { try { res.json(await approveChange(req.user!.uid, String(req.params.id), me(req), req.body?.selection)); } catch (e) { fail(res, e, next); } });
+  router.post("/:id/approve", async (req: AuthedRequest, res, next) => { try { res.json(await approveChange(req.user!.uid, String(req.params.id), me(req), req.body?.selection, req.body?.acknowledge2025 === true)); } catch (e) { fail(res, e, next); } });
   router.post("/:id/reject", async (req: AuthedRequest, res, next) => { try { res.json(await rejectChange(req.user!.uid, String(req.params.id), me(req))); } catch (e) { fail(res, e, next); } });
   router.post("/locks/prepare", async (req: AuthedRequest, res, next) => { try { res.json(await prepareForLocks(req.user!.uid)); } catch (e) { fail(res, e, next); } });
   router.post("/locks/note", async (req: AuthedRequest, res, next) => { try { await recordLockChange(req.user!.uid, me(req), cleanLocks(req.body?.locks)); res.json({ ok: true }); } catch (e) { fail(res, e, next); } });

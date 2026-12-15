@@ -17,6 +17,8 @@ import { gearLink } from "../src/lib/gearSync";
 import { docVatCode, lineVatCode } from "../src/lib/vatCodes";
 import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/documentPayments";
 import { recordPayment } from "../src/lib/payments";
+import { accountBalances } from "../src/lib/journal";
+import { ownerAccountOf } from "../src/lib/expenseUse";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
@@ -733,4 +735,47 @@ export async function recordInvoicePayment(uid: string, keyName: string, input: 
 
 function paymentView(p: { id: string; date: string; amount: number; method?: string; reference?: string; receiptId?: string }) {
   return { id: p.id, date: p.date, amount: p.amount, method: p.method || null, reference: p.reference || null, receiptId: p.receiptId || null };
+}
+
+
+// ---------- Reading accounts and the Ledger, so an assistant can propose correctly ----------
+const businessNote = (data: CRMData, businessId?: string) => {
+  const b = data.businesses.find(x => x.id === (businessId || data.activeBusinessId)) || data.businesses[0];
+  return b ? { id: b.id, name: b.name } : null;
+};
+export const listAccountsInput = { businessId: id.optional() };
+export async function listAccounts(uid: string, input: unknown) {
+  const q = parse(listAccountsInput, input);
+  const data = await load(uid);
+  const bal = accountBalances(data, q.businessId || null);
+  return {
+    business: q.businessId ? businessNote(data, q.businessId) : "all businesses", currency: homeCurrency(data),
+    accounts: bal.accounts.map(a => ({ id: a.account.id, name: a.account.name, kind: a.account.kind, businessId: a.account.businessId || null, isDefault: !!a.account.isDefault, balance: round2(a.balance) })),
+    unassigned: round2(bal.unassigned)
+  };
+}
+export const listLedgerInput = {
+  from: date.optional(), to: date.optional(), accountId: id.optional(), minAmount: z.number().finite().optional(), maxAmount: z.number().finite().optional(),
+  unlinked: z.boolean().optional().describe("Only lines not linked to an invoice payment or an expense"), noReceipt: z.boolean().optional().describe("Only lines with no receipt or attachment"),
+  businessId: id.optional(), limit: z.number().int().min(1).max(200).optional()
+};
+export async function listLedger(uid: string, input: unknown) {
+  const q = parse(listLedgerInput, input);
+  const data = await load(uid);
+  const rows = (data.transactions || [])
+    .filter(t => (!q.businessId || !t.businessId || t.businessId === q.businessId) && (!q.from || t.date >= q.from) && (!q.to || t.date <= q.to) && (!q.accountId || t.accountId === q.accountId)
+      && (q.minAmount === undefined || t.amount >= q.minAmount) && (q.maxAmount === undefined || t.amount <= q.maxAmount)
+      && (!q.unlinked || (!t.documentId && !t.expenseId)) && (!q.noReceipt || (!t.receiptImage && !(t.paymentAttachments || []).length)))
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, q.limit || 100);
+  return {
+    business: q.businessId ? businessNote(data, q.businessId) : "all businesses", count: rows.length, note: "Newest first, up to the limit.",
+    lines: rows.map(t => ({ id: t.id, date: t.date, description: t.description, amount: t.amount, category: t.category, accountId: t.accountId || null, documentId: t.documentId || null, expenseId: t.expenseId || null, reference: t.referenceNumber || null, vatAmount: t.vatAmount || 0, hasReceipt: !!(t.receiptImage || (t.paymentAttachments || []).length), otherIncomeType: t.otherIncomeType || null }))
+  };
+}
+export const getOwnerAccountInput = { businessId: id.optional() };
+export async function getOwnerAccount(uid: string, input: unknown) {
+  const q = parse(getOwnerAccountInput, input);
+  const data = await load(uid);
+  const o = ownerAccountOf(data as any, q.businessId || null);
+  return { business: q.businessId ? businessNote(data, q.businessId) : "all businesses", currency: homeCurrency(data), balance: round2(o.balance), meaning: "Positive: the business owes the owner. Negative: the owner has taken out more than they put in.", paidPersonally: round2(o.paidPersonally), receivedPersonally: round2(o.receivedPersonally), funded: round2(o.funded), repaid: round2(o.repaid), drawings: round2(o.drawings), entries: o.lines.slice(-100) };
 }

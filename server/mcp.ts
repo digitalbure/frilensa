@@ -8,6 +8,7 @@ import { ipLimit } from "./apiV1";
 import { cors } from "./oauth";
 import { WorkspaceMissing } from "./workspace";
 import * as api from "./apiService";
+import { appUrl } from "./notify";
 import * as bookings from "./bookings";
 import * as engine from "./bookingEngineApi";
 import * as pc from "./pendingChanges";
@@ -81,6 +82,18 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     inputSchema: { documentId: z.string().min(1).describe("Document id or number") }, annotations: readOnly
   }, ({ documentId }) => run(() => api.getDocument(uid, documentId)));
 
+  server.registerTool("list_accounts", {
+    title: "List money accounts", description: "Bank, cash, mobile money, card and owner's accounts with id, name, currency and balance. Use the id as accountId when proposing a payment or expense.",
+    inputSchema: api.listAccountsInput, annotations: readOnly
+  }, args => run(() => api.listAccounts(uid, args)));
+  server.registerTool("list_ledger", {
+    title: "List Ledger lines", description: "Ledger lines, newest first, filtered by date range, account, amount, unlinked (not tied to an invoice or expense) or noReceipt. The answer names the business it covers.",
+    inputSchema: api.listLedgerInput, annotations: readOnly
+  }, args => run(() => api.listLedger(uid, args)));
+  server.registerTool("get_owner_account", {
+    title: "Get the owner's account", description: "What the business owes the owner (positive) and the entries behind it: expenses paid personally, money funded or repaid, drawings.",
+    inputSchema: api.getOwnerAccountInput, annotations: readOnly
+  }, args => run(() => api.getOwnerAccount(uid, args)));
   server.registerTool("list_expenses", {
     title: "List expenses",
     description: "Expenses, newest first, optionally filtered by date range, category or business. Use unbilledForClientId to find expenses waiting to be billed to a client.",
@@ -240,7 +253,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     }, ({ idempotencyKey, reason, ...args }: any) => run(async () => {
       try {
         const out = await pc.proposeChange(uid, actor, { kind, args, idempotencyKey, reason });
-        return { ...out, note: "Pending: the user approves it in Frilensa under Waiting for your approval. Nothing has changed yet." };
+        return { ...out, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(out.id)}`), note: "Pending: the user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone). Nothing has changed yet." };
       } catch (err) {
         if (err instanceof pc.ChangeError) throw new api.ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" "));
         throw err;
@@ -259,6 +272,9 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     propose("service_add", "services", "Add items to the rate card (up to 50 at once): name, category, price before VAT, unit, optional description, currency and VAT code. Nothing is added until the owner approves, and they can approve all, some, or change a price first. An item whose name is already in the same category is refused and its id is returned: send it again with serviceId and expectedRate to propose a change to it instead", { businessId: z.string().max(80).optional(), services: z.array(z.object({ name: z.string().max(120), category: z.string().max(80), rate: z.number().min(0), unit: z.string().max(40), description: z.string().max(1000).optional(), currency: z.string().length(3).optional(), vatCode: z.enum(["standard", "zero_rated", "exempt", "out_of_scope"]).optional(), serviceId: z.string().max(120).optional(), expectedRate: z.number().optional() })).min(1).max(50) });
     propose("income_add", "other_income", "Record money received that is not a sale: a reimbursement (type reimbursement) or other income such as compensation (type other_income). Each line becomes a Ledger entry with no VAT that stays off the VAT return sales, and is listed on the receipt when receiptId is given. A line already recorded (same client, date, amount and description) is refused; dates before 2026 are refused", { receiptId: z.string().max(120).optional(), businessId: z.string().max(80).optional(), clientId: z.string().max(120).optional(), accountId: z.string().max(80).optional(), lines: z.array(z.object({ type: z.enum(["reimbursement", "other_income"]), description: z.string().max(300), amount: z.number().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).min(1).max(20) });
     propose("records_edit", "edits", "Edit existing records in one batch (up to 200): expenses (vendor, date, amount, category, description, paidBy, paymentMethod, vatAmount, isVatClaimable, businessUsePercent, billToClientId, projectId, notes), clients (name, contactPerson, email, phone, address, tin, currency) and DRAFT quotes or invoices (notes, dueDate, issueDate, clientId, projectId, paymentMethod). Name each record id and, for every field, the value you saw (expected) and the new value; a record that has changed since is refused. A delete (expense or draft only) says what you saw in expect. Records dated before 2026, filed VAT periods, locked periods and sent, paid or void documents are refused. Nothing changes until the owner approves", { edits: z.array(z.object({ record: z.enum(["expense", "client", "document"]), id: z.string().max(120), changes: z.array(z.object({ field: z.string().max(40), expected: z.any(), value: z.any() })).max(20).optional(), delete: z.boolean().optional(), expect: z.record(z.string(), z.any()).optional() })).min(1).max(200) });
+    propose("payment_record", "payment", "Record money received on a sent invoice (not a quote, draft or overpayment), into a named money account. For a foreign-currency invoice, fjdReceived is how much home currency reached the account; the difference goes to bank fees and exchange differences. linkTransactionId links an existing Ledger line (for example from a bank import) instead of adding a new one. A receipt is saved (never sent) unless makeReceipt is false. A likely duplicate is refused and named; resend with confirmDuplicate: true only after the owner says it is not one. A date in 2025 needs an extra tick from the owner", { documentId: z.string().max(120), amount: z.number().positive(), date, method: z.string().max(60), accountId: z.string().max(80), reference: z.string().max(120).optional(), fjdReceived: z.number().positive().optional(), linkTransactionId: z.string().max(120).optional(), makeReceipt: z.boolean().optional(), notes: z.string().max(500).optional(), confirmDuplicate: z.boolean().optional() });
+    propose("payment_deposit", "deposit", "Record one bank deposit that paid several invoices (at least two, in one business; foreign ones in one currency). receivedHome is what reached the account; it is shared at the bank's actual rate, with the rounding on the last invoice, one payment and one Ledger line each", { receivedHome: z.number().positive(), date, method: z.string().max(60).optional(), accountId: z.string().max(80), reference: z.string().max(120).optional(), items: z.array(z.object({ documentId: z.string().max(120), amount: z.number().positive() })).min(2).max(20), confirmDuplicate: z.boolean().optional() });
+    propose("bill_payment", "bill_payment", "Record a payment already made on a supplier bill, in full or in part, from a money account. Shows the bill's balance before and after. Nothing is paid out by Frilensa", { billId: z.string().max(120), amount: z.number().positive(), date, method: z.string().max(60).optional(), accountId: z.string().max(80), reference: z.string().max(120).optional(), confirmDuplicate: z.boolean().optional() });
     propose("statement_match", "statement_match", "Match a bank statement line to an invoice payment already in the Ledger", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
     propose("statement_import", "bank_statement_import", "Add bank statement lines to the Ledger (lines already there are skipped; they wait to be categorised and reconciled)", { rows: statementLines, accountId: z.string().max(80).optional(), bankName: z.string().max(60).optional(), businessId: z.string().max(80).optional() });
 
@@ -271,8 +287,8 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     if (!key.id.startsWith("grant:")) {
       server.registerTool("confirm_pending_change", {
         title: "Confirm a pending change", description: "Applies a pending change to the books after the user has said yes to it in this conversation. Re-checks the books and locked periods first. Only offered to personal API keys with bookkeeping access.",
-        inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-      }, ({ id }) => run(async () => { try { return await pc.approveChange(uid, id, actor); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, [e.message, ...e.problems.slice(0, 3)].join(" ")); throw e; } }));
+        inputSchema: { id: z.string().min(1), acknowledge2025: z.boolean().optional().describe("Needed only when the change is dated in 2025, which is filed with FRCS: the user must have said yes to that specifically") }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+      }, ({ id, acknowledge2025 }) => run(async () => { try { return await pc.approveChange(uid, id, actor, undefined, acknowledge2025 === true); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, [e.message, ...e.problems.slice(0, 3)].join(" ")); throw e; } }));
     }
   }
 

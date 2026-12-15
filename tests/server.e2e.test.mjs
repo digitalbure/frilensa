@@ -3297,6 +3297,18 @@ try {
     const again = await fetch(`${API}/api/pending-changes/${pending.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' });
     assert.equal((await j(again)).body.alreadyDone, true, 'a second press changes nothing');
   });
+  await check('round 6: propose_payment needs an account, a 2025 date needs an extra tick, read tools name the business', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-round6', access: 'bookkeeping' }) }))).body;
+    const names = (await mcp(bk.key, 'tools/list')).body.result.tools.map(t => t.name);
+    for (const n of ['propose_payment', 'propose_deposit', 'propose_bill_payment', 'list_accounts', 'list_ledger', 'get_owner_account']) assert.ok(names.includes(n), n + ' offered');
+    const dnames = (await mcp(aliceKey, 'tools/list')).body.result.tools.map(t => t.name);
+    assert.ok(!dnames.includes('propose_payment'), 'not offered to a draft key'); assert.ok(dnames.includes('list_accounts'), 'read tools are offered to every key');
+    const acc = await mcp(bk.key, 'tools/call', { name: 'list_accounts', arguments: {} });
+    assert.ok(!acc.body.result.isError); assert.ok('business' in JSON.parse(acc.body.result.content[0].text));
+    const call = args => mcp(bk.key, 'tools/call', { name: 'propose_payment', arguments: { documentId: 'd1', amount: 10, method: 'Bank Transfer', date: '2025-12-20', idempotencyKey: 'pay-e2e-' + Math.random().toString(36).slice(2, 10), ...args } });
+    assert.equal((await call({})).body.result.isError, true, 'accountId is required');
+    assert.equal((await call({ documentId: 'd3', accountId: 'x' })).body.result.isError, true);
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

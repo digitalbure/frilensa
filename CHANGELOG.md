@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.85.0] - 2026-12-15
+
+### Added
+- Assistants with bookkeeping access can propose money received and bill payments from chat: `propose_payment` (a payment on a sent invoice, into a named money account, with the home-currency amount for foreign invoices, an optional existing Ledger line to link, and a saved, never sent, receipt), `propose_deposit` (one deposit paying several invoices) and `propose_bill_payment`. Each waits in "Waiting for your approval" and shows the invoice or bill and the money account before and after.
+- A payment or bill payment that looks like one already saved (same invoice or bill and amount, and the same reference or a date within 60 days) is refused and the assistant is told which one. Two identical requests waiting at once are refused too. The assistant can resend with `confirmDuplicate` only after you've said it isn't a duplicate; the approval card then flags it.
+- A proposal dated in 2025, which you've filed with FRCS, shows a red warning on the approval card and Approve only works after you tick the box.
+- Read tools for assistants: `list_accounts`, `list_ledger` (by date, account, amount, unlinked, no receipt) and `get_owner_account`, each naming the business it covers.
+- Every proposal now comes back with an `approveUrl` that opens that change on Home, so it can be approved from a phone.
+
 ## [4.84.0] - 2026-12-15
 
 ### Added
