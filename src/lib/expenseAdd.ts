@@ -1,5 +1,6 @@
 import type { CRMData, ExpenseRecord, StoredFile } from '../types';
 import { applyVendorDefault, withBusinessUse } from './expenseUse';
+import { PACK_CURRENCY, PACK_VAT_RATE } from './countryPack';
 
 // An expense an assistant adds (add_expense over the API or MCP). One pure builder, so the direct path and the
 // "ask me first" path (pending change `expense_add`) make exactly the same record.
@@ -19,8 +20,8 @@ export function buildAssistantExpense(data: CRMData, q: AssistantExpenseInput, o
   if (q.businessId && !data.businesses.some(b => b.id === q.businessId)) return bad(404, 'Business not found.');
   if (q.projectId && !(data.projects || []).some(p => p.id === q.projectId)) return bad(404, 'Project not found.');
   if (q.billToClientId && !data.clients.some(c => c.id === q.billToClientId)) return bad(404, 'Client not found.');
-  const home = data.userProfile.defaultCurrency || 'FJD';
-  const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
+  const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE);
   const vatAmount = q.vatAmount ?? (q.vatClaimable ? r2(q.amount * vatRate / (100 + vatRate)) : 0);
   if (vatAmount > q.amount) return bad(400, "vatAmount can't be more than the amount.");
   const fx = [q.originalCurrency, q.originalAmount, q.exchangeRate];

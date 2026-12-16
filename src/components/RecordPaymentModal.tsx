@@ -21,6 +21,7 @@ import { balanceDueOf, withPaymentTotals } from '../lib/documentPayments';
 import { previewPayment } from '../lib/paymentPreview';
 import Button from './ui/Button';
 import { formatMoney } from '../lib/format';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface RecordPaymentModalProps {
   isOpen: boolean;
@@ -64,7 +65,7 @@ const RecordPaymentForm: React.FC<RecordPaymentModalProps & { document: CRMDocum
   const simple = useSimple();
   useEffect(() => { setOpenDialog(`record:${document.id}`); return () => setOpenDialog(null); }, [document.id]);
 
-  const homeCurrency = data.userProfile.defaultCurrency || 'FJD';
+  const homeCurrency = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const docCurrency = document.currency || homeCurrency;
   const isForeignCurrency = docCurrency.toUpperCase() !== homeCurrency.toUpperCase();
 

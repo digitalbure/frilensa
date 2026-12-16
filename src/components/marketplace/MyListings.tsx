@@ -6,6 +6,7 @@ import ListingForm, { bodyFrom, draftFrom, type ListingDraft } from './ListingFo
 import { createListing, deleteListing, myMarketplace, priceLabel, updateListing, fjd, money, type MarketListing, type SentRequest } from '../../lib/marketplace';
 import { categoryName } from '../../lib/marketplaceTaxonomy';
 import { appConfirm } from '../../lib/appConfirm';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Waiting for review', cls: 'bg-amber-100 text-amber-800' },
@@ -122,7 +123,7 @@ export default function MyListings({ businesses }: { businesses: { id: string; n
               <p className="text-[11px] text-slate-500">{r.mode === 'buy' ? 'Offer' : r.mode === 'rent' ? 'Rental' : 'Booking'} · {r.providerName} · {new Date(r.createdAt).toLocaleDateString()}</p>
             </div>
             <div className="text-right shrink-0">
-              <p className="font-mono font-bold text-slate-800">{money(r.currency || 'FJD', r.estimate || 0)}</p>
+              <p className="font-mono font-bold text-slate-800">{money(r.currency || PACK_CURRENCY, r.estimate || 0)}</p>
               <p className="text-[10px] text-slate-500 capitalize">{String(r.status || 'new').replace(/_/g, ' ')}</p>
             </div>
           </div>

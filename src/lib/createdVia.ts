@@ -1,4 +1,5 @@
 import type { CRMData, CreatedVia } from '../types';
+import { PACK_TIME_ZONE } from './countryPack';
 
 // Who made a record, kept on the record itself: every record an assistant asked for and the owner approved (a payment, receipt,
 // expense, Ledger line, transfer, rate card item, attachment) carries `createdVia`. Stamped by the server when a pending change is
@@ -31,7 +32,7 @@ export function stampCreatedVia(before: CRMData, after: CRMData, via: CreatedVia
 const whenOf = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Pacific/Fiji' }).replace(' at ', ' ').replace(/(\d{4}),/, '$1').replace(/\s?(am|pm)/i, (_m, x) => ` ${x.toUpperCase()}`);
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: PACK_TIME_ZONE }).replace(' at ', ' ').replace(/(\d{4}),/, '$1').replace(/\s?(am|pm)/i, (_m, x) => ` ${x.toUpperCase()}`);
 };
 
 /** "Added by Claude, approved by Jone, 12 Dec 2026 6:40 PM". */

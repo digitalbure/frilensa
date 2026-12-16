@@ -4,6 +4,7 @@ import { getDocumentHomeValues } from './currencies';
 import { resolveAccount, type MoneyAccount } from './accounts';
 import { isBill } from './bills';
 import { businessUseOf, paidByOf, OWNER_ENTRY_LABEL } from './expenseUse';
+import { PACK_CURRENCY } from './countryPack';
 
 // A double-entry journal worked out from everything Frilensa records: invoices, receipts and credit notes,
 // payments, expenses and supplier bills, contractor tax, payroll, and payments to FRCS and FNPF. Nothing is
@@ -71,7 +72,7 @@ export interface Journal {
  * Every entry balances: debits equal credits.
  */
 export function buildJournal(data: CRMData, opts: { businessId?: string | null; asOf?: string } = {}): Journal {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const inBiz = (bid?: string) => !opts.businessId || !bid || bid === opts.businessId;
   const money = (data.bankAccounts || []).filter(a => !opts.businessId || !a.businessId || a.businessId === opts.businessId);
   const accounts = new Map<string, LedgerAccount>(FIXED.map(a => [a.code, a]));
@@ -244,7 +245,7 @@ export function buildJournal(data: CRMData, opts: { businessId?: string | null; 
     // A home-currency invoice has no exchange difference. If its payments are short of the invoice and no bank fee was
     // recorded on them, the rest was paid but isn't in any account yet (for example received personally): it waits as
     // "Money not assigned to an account" instead of being written off as a bank fee.
-    const homeCur = data.userProfile?.defaultCurrency || 'FJD';
+    const homeCur = data.userProfile?.defaultCurrency || PACK_CURRENCY;
     const feeRecorded = txs.some(t => (t.documentId || '').split(',').map(x => x.trim()).includes(d.id) && (t.bankFee || 0) > 0);
     if (left > 0 && (d.currency || homeCur) === homeCur && !feeRecorded) {
       push({ id: `unassigned:${d.id}`, date: day(d.paymentDate || d.issueDate), description: `Paid but not in an account: invoice ${d.documentNumber}`, source: { kind: 'adjustment', id: d.id, reference: d.documentNumber },

@@ -4,6 +4,7 @@ import type { RateCondition } from './rateConditions';
 import { filedReason, FILED_BEFORE } from './vatFilings';
 import { paymentsOf } from './documentPayments';
 import { computeVatReturn, type VatBasis } from './vatReturn';
+import { PACK_CURRENCY } from './countryPack';
 
 export { FILED_BEFORE };
 
@@ -107,7 +108,7 @@ export interface VatCodeReview {
  * basis) or dated before 2026 are left out and only counted. The owner reviews and confirms; nothing is changed until then.
  */
 export function vatCodeReview(data: Pick<CRMData, 'services' | 'userProfile' | 'businesses'> & { documents?: CRMDocument[]; clients?: CRMData['clients']; vatFilings?: CRMData['vatFilings'] }, businessId?: string | null): VatCodeReview {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const out: VatCodeProposal[] = [];
   let hiddenFiled = 0, hiddenBefore2026 = 0;
   for (const s of data.services || []) {

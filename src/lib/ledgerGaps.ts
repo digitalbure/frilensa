@@ -4,6 +4,7 @@ import { invoiceTreatment, isInvoicePaymentLine, paymentVatShare } from './vatTr
 import { convertCurrency } from './currencies';
 import { ledgerEntryFor } from './paymentEdits';
 import { EXTRA_KINDS, extraLine, type ExtraKind } from './extraMoney';
+import { PACK_CURRENCY } from './countryPack';
 
 // Paid invoices that never reached the Ledger (a status changed by hand, or an old import) are found here and can be
 // added with one press. Nothing is changed on its own: `findLedgerGaps` only reports, `addMissingLedgerEntries` adds.
@@ -57,7 +58,7 @@ function gapFor(data: CRMData, d: CRMDocument, byDoc?: Map<string, Transaction[]
   // A payment that points at its own Ledger line is covered by it, even when the line doesn't name the invoice (the payment-link check
   // and this one must agree). Its share counts as the payment's amount, which is what that line records.
   const have = new Set(linked.map(t => t.id));
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   for (const p of paymentsOf(d)) {
     if (!p.transactionId || have.has(p.transactionId) || p.amount <= 0) continue;
     const t = (data.transactions || []).find(x => x.id === p.transactionId);
@@ -81,7 +82,7 @@ export function findLedgerGaps(data: CRMData, businessId?: string | null): Ledge
     const g = gapFor(data, d, byDoc);
     if (!g) continue;
     const matches = paymentsOf(d).filter(p => !p.transactionId && p.amount > 0 && !ledgerEntryFor(data, d, p)).flatMap(p => findLedgerCandidates(data, d, p));
-    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD',
+    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY,
       paid: g.paid, inLedger: g.inLedger, missing: g.missing, payments: paymentsOf(d).length, matches });
   }
   return out;
@@ -89,7 +90,7 @@ export function findLedgerGaps(data: CRMData, businessId?: string | null): Ledge
 
 /** Adds the missing Ledger entries (one per payment that has none) for the given invoices, or for every gap found. */
 export function addMissingLedgerEntries(data: CRMData, only?: string[], opts: { addAnyway?: string[] } = {}): { data: CRMData; added: number; skippedForReview: number } {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   let transactions = data.transactions || [];
   let added = 0, skippedForReview = 0;
   const anyway = new Set(opts.addAnyway || []);
@@ -183,7 +184,7 @@ export function linkPaymentToLedger(data: CRMData, docId: string, paymentId: str
   if (tx.documentId && tx.documentId !== docId) return { data, error: 'That Ledger line is already linked to another invoice.' };
   if (tx.paymentId && tx.paymentId !== paymentId) return { data, error: 'That Ledger line is already linked to another payment.' };
   const documents = data.documents.map(d => d.id !== docId ? d : { ...d, payments: paymentsOf(d).map(x => x.id === paymentId ? { ...x, transactionId: txId, ledgered: true, amountHome: x.amountHome ?? tx.amount } : x) });
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const docCur = doc.currency || home;
   // A foreign-currency payment matched on what reached the account: keep the invoice-currency amount so the check compares like with like.
   const foreign = docCur !== home && tx.originalAmount === undefined ? { originalAmount: p.amount, currency: docCur } : {};
@@ -252,7 +253,7 @@ export interface HomeAmountDifference { docId: string; number: string; client?: 
 export function findHomeAmountDifferences(data: CRMData, businessId?: string | null): HomeAmountDifference[] {
   const out: HomeAmountDifference[] = [];
   const clientName = new Map((data.clients || []).map(c => [c.id, c.name]));
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   for (const d of data.documents || []) {
     if (d.type !== 'invoice' || !d.payments?.length) continue;
     if (businessId && d.businessId !== businessId) continue;
@@ -314,7 +315,7 @@ export function findLedgerMismatches(data: CRMData, businessId?: string | null):
     const diff = round2(inLedger - received);
     // Under by a whole payment is a gap, not a mismatch.
     if (Math.abs(diff) <= 0.01 || (diff < 0 && gapFor(data, d, byDoc))) continue;
-    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || 'FJD', received, inLedger, difference: diff, kind: diff > 0 ? 'over' : 'under' });
+    out.push({ docId: d.id, number: d.documentNumber, client: clientName.get(d.clientId), currency: d.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY, received, inLedger, difference: diff, kind: diff > 0 ? 'over' : 'under' });
   }
   return out;
 }
@@ -331,7 +332,7 @@ export type { ExtraKind };
 export function splitLedgerDifference(data: CRMData, docId: string, kind: ExtraKind = 'tip'): { data: CRMData; error?: string; difference?: number } {
   const doc = data.documents.find(d => d.id === docId);
   if (!doc || doc.type !== 'invoice') return { data, error: 'That invoice was not found.' };
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   if ((doc.currency || home) !== home) return { data, error: 'Split foreign-currency lines by hand: record the foreign amount and what arrived on the payment.' };
   const linked = (data.transactions || []).filter(t => ids(t).includes(doc.id) && t.category !== 'Provisional Tax Withheld');
   if (linked.length !== 1 || ids(linked[0]).length > 1) return { data, error: 'This works when exactly one Ledger line is linked to the invoice.' };
@@ -396,7 +397,7 @@ export interface MissingLinePreview { docId: string; txId: string; number: strin
 
 /** What `addMissingLedgerEntries` would add, line by line, without changing anything. Foreign lines made from the app's own rate are flagged as estimates. */
 export function previewMissingLedgerLines(data: CRMData): MissingLinePreview[] {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const before = new Set((data.transactions || []).map(t => t.id));
   const after = addMissingLedgerEntries(data).data;
   const docs = new Map(data.documents.map(d => [d.id, d]));

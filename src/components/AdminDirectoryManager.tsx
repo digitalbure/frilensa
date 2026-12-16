@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Building2, Calendar, Edit3, Eye, EyeOff, ShieldCheck, Trash2, X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { appConfirm } from '../lib/appConfirm';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface Listing {
   uid: string; businessId: string; name: string; category?: string; city?: string; directoryBio?: string; brandSlogan?: string;
@@ -119,7 +120,7 @@ export default function AdminDirectoryManager({ crmData, onUpdateCrmData, showTo
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-400 text-[11px]">
                     {l.city && <span>{l.city}</span>}
                     {l.category && <span>Category: <strong className="text-slate-300">{l.category}</strong></span>}
-                    {l.startingRate ? <span>From <strong className="font-mono text-slate-200">{formatMoney(l.startingRate, l.currency || 'FJD')}/{l.rateUnit || 'hr'}</strong></span> : null}
+                    {l.startingRate ? <span>From <strong className="font-mono text-slate-200">{formatMoney(l.startingRate, l.currency || PACK_CURRENCY)}/{l.rateUnit || 'hr'}</strong></span> : null}
                     {l.email && <span>{l.email}</span>}
                   </div>
                   {l.directoryBio && <p className="text-slate-400 text-[10.5px] line-clamp-1 italic">"{l.directoryBio}"</p>}

@@ -8,6 +8,7 @@ import { formatMoney } from '../lib/format';
 import { foreignText } from '../lib/figures';
 import { formatDate } from '../lib/format';
 import { plural } from '../lib/plural';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 /** Needs review: foreign payments whose exchange rate was never saved. Their amounts are estimates until confirmed. */
 export default function RateReviewCard({ data, today, onUpdateData, onOpenInvoice }: { data: CRMData; today: string; onUpdateData: (d: CRMData) => void; onOpenInvoice: (docId: string) => void }) {
@@ -15,7 +16,7 @@ export default function RateReviewCard({ data, today, onUpdateData, onOpenInvoic
   const quotes = useMemo(() => paidQuotes(data, data.activeBusinessId), [data]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   if (items.length === 0 && quotes.length === 0) return null;
 
   const confirm = (docId: string, paymentId: string) => {

@@ -2,6 +2,7 @@ import { CRMDocument, Business, Client, UserProfile } from '../types';
 import { tradingAsLine } from './businessName';
 import { adjustmentRows } from './documentAdjustments';
 import { chargeLabel } from './invoiceTotals';
+import { PACK_CURRENCY, PACK_VAT_RATE } from './countryPack';
 const escapeHtml = (v: string) => v.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
 
 function emailTotalsRow(label: string, value: string, colour: string) {
@@ -65,7 +66,7 @@ export function generateDocumentEmailHtml(payload: SendDocumentEmailPayload): { 
                        document.type === 'receipt' ? 'Official Receipt' :
                        document.type === 'credit_note' ? 'Credit Note' : 'Tax Invoice';
 
-  const docCurrency = document.type ? (document.currency || userProfile?.defaultCurrency || 'FJD') : 'FJD';
+  const docCurrency = document.type ? (document.currency || userProfile?.defaultCurrency || PACK_CURRENCY) : 'FJD';
   const totalFormatted = `${docCurrency} $${document.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
   
   const defaultSubject = document.type === 'receipt'
@@ -415,7 +416,7 @@ Sent using Frilensa (frilensa.com)
             `).join('') : `
               <tr>
                 <td style="font-size: 12.5px; color: #475569; padding-bottom: 6px;">
-                  Fiji VAT (${document.vatRate || 12.5}%):
+                  Fiji VAT (${document.vatRate || PACK_VAT_RATE}%):
                 </td>
                 <td style="text-align: right; font-family: monospace; font-weight: 600; color: #334155;">
                   ${docCurrency} $${(document.vatAmount || 0).toFixed(2)}

@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { kindInfo, type Resource } from '../lib/bookingEngine';
 import { addDays, type RentalQuote } from '../lib/marketplaceRental';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 // Public page for the Bookings module at /reserve/<slug> (and inside the website widget with ?embed=1).
 // Shows free and busy days only. The price is shown from the server's own quote, and checked again when sent.
@@ -123,7 +124,7 @@ export default function ReservePageView({ slug, embed, host }: { slug: string; e
     } catch (err: any) { setFormError(err.message); } finally { setBusy(false); }
   };
 
-  const money = (n: number) => fmt(info?.currency || 'FJD', n);
+  const money = (n: number) => fmt(info?.currency || PACK_CURRENCY, n);
   const brand = '#0284c7';
   if (error) return <div className="min-h-screen bg-slate-50 grid place-items-center p-6"><p className="text-sm text-slate-600 max-w-sm text-center flex gap-2"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p></div>;
   if (!info) return <div className="min-h-screen bg-slate-50 grid place-items-center text-sm text-slate-400">Loading…</div>;

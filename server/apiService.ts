@@ -26,6 +26,7 @@ import { linkPaymentToLedger } from "../src/lib/ledgerGaps";
 import { changeProblems, cleanLocks } from "../src/lib/periodLocks";
 import { ownFile, markAttached, parseUpload, storeFile, FileError, UNATTACHED_DAYS } from "./files";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
+import { PACK_CURRENCY, PACK_VAT_RATE } from "../src/lib/countryPack";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
 // behave the same. Reads return trimmed public shapes, never portal tokens, PINs or attachments.
@@ -48,7 +49,7 @@ async function load(uid: string): Promise<CRMData> {
   return ws.data;
 }
 
-const homeCurrency = (data: CRMData) => data.userProfile.defaultCurrency || "FJD";
+const homeCurrency = (data: CRMData) => data.userProfile.defaultCurrency || PACK_CURRENCY;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
 
@@ -312,7 +313,7 @@ export async function getAccount(uid: string) {
     name: data.userProfile.name || null,
     email: data.userProfile.email || null,
     homeCurrency: homeCurrency(data),
-    vatRate: data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5),
+    vatRate: data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE),
     activeBusinessId: data.activeBusinessId || null,
     businesses: data.businesses.map(businessView)
   };
@@ -549,7 +550,7 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
   if (q.type === "invoice") await checkLimit(uid, "invoices");
   // A document in another currency is a plan feature (once paid plans are on).
   if (q.currency) {
-    const home = (await readWorkspace(uid))?.data.userProfile.defaultCurrency || "FJD";
+    const home = (await readWorkspace(uid))?.data.userProfile.defaultCurrency || PACK_CURRENCY;
     const problem = q.currency !== home ? await serverFeatureProblem(uid, "allowMultiCurrency") : null;
     if (problem) throw new ApiError(402, problem);
   }
@@ -591,7 +592,7 @@ export async function createDraftDocument(uid: string, keyName: string, input: u
       ...reimbursementLines(billable, { markupPercent: q.markupPercent || 0, chargeVat: Boolean(q.chargeVatOnExpenses) })
     ];
     const { subtotal, vatBase } = lineTotals(items);
-    const vatRate = q.vatRate ?? (data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5));
+    const vatRate = q.vatRate ?? (data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE));
     const vatAmount = round2(vatBase * vatRate / 100);
     const now = new Date().toISOString();
     const defaults = documentDefaults(business, q.type, issueDate);

@@ -27,6 +27,7 @@ import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
 import { formatMoney, formatAmount, formatDate } from '../lib/format';
 import { describeCreatedVia } from '../lib/createdVia';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface ProfitLossOverviewProps {
   data: CRMData;
@@ -54,7 +55,7 @@ export default function ProfitLossOverview({
   const [showPrintModal, setShowPrintModal] = useState<boolean>(false);
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
 
   const periodState = usePeriod(activeBusiness);
   const today = periodState.today;
@@ -113,7 +114,7 @@ export default function ProfitLossOverview({
   dataRef.current = data;
   const handleDeleteExpense = async (id: string) => {
     const target = (data.expenses || []).find(e => e.id === id);
-    const label = target ? describeExpense(target, data.userProfile?.defaultCurrency || 'FJD') : 'this expense';
+    const label = target ? describeExpense(target, data.userProfile?.defaultCurrency || PACK_CURRENCY) : 'this expense';
     const question = target?.bill?.payments?.length
       ? `Delete the bill ${label} and the payments recorded against it? You can undo it for a few seconds afterwards.`
       : `Delete ${label}? You can undo it for a few seconds afterwards.`;

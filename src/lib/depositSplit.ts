@@ -1,6 +1,7 @@
 import type { CRMData } from '../types';
 import { balanceDueOf, round2, TOLERANCE, withPaymentTotals } from './documentPayments';
 import { recordPayment } from './payments';
+import { PACK_CURRENCY } from './countryPack';
 
 // One bank deposit that paid several invoices (some possibly in a foreign currency). The FJD that reached the account
 // is shared out by the invoices' amounts at the bank's ACTUAL rate: home-currency invoices count at face value, and what
@@ -22,7 +23,7 @@ export interface DepositPlan { parts: DepositPart[]; rate: number | null; foreig
 
 export function planDeposit(data: CRMData, input: DepositInput): DepositPlan {
   const fail = (error: string): DepositPlan => ({ parts: [], rate: null, foreignCurrency: null, error });
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const received = round2(Number(input.receivedHome));
   if (!Number.isFinite(received) || received <= 0) return fail('Enter what reached the account.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date || '')) return fail('Pick the date of the deposit.');
@@ -80,8 +81,8 @@ export function applyDeposit(data: CRMData, input: DepositInput): { data: CRMDat
   for (const part of plan.parts) {
     const r = recordPayment(cur, part.documentId, {
       amount: part.amount, date: input.date, method: input.method, reference: input.reference,
-      notes: `Part of one deposit of ${data.userProfile?.defaultCurrency || 'FJD'} ${total.toFixed(2)} that paid ${plan.parts.length} invoices`,
-      paidAmountHome: part.home, netReceivedHome: part.home, exchangeRate: part.currency === (data.userProfile?.defaultCurrency || 'FJD') ? undefined : part.rate,
+      notes: `Part of one deposit of ${data.userProfile?.defaultCurrency || PACK_CURRENCY} ${total.toFixed(2)} that paid ${plan.parts.length} invoices`,
+      paidAmountHome: part.home, netReceivedHome: part.home, exchangeRate: part.currency === (data.userProfile?.defaultCurrency || PACK_CURRENCY) ? undefined : part.rate,
       accountId: input.accountId, autoLogTransaction: true
     });
     if (r.error) return { data, plan, error: `${part.number}: ${r.error}` };

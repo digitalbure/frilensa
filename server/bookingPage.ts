@@ -8,6 +8,7 @@ import { businessEmailBrand, notifyEmail, later } from "./notify";
 import { bookingFormWithAvailability, checkDate, saveBookingRequest } from "./bookings";
 import { bookableServices, bookingQuestions, checkBooking, BookingError } from "../src/lib/bookings";
 import { formatMoney } from "../src/lib/payNow";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Hosted booking page (/book/<slug>) and the website widget that opens it in an overlay
 // (/embed/booking.js). Both are public, so they carry spam guards: IP limits, a honeypot field,
@@ -120,7 +121,7 @@ export function createPublicBookingRouter() {
     const { uid, data, business } = found;
     let checked;
     try {
-      const base = data.userProfile.defaultCurrency || "FJD";
+      const base = data.userProfile.defaultCurrency || PACK_CURRENCY;
       checked = checkBooking(bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0), bookingQuestions(business), {
         items: Array.isArray(body.items) ? body.items : [],
         answers: Array.isArray(body.answers) ? body.answers : [],

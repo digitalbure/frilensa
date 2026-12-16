@@ -12,6 +12,7 @@ import { tradingAsLine } from '../lib/businessName';
 import { adjustmentRows } from '../lib/documentAdjustments';
 import { chargeLabel } from '../lib/invoiceTotals';
 import { LegalLinks } from './LegalPage';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface PublicDocumentViewProps {
   /** Share token from /?doc=…, or null for a link from an older version that can't be opened. */
@@ -78,7 +79,7 @@ export default function PublicDocumentView({ token, onOpenClientSignIn }: Public
   }
 
   const { document: d, business, client } = data;
-  const currency = d.currency || 'FJD';
+  const currency = d.currency || PACK_CURRENCY;
   const brand = business.colorTheme || '#0284c7';
   const paidSoFar = d.status === 'paid' ? d.total : (d.partiallyPaidAmount || 0);
   const balance = Math.max(0, d.total - paidSoFar);

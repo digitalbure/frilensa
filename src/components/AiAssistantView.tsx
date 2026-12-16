@@ -20,6 +20,7 @@ import {
   AiMemoryItem,
   AiProposal
 } from '../types';
+import { PACK_VAT_RATE } from '../lib/countryPack';
 
 interface AiAssistantViewProps {
   data: CRMData;
@@ -425,7 +426,7 @@ I never send anything to clients or record payments. You do that in Frilensa.`,
           type: activeBusiness?.type,
           tin: activeBusiness?.tin,
           address: activeBusiness?.address,
-          defaultVatRate: data.userProfile.defaultVatRate ?? 12.5
+          defaultVatRate: data.userProfile.defaultVatRate ?? PACK_VAT_RATE
         },
         summaryContext
       };

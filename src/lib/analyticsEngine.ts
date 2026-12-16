@@ -3,6 +3,7 @@
 // usage records added up into one rollup. Names and counts only: nothing here holds what anyone typed.
 
 import { USE_CASES, GOALS, FEATURES, HEARD_FROM } from "./focusProfile";
+import { PACK_TIME_ZONE } from './countryPack';
 
 /** What the platform knows about one person. Dates are YYYY-MM-DD (Fiji time); "" means not yet. */
 export interface UserFacts {
@@ -29,7 +30,7 @@ export interface SetupFacts { status: "done" | "skipped"; mode: "focused" | "ful
 export const ACTIVE_DAYS_KEPT = 90;
 
 /** A date as YYYY-MM-DD in Fiji, where the platform's days are counted. */
-export const fijiDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Fiji", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+export const fijiDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: PACK_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 export const addDays = (date: string, n: number) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);

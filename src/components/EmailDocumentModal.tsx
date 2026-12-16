@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { CRMDocument, Business, Client, UserProfile } from '../types';
 import { sendDocumentEmail, getEmailServiceConfig, EmailServiceConfig, EmailSendResult } from '../lib/emailService';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface EmailDocumentModalProps {
   isOpen: boolean;
@@ -133,7 +134,7 @@ export default function EmailDocumentModal({
                   Email {docTypeLabel} #{document.documentNumber}
                 </h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
+                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || PACK_CURRENCY)}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -353,7 +354,7 @@ export default function EmailDocumentModal({
                     Total due
                   </span>
                   <span className="font-mono font-black text-sky-700 text-sm">
-                    {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
+                    {formatMoney(document.total, document.currency || userProfile.defaultCurrency || PACK_CURRENCY)}
                   </span>
                 </div>
               </div>
@@ -410,7 +411,7 @@ export default function EmailDocumentModal({
           `).join('')}
           <tr style="font-size: 14px; font-weight: bold; border-top: 2px solid #cbd5e1;">
             <td colspan="2">Total</td>
-            <td style="text-align:right; color:${business.colorTheme || '#0284c7'}">${document.currency || 'FJD'} $${document.total.toFixed(2)}</td>
+            <td style="text-align:right; color:${business.colorTheme || '#0284c7'}">${document.currency || PACK_CURRENCY} $${document.total.toFixed(2)}</td>
           </tr>
         </tbody>
       </table>

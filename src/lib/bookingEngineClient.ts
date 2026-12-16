@@ -2,6 +2,7 @@ import type { EngineBooking, EngineFeatures, Resource } from './bookingEngine';
 import type { Week } from './bookingEngine';
 import type { EngineReport } from './bookingReport';
 import { sharedWorkspace } from './db';
+import { PACK_TIME_ZONE } from './countryPack';
 
 // The Bookings module as the app sees it: calls to /api/engine (which checks everything again on the server).
 
@@ -64,5 +65,5 @@ export const engine = {
   removeBlock: (id: string) => call<{ ok: true }>(`/bookings/${encodeURIComponent(id)}`, 'DELETE')
 };
 
-export const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Fiji', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: PACK_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const newPlaceId = () => `p${Math.random().toString(36).slice(2, 8)}`;

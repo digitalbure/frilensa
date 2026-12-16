@@ -7,12 +7,13 @@ import { KINDS, type Kind } from '../lib/catalogue';
 import { applyImport, applyMigration, mergeRules, migrationProposals, planImport, ruleFor, type ImportRow, type KindRule } from '../lib/catalogueMigration';
 import { formatMoney } from '../lib/format';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface Row { id: string; name: string; sub: string; kind: Kind; category: string; reason: string; on: boolean; remember: boolean; suggested: Kind; note?: string }
 
 export default function CatalogueReviewModal({ data, mode, onClose, onUpdateData }: { data: CRMData; mode: 'migrate' | 'import'; onClose: () => void; onUpdateData: (d: CRMData) => void }) {
   const rules: KindRule[] = data.userProfile?.catalogueRules || [];
-  const currency = data.userProfile?.defaultCurrency || 'FJD';
+  const currency = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [imported, setImported] = useState<ImportRow[] | null>(null);

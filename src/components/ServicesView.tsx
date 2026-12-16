@@ -26,6 +26,7 @@ import BulkRateAdjustModal from './BulkRateAdjustModal';
 import { RateConditionsManager, ConditionRatesEditor } from './RateConditionsEditor';
 import { cleanConditionRates, partsLabel, type ConditionRate, type RateCondition } from '../lib/rateConditions';
 import { appConfirm } from '../lib/appConfirm';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface ServicesViewProps {
   data: CRMData;
@@ -77,7 +78,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [review, setReview] = useState<'migrate' | 'import' | null>(null);
   const [vatReview, setVatReview] = useState(false);
   const [starterOpen, setStarterOpen] = useState(false);
-  const starterReady = useMemo(() => starterProposals(data.services, data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0], data.userProfile.defaultCurrency || 'FJD', data.userProfile.defaultVatRate ?? 12.5, i => `s${i}`).filter(p => p.pkg).length, [data]);
+  const starterReady = useMemo(() => starterProposals(data.services, data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0], data.userProfile.defaultCurrency || PACK_CURRENCY, data.userProfile.defaultVatRate ?? PACK_VAT_RATE, i => `s${i}`).filter(p => p.pkg).length, [data]);
   const vatToReview = useMemo(() => vatCodeProposals(data, data.activeBusinessId).length, [data]);
   const unsorted = useMemo(() => migrationProposals(data.services, data.userProfile?.catalogueRules || []).length, [data.services, data.userProfile?.catalogueRules]);
   const [showBulkAdjustModal, setShowBulkAdjustModal] = useState(false);
@@ -129,13 +130,13 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const [conditionsFor, setConditionsFor] = useState<string | null>(null);
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
+  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || PACK_CURRENCY);
   const sym = currencyConfig.symbol;
   const money = (n: number) => `${sym} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // An item priced in another currency ("Rate is in") shows that currency, never the home one.
   const symOf = (srv: { currency?: string }) => (srv.currency && srv.currency !== currencyConfig.code ? `${srv.currency} ` : sym);
   const moneyOf = (srv: { currency?: string }, n: number) => `${symOf(srv).trim()} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const baseCurrency = data.userProfile.defaultCurrency || 'FJD';
+  const baseCurrency = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const conditionsOf = (bizId?: string) => (data.businesses.find(b => b.id === bizId) || activeBusiness)?.rateConditions || [];
   const activeConditions = conditionsOf(activeBusiness?.id);
 
@@ -300,7 +301,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
       name: name.trim(),
       sku: sku.trim() || undefined,
       description: description.trim(),
-      rate: kind === 'package' && pkgPricing === 'fixed' && (pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))?.price || 0) > 0 ? pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))!.price : kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5) : Number(rate),
+      rate: kind === 'package' && pkgPricing === 'fixed' && (pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))?.price || 0) > 0 ? pkgPrices.find(p => p.currency === (rateCurrency || currencyConfig.code))!.price : kind === 'package' && pkgItems.length ? packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? PACK_VAT_RATE) : Number(rate),
       packageItems: kind === 'package' && pkgItems.length ? pkgItems.filter(p => p.quantity > 0) : undefined,
       packagePricing: kind === 'package' && pkgPricing === 'fixed' ? 'fixed' as const : undefined,
       packagePrices: kind === 'package' && pkgPricing === 'fixed' ? pkgPrices.filter(p => p.price > 0) : undefined,
@@ -1281,7 +1282,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                           </div>
                         )}
                       </div>
-                      {pkgItems.length > 0 && <p className="text-xs text-slate-600 mt-1" data-testid="package-total">Comes to {formatMoney(packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? 12.5), currencyConfig.code)} before VAT.</p>}
+                      {pkgItems.length > 0 && <p className="text-xs text-slate-600 mt-1" data-testid="package-total">Comes to {formatMoney(packageSubtotal({ name, packageItems: pkgItems } as ProductService, data.services, data.userProfile.defaultVatRate ?? PACK_VAT_RATE), currencyConfig.code)} before VAT.</p>}
                     </div>
                   )}
 
@@ -1476,7 +1477,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                     <label className="block w-full">
                       <span className={labelClass}>VAT code</span>
                       <select data-testid="service-vat-code" value={isTaxable ? 'standard' : (svcVatCode === 'standard' ? 'zero_rated' : svcVatCode)} onChange={(e) => pickVatCode(e.target.value as VatCode)} className={inputClass}>
-                        {VAT_CODES.map(v => <option key={v} value={v}>{v === 'standard' ? `Standard (${data.userProfile.defaultVatRate ?? 12.5}%)` : VAT_CODE_LABEL[v]}</option>)}
+                        {VAT_CODES.map(v => <option key={v} value={v}>{v === 'standard' ? `Standard (${data.userProfile.defaultVatRate ?? PACK_VAT_RATE}%)` : VAT_CODE_LABEL[v]}</option>)}
                       </select>
                     </label>
                   </div>

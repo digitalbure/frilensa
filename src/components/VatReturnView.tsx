@@ -12,6 +12,7 @@ import Card from './ui/Card';
 import Button from './ui/Button';
 import { formatMoney, formatAmount, formatDate } from '../lib/format';
 import { documentsCsv, lineItemsCsv, expensesCsv, clientsCsv, transactionsCsv, vatReturnCsv, downloadCsv } from '../lib/exports';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 type PeriodKind = 'this_month' | 'last_month' | 'this_quarter' | 'last_quarter' | 'this_half' | 'last_half' | 'this_year' | 'last_year' | 'custom';
 
@@ -50,14 +51,14 @@ export default function VatReturnView({ data, onUpdateData }: { data: CRMData; o
     [data, period.from, period.to, basis, businessId, validPeriod]
   );
 
-  const money = (n: number) => formatMoney(n, vat?.currency || 'FJD');
+  const money = (n: number) => formatMoney(n, vat?.currency || PACK_CURRENCY);
   const businessName = businessId ? data.businesses.find(b => b.id === businessId)?.name || '' : 'All businesses';
   const netFigure = useMemo(() => (validPeriod ? vatReturnNet({ data, businessId: businessId || null, period: { from: period.from, to: period.to }, today }, basis) : null), [data, businessId, period.from, period.to, basis, validPeriod, today]);
   const fileStem = `${(businessId ? businessName : 'all').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${period.from}-to-${period.to}`;
   const range = { from: period.from, to: period.to, businessId: businessId || null };
 
   // On-screen figures: same format as every other screen, negatives in brackets, never "-0.00".
-  const show = (n: number) => formatMoney(Math.abs(n) < 0.005 ? 0 : n, vat?.currency || 'FJD', { brackets: true });
+  const show = (n: number) => formatMoney(Math.abs(n) < 0.005 ? 0 : n, vat?.currency || PACK_CURRENCY, { brackets: true });
   const rows = vat ? [
     { label: 'Standard-rated sales (excl. VAT)', amount: vat.sales.standardRated },
     { label: 'Zero-rated sales (0%)', amount: vat.sales.zeroRated },

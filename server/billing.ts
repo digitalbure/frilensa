@@ -14,6 +14,7 @@ import {
   type BillingCycle, type BillingSettings, type LimitKind, type PayMethod, type Subscription
 } from "../src/lib/billing";
 import type { PlanTier } from "../src/types";
+import { PACK_CURRENCY, PACK_TIME_ZONE } from "../src/lib/countryPack";
 
 // Paid plans (see src/lib/billing.ts). Server-only collections (firestore.rules deny browser access):
 //   subscriptions/{uid}             the plan someone has paid for (or was given)
@@ -31,7 +32,7 @@ const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (re
   if (err instanceof BillingError) return res.status(err.status).json({ error: err.message });
   next(err);
 });
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Fiji", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: PACK_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const month = () => today().slice(0, 7);
 const adminEmails = () => String(process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
 const PLAN_NAMES: Record<string, string> = { free: "Free", pro: "Pro", premium: "Premium" };
@@ -115,7 +116,7 @@ export async function issueReceipt(paymentId: string, paidUntil: string) {
       number: receiptNumber(year, n), issuedAt: new Date().toISOString(), taxInvoice: seller.vatRegistered, seller,
       customer: { email: pay.email || "", name },
       line: `Frilensa ${pay.planName} plan, ${pay.cycle === "annual" ? "1 year" : "1 month"} (paid until ${paidUntil})`,
-      amount: pay.amount, currency: pay.currency || "FJD", vat: seller.vatRegistered ? vatIncluded(pay.amount, seller.vatRate) : 0,
+      amount: pay.amount, currency: pay.currency || PACK_CURRENCY, vat: seller.vatRegistered ? vatIncluded(pay.amount, seller.vatRate) : 0,
       method: pay.method, reference: pay.method === "paypal" ? `${pay.reference}${pay.charged ? ` (${pay.chargedCurrency} ${Number(pay.charged).toFixed(2)})` : ""}` : pay.reference,
       periodEnd: paidUntil
     };

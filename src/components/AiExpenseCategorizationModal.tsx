@@ -6,6 +6,7 @@ import {
   ChevronRight, Building2, Wrench, Film, Code, Scale, HardHat
 } from 'lucide-react';
 import { CRMData, ExpenseRecord, Transaction } from '../types';
+import { PACK_VAT_RATE } from '../lib/countryPack';
 
 interface AiExpenseCategorizationModalProps {
   isOpen: boolean;
@@ -56,7 +57,7 @@ export default function AiExpenseCategorizationModal({
     applied: boolean;
   }>>([]);
 
-  const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
 
   // Preset example queries across multi-industry services
   const examplePresets = [

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { addMissingLedgerEntries, previewMissingLedgerLines } from '../lib/ledgerGaps';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -10,7 +11,7 @@ const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 
 export default function AddLedgerLinesModal({ data, onUpdateData, onClose }: { data: CRMData; onUpdateData: (d: CRMData) => void; onClose: () => void }) {
   const lines = useMemo(() => previewMissingLedgerLines(data), [data]);
   const [off, setOff] = useState<Set<string>>(new Set());
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const chosen = lines.filter(l => !off.has(l.txId));
   const toggle = (id: string) => setOff(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const apply = () => {

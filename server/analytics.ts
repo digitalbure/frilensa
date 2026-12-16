@@ -7,6 +7,7 @@ import { listWorkspaceSummaries } from "./workspace";
 import { plansFor } from "./billing";
 import { ACTIVITY, FACTS, DAILY, allAccounts, buildRollup, factsFrom, noteSeen, purgeOldRollups, rebuildAnalytics, trimActiveDays } from "./analyticsFacts";
 import { addDays, buildAttribution, buildCohorts, buildFunnel, buildSetupReport, fijiDate, sumRollups, weekStart, type DayRollup, type UserFacts } from "../src/lib/analyticsEngine";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Analytics for platform admins (Admin → Analytics), and the app's usage events behind them.
 // - The app sends which screens and actions people use (names only, never what they typed). They're kept as
@@ -161,7 +162,7 @@ export async function buildReport(days: number) {
     if (d.type !== "invoice") continue;
     inc(byStatus, d.status || "draft");
     if (d.status === "draft" || d.status === "cancelled") continue;
-    const cur = d.currency || "FJD";
+    const cur = d.currency || PACK_CURRENCY;
     const m = (money[cur] ||= { invoiced: 0, paid: 0, outstanding: 0, count: 0 });
     const total = Number(d.total) || 0;
     const paid = d.status === "paid" ? total : Math.min(total, Number(d.amountPaid) || 0);
@@ -272,11 +273,11 @@ export async function exportDataset(dataset: string, days: number): Promise<{ cs
     return { csv: toCsv(rows, ["user", "date", "device", "app_version", "events", "screens", "actions"]), rows: rows.length };
   }
   if (dataset === "documents") {
-    const rows = (await inRange("documents", "issueDate", from, today, 50000)).map((d: any) => ({ user: anonId(d.consultantId), type: d.type, status: d.status, currency: d.currency || "FJD", total: Number(d.total) || 0, vat: Number(d.vatAmount) || 0, lines: Array.isArray(d.items) ? d.items.length : 0, issue_month: String(d.issueDate).slice(0, 7) }));
+    const rows = (await inRange("documents", "issueDate", from, today, 50000)).map((d: any) => ({ user: anonId(d.consultantId), type: d.type, status: d.status, currency: d.currency || PACK_CURRENCY, total: Number(d.total) || 0, vat: Number(d.vatAmount) || 0, lines: Array.isArray(d.items) ? d.items.length : 0, issue_month: String(d.issueDate).slice(0, 7) }));
     return { csv: toCsv(rows, ["user", "type", "status", "currency", "total", "vat", "lines", "issue_month"]), rows: rows.length };
   }
   if (dataset === "bookings") {
-    const rows = (await inRange("quote_requests", "createdAt", from, today, 50000)).map((r: any) => ({ business: anonId(r.uid), channel: r.channel || "rate_card", created: String(r.createdAt).slice(0, 10), currency: r.currency || "FJD", estimate: Number(r.estimate) || 0, items: Array.isArray(r.items) ? r.items.length : 0, stage: r.lastStage || r.status, quoted: !!r.documentId }));
+    const rows = (await inRange("quote_requests", "createdAt", from, today, 50000)).map((r: any) => ({ business: anonId(r.uid), channel: r.channel || "rate_card", created: String(r.createdAt).slice(0, 10), currency: r.currency || PACK_CURRENCY, estimate: Number(r.estimate) || 0, items: Array.isArray(r.items) ? r.items.length : 0, stage: r.lastStage || r.status, quoted: !!r.documentId }));
     return { csv: toCsv(rows, ["business", "channel", "created", "currency", "estimate", "items", "stage", "quoted"]), rows: rows.length };
   }
   if (dataset === "listings") {

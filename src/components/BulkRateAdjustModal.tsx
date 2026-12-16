@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { X, TrendingUp, Check, ArrowRight } from 'lucide-react';
 import { CRMData, ProductService } from '../types';
 import { getCurrencyConfig } from '../lib/currencies';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface BulkRateAdjustModalProps {
   data: CRMData;
@@ -20,7 +21,7 @@ export default function BulkRateAdjustModal({ data, onUpdateData, onClose }: Bul
   const [includeTierRates, setIncludeTierRates] = useState<boolean>(true);
   const [roundingRule, setRoundingRule] = useState<'none' | 'nearest_5' | 'nearest_10' | 'two_decimals'>('two_decimals');
 
-  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
+  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || PACK_CURRENCY);
   const sym = currencyConfig.symbol;
 
   // Only the active business's items are shown or changed; other businesses' items are left as they are

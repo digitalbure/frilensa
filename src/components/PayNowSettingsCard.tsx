@@ -3,6 +3,7 @@ import { CreditCard } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import { DEFAULT_PAYPAL_CURRENCY, PAYPAL_CHARGE_CURRENCIES, currencyName, homeRate, manualPayMethods } from '../lib/payNow';
 import { appConfirm } from '../lib/appConfirm';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface PayNowSettingsCardProps {
   data: CRMData;
@@ -34,7 +35,7 @@ export default function PayNowSettingsCard({ data, onUpdateData }: PayNowSetting
   if (!business) return null;
   const pay = business.payNow || {};
   const manual = manualPayMethods(business);
-  const home = data.userProfile.defaultCurrency || 'FJD';
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const chargeCurrency = pay.paypalCurrency && PAYPAL_CHARGE_CURRENCIES.includes(pay.paypalCurrency) ? pay.paypalCurrency : DEFAULT_PAYPAL_CURRENCY;
 
   const update = (patch: Partial<NonNullable<Business['payNow']>>) => onUpdateData({

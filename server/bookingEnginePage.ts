@@ -14,6 +14,7 @@ import { dayCells, slotsOn, unitsFree, quoteBooking, kindInfo, type EngineBookin
 import { addDays, isDate } from "../src/lib/marketplaceRental";
 import { fijiDay } from "../src/lib/marketingSchedule";
 import { formatMoney } from "../src/lib/payNow";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // The public booking page for the Bookings module (/reserve/<slug>) and the owner's settings for it.
 // Public routes show free/busy only (never other customers), keep the same spam guards as the service booking
@@ -96,7 +97,7 @@ export function createPublicReserveRouter() {
     const business = await businessFor(found.uid, found.page);
     res.setHeader("Cache-Control", "no-store");
     res.json({
-      currency: business?.currency || "FJD", name: found.page.name, intro: found.page.intro, address: found.profile.address || "", places: found.profile.places || [], today: fijiDay(),
+      currency: business?.currency || PACK_CURRENCY, name: found.page.name, intro: found.page.intro, address: found.profile.address || "", places: found.profile.places || [], today: fijiDay(),
       resources: resources.map(r => ({ ...publicResource(r), instant: r.instant && features.instant })),
       formToken: formToken(found.page.slug), turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null
     });
@@ -171,7 +172,7 @@ export function createPublicReserveRouter() {
     await getAdminDb().collection(BOOKINGS).doc(`${uid}_${booking.id}`).update({ manageHash: sha(manage), manageReq: req2 });
     const business = await businessFor(uid, page);
     const ref = refOf(booking.id);
-    const money = (n: number) => formatMoney(business?.currency || "FJD", n);
+    const money = (n: number) => formatMoney(business?.currency || PACK_CURRENCY, n);
     const when = booking.from === booking.to ? booking.from : `${booking.from} to ${booking.to}`;
     if (page.ackEmail) {
       later(notifyEmail(email, {
@@ -218,7 +219,7 @@ export function createPublicReserveRouter() {
   router.get("/:slug/manage/:token", manageLimit, handler(async (req, res) => {
     const m = await managed(String(req.params.slug), String(req.params.token));
     res.setHeader("Cache-Control", "no-store");
-    res.json({ booking: manageView(m.b, m.r, (await businessFor(m.uid, m.page))?.currency || "FJD", fijiDay()), name: m.page.name });
+    res.json({ booking: manageView(m.b, m.r, (await businessFor(m.uid, m.page))?.currency || PACK_CURRENCY, fijiDay()), name: m.page.name });
   }));
 
   router.post("/:slug/manage/:token/cancel", manageLimit, handler(async (req, res) => {
@@ -245,7 +246,7 @@ export function createPublicReserveRouter() {
     if (taken) throw new PageError(409, taken);
     const changeRequest = { from: next.from, to: next.to, ...(m.r.mode === "slot" ? { startTime: next.pickupTime, endTime: quote.returnTime } : {}), quantity: quote.quantity, total: quote.total, createdAt: new Date().toISOString() };
     await m.ref.update({ booking: { ...m.b, changeRequest }, changeReq: next });
-    const cur = (await businessFor(m.uid, m.page))?.currency || "FJD";
+    const cur = (await businessFor(m.uid, m.page))?.currency || PACK_CURRENCY;
     const money = (n: number) => formatMoney(cur, n);
     later(notifyConsultant(m.uid, { subject: `Change requested: ${m.r.name}`, heading: "A customer asked to change their booking", lines: [`${m.b.customer?.name || "A customer"} would like ${m.r.name} on ${next.from === next.to ? next.from : `${next.from} to ${next.to}`} instead of ${m.b.from === m.b.to ? m.b.from : `${m.b.from} to ${m.b.to}`}.`, `New price ${money(quote.total)} (was ${money(m.b.total ?? 0)}).`, "Open Bookings to approve or decline."], actionLabel: "Open Bookings", actionPath: "/?tab=bookings" }));
     res.json({ ok: true });

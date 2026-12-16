@@ -12,6 +12,7 @@ import {
 } from "../src/lib/bookingEngine";
 import { addDays, isDate } from "../src/lib/marketplaceRental";
 import { fijiDay } from "../src/lib/marketingSchedule";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // The Bookings module's owner routes (/api/engine): what a business lets people book, and its calendar.
 // Resources and bookings live in server-only collections (docs/BOOKING_MODULE.md). Every route needs the module
@@ -180,7 +181,7 @@ export function createEngineRouter() {
     const ws = await readWorkspaceLists(uid, ["businesses"]);
     const biz = ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
     res.json({
-      currency: biz?.currency || ws?.data.userProfile?.defaultCurrency || "FJD",
+      currency: biz?.currency || ws?.data.userProfile?.defaultCurrency || PACK_CURRENCY,
       profile: profileSnap.exists ? profileSnap.data() : null, resources, bookings, from, to, today: fijiDay(),
       plan: allow.plan, features: allow.features, limits: allow.limits, used: { resources: resources.length, bookingsThisMonth: used }
     });

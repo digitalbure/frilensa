@@ -2,11 +2,12 @@ import { useMemo } from 'react';
 import type { CRMData } from '../types';
 import { whoOwesMe, taxOwed, monthInOut } from '../lib/simpleHome';
 import { formatCurrencyAmount } from '../lib/currencies';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 /** Simple mode Home: who owes me, what I owe FRCS, and what came in and went out this month. */
 export default function SimpleHomeCard({ data, today, onOpen }: { data: CRMData; today: string; onOpen: (tab: 'billing' | 'services') => void }) {
   const biz = data.activeBusinessId;
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const owed = useMemo(() => whoOwesMe(data, biz), [data, biz]);
   const tax = useMemo(() => taxOwed(data, biz, today), [data, biz, today]);
   const month = useMemo(() => monthInOut(data, biz, today), [data, biz, today]);

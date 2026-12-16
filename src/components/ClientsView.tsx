@@ -22,6 +22,7 @@ import ClientShareModal from './clients/ClientShareModal';
 import ClientDetailDrawer from './clients/ClientDetailDrawer';
 import { sumHomeTotals } from '../lib/currencies';
 import { appConfirm } from '../lib/appConfirm';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface ClientsViewProps {
   data: CRMData;
@@ -50,7 +51,7 @@ export default function ClientsView({ data, onUpdateData, onNavigateToTab, launc
   const [generatingLinkId, setGeneratingLinkId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ title: string; subtitle?: string; link?: string } | null>(null);
 
-  const defaultCurrency = data.userProfile?.defaultCurrency || 'FJD';
+  const defaultCurrency = data.userProfile?.defaultCurrency || PACK_CURRENCY;
 
   const copyToClipboardFallback = (text: string): boolean => {
     try {

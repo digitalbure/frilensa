@@ -3,6 +3,7 @@
 // The server (server/marketingPosting.ts) stores the items and sends them; nothing here talks to Facebook.
 
 import type { DraftPost, PlannedPost, Channel } from './marketingBrain';
+import { PACK_TIME_ZONE } from './countryPack';
 
 /** Channels Frilensa can post to itself. Others still use "Copy approved posts". */
 export const POSTABLE: Channel[] = ['facebook'];
@@ -46,7 +47,7 @@ export const DEFAULT_DAILY_CAP = 3;
 
 export const scheduleId = (slug: string, n: number) => `${slug}__${n}`;
 
-const FIJI = 'Pacific/Fiji';
+const FIJI = PACK_TIME_ZONE;
 
 /** The Fiji clock time (YYYY-MM-DD, HH:mm) a UTC moment falls on. */
 export function fijiParts(d: Date) {

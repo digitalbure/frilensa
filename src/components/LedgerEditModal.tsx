@@ -5,6 +5,7 @@ import TypedDateInput from './TypedDateInput';
 import { VAT_TREATMENTS, treatmentOf, type VatTreatment } from '../lib/vatTreatment';
 import { editLedgerLine } from '../lib/ledgerEdit';
 import { noEnterSubmit } from '../lib/enterGuard';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 /** Edit one Ledger line: date, amount, category, account, VAT and description. The change is recorded in History by the caller, so it can be undone. */
 export default function LedgerEditModal({ data, tx, categories, onSave, onClose }: {
@@ -19,8 +20,8 @@ export default function LedgerEditModal({ data, tx, categories, onSave, onClose 
   const [description, setDescription] = useState(tx.description);
   const [error, setError] = useState('');
   const accounts = (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === tx.businessId));
-  const rate = data.userProfile.defaultVatRate ?? 12.5;
-  const home = data.userProfile.defaultCurrency || 'FJD';
+  const rate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const sign = tx.amount < 0 ? -1 : 1;
   const preview = editLedgerLine(data, tx.id, { date, amount: sign * (parseFloat(amount) || 0), category, accountId, vatTreatment: vat, description }, rate);
   const nextTx = preview.data.transactions.find(t => t.id === tx.id);

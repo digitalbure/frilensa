@@ -10,6 +10,7 @@ import { chargeLabel } from './invoiceTotals';
 import { groupLines } from './catalogue';
 import { formatMoney } from './format';
 import { vatCodeSummary, lineVatCode, VAT_CODE_LETTER } from './vatCodes';
+import { PACK_CURRENCY } from './countryPack';
 
 export interface PdfExportOptions {
   includeBankDetails?: boolean;
@@ -151,7 +152,7 @@ export function generateDocumentPdf(
   const slate100: [number, number, number] = [241, 245, 249]; // #f1f5f9
   const slate50: [number, number, number] = [248, 250, 252];  // #f8fafc card bg
 
-  const docCurrency = document.currency || userProfile?.defaultCurrency || 'FJD';
+  const docCurrency = document.currency || userProfile?.defaultCurrency || PACK_CURRENCY;
   const currencyCfg = getCurrencyConfig(docCurrency);
   const currencySymbol = currencyCfg.symbol;
 

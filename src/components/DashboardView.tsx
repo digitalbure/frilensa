@@ -36,6 +36,7 @@ import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/vent
 import Card from './ui/Card';
 import StatusBadge, { type StatusKey } from './ui/StatusBadge';
 import { formatMoney, formatDate } from '../lib/format';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface DashboardViewProps {
   data: CRMData;
@@ -142,7 +143,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
   const filteredDocs = data.documents.filter(doc => doc.businessId === data.activeBusinessId);
 
   const stats = React.useMemo(() => {
-    const baseCurr = activeBusiness?.currency || data.userProfile.defaultCurrency || 'FJD';
+    const baseCurr = activeBusiness?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
     return calculateBusinessFinancialStats(
       data.documents,
       data.transactions,
@@ -1123,7 +1124,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
                   {activeBusiness.type === 'saas' ? 'CATEGORY' : 'INDUSTRY / VAT'}
                 </span>
                 <span className="font-semibold text-slate-700 block break-words leading-snug">
-                  {activeBusiness.saasAppCategory || activeBusiness.category || `${data.userProfile.defaultVatRate ?? 12.5}% standard`}
+                  {activeBusiness.saasAppCategory || activeBusiness.category || `${data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% standard`}
                 </span>
               </div>
             </div>
@@ -1193,7 +1194,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
 
             {/* 4th Card - VAT Estimation across all specialized models */}
             <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Fiji VAT Collected ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Fiji VAT Collected ({data.userProfile.defaultVatRate ?? PACK_VAT_RATE}%)</span>
               <div className="mt-1 flex items-baseline gap-1 text-slate-800">
                 <span className="text-xs text-slate-500">{data.userProfile.defaultCurrency}</span>
                 <span className="text-xl font-bold tracking-tight">
@@ -1230,13 +1231,13 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
               </Card>
               <Card>
                 <h3 className="text-sm text-slate-600">Open quotes</h3>
-                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalQuotes, data.userProfile.defaultCurrency || 'FJD')}</p>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(stats.totalQuotes, data.userProfile.defaultCurrency || PACK_CURRENCY)}</p>
                 <p className="mt-2 text-xs text-slate-600">Not yet accepted · as at {periodLabel({ from: '', to: periodState.today }).replace('up to ', '')}</p>
               </Card>
               <Card>
-                <h3 className="text-sm text-slate-600">VAT collected ({data.userProfile.defaultVatRate ?? 12.5}%)</h3>
-                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(vatOut, data.userProfile.defaultCurrency || 'FJD')}</p>
-                <p className="mt-2 text-xs text-slate-600">VAT on money received · {periodLabel(periodState.period)} · {data.userProfile.defaultCurrency || 'FJD'}</p>
+                <h3 className="text-sm text-slate-600">VAT collected ({data.userProfile.defaultVatRate ?? PACK_VAT_RATE}%)</h3>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 num">{formatMoney(vatOut, data.userProfile.defaultCurrency || PACK_CURRENCY)}</p>
+                <p className="mt-2 text-xs text-slate-600">VAT on money received · {periodLabel(periodState.period)} · {data.userProfile.defaultCurrency || PACK_CURRENCY}</p>
               </Card>
             </div>
           </div>
@@ -1410,14 +1411,14 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
 
                     <div className="text-right shrink-0">
                       <span className="text-sm font-medium text-slate-900 num block">
-                        {formatMoney(doc.total, doc.currency || data.userProfile.defaultCurrency || 'FJD')}
+                        {formatMoney(doc.total, doc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY)}
                       </span>
                       {(() => {
-                        const conv = getDocumentHomeValues(doc, data.userProfile.defaultCurrency || 'FJD', activeBusiness?.customExchangeRates, data.transactions);
+                        const conv = getDocumentHomeValues(doc, data.userProfile.defaultCurrency || PACK_CURRENCY, activeBusiness?.customExchangeRates, data.transactions);
                         if (!conv.isForeign) return null;
                         return (
                           <span className="text-sm text-slate-600 num block">
-                            ≈ {formatMoney(conv.homeTotal, data.userProfile.defaultCurrency || 'FJD')}
+                            ≈ {formatMoney(conv.homeTotal, data.userProfile.defaultCurrency || PACK_CURRENCY)}
                           </span>
                         );
                       })()}

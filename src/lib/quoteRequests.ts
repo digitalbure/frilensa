@@ -5,6 +5,7 @@ import { generateShareToken } from './documentLinks';
 import { documentDefaults } from './documentTerms';
 import { lineTotals } from './invoiceTotals';
 import { bookingDetailsBlock } from './bookings';
+import { PACK_CURRENCY, PACK_VAT_RATE } from './countryPack';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -39,7 +40,7 @@ export function draftQuoteFromRequest(data: CRMData, req: QuoteRequest, now = ne
   }));
   const { subtotal, taxableBase } = lineTotals(items);
   // No VAT when the client chose a VAT-free condition (e.g. work done overseas).
-  const vatRate = data.userProfile.enableTax === false || req.condition?.noVat ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
+  const vatRate = data.userProfile.enableTax === false || req.condition?.noVat ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE);
   const vatAmount = round2(taxableBase * vatRate / 100);
   const request = [`Booking request ${req.ref} from ${req.name}${req.company ? `, ${req.company}` : ''}.`, req.message ? `Their note: ${req.message}` : ''].filter(Boolean).join('\n');
   const doc: CRMDocument = {
@@ -48,7 +49,7 @@ export function draftQuoteFromRequest(data: CRMData, req: QuoteRequest, now = ne
     documentNumber: suggestDocumentNumber(data, 'quote', business?.id) || `QT-${now.getTime().toString(36).toUpperCase()}`,
     businessId: business?.id || data.activeBusinessId,
     clientId: client.id,
-    currency: req.currency || client.currency || data.userProfile.defaultCurrency || 'FJD',
+    currency: req.currency || client.currency || data.userProfile.defaultCurrency || PACK_CURRENCY,
     issueDate,
     dueDate: defaults.dueDate,
     items,

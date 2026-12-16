@@ -2,6 +2,7 @@ import type { CRMData, CRMDocument, DocumentPayment, PaymentAuditEntry, Transact
 import { paymentsOf, round2, TOLERANCE } from './documentPayments';
 import { buildPaymentReceipt } from './payments';
 import { invoiceTreatment, paymentVatShare, type VatTreatment } from './vatTreatment';
+import { PACK_CURRENCY } from './countryPack';
 
 // Editing and removing a payment received on an invoice. The payment, its ledger entry and its receipt always
 // change together, the invoice's status, amount paid and balance due are worked out again from the payments that
@@ -91,7 +92,7 @@ export function editPayment(data: CRMData, docId: string, paymentId: string, pat
   const others = round2(payments.filter(p => p.id !== payment.id).reduce((s, p) => s + p.amount, 0));
   if (others + amount > (doc.total || 0) + TOLERANCE) return { data, error: `That is more than the invoice is still owed (${round2(Math.max(0, (doc.total || 0) - others)).toFixed(2)}).` };
 
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const docCur = doc.currency || home;
   const tx = ledgerEntryFor(data, doc, payment);
   const oldHome = payment.amountHome ?? (docCur === home ? payment.amount : tx ? tx.amount : payment.amount);
@@ -212,7 +213,7 @@ export function findReceiptMismatches(data: CRMData, businessId?: string | null)
       const rec = p.receiptId ? byId.get(p.receiptId) : undefined;
       if (!rec || rec.status === 'cancelled') continue;
       if (Math.abs((rec.total || 0) - p.amount) <= TOLERANCE && (!rec.issueDate || rec.issueDate.slice(0, 10) === p.date)) continue;
-      out.push({ docId: d.id, number: d.documentNumber, paymentId: p.id, paymentDate: p.date, paymentAmount: p.amount, receiptId: rec.id, receiptNumber: rec.documentNumber, receiptTotal: rec.total || 0, currency: d.currency || data.userProfile?.defaultCurrency || 'FJD' });
+      out.push({ docId: d.id, number: d.documentNumber, paymentId: p.id, paymentDate: p.date, paymentAmount: p.amount, receiptId: rec.id, receiptNumber: rec.documentNumber, receiptTotal: rec.total || 0, currency: d.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY });
     }
   }
   return out;

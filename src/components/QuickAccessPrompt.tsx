@@ -7,6 +7,7 @@ import {
   AlertCircle, ChevronRight, Zap, ShieldCheck
 } from 'lucide-react';
 import { CRMData, CRMDocument } from '../types';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface QuickAccessPromptProps {
   data: CRMData;
@@ -30,7 +31,7 @@ export default function QuickAccessPrompt({
   });
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const userCurrency = data.userProfile.defaultCurrency || 'FJD';
+  const userCurrency = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const userName = data.userProfile.name?.split(' ')[0] || 'there';
 
   // Calculate recent documents & metrics for active business
@@ -45,7 +46,7 @@ export default function QuickAccessPrompt({
   const activeBiz = data.businesses.find(b => b.id === data.activeBusinessId);
   const shared = calculateBusinessFinancialStats(
     data.documents, data.transactions, data.activeBusinessId,
-    activeBiz?.currency || data.userProfile.defaultCurrency || 'FJD', activeBiz?.customExchangeRates
+    activeBiz?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY, activeBiz?.customExchangeRates
   );
   const totalCollected = shared.totalPaid;
   const totalOutstanding = shared.totalPending;

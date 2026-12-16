@@ -7,6 +7,7 @@ import AccountSelect from './AccountSelect';
 import { trackAction } from '../lib/analytics';
 import { appConfirm } from '../lib/appConfirm';
 import { VAT_CODES, VAT_CODE_LABEL, type VatCode } from '../lib/vatCodes';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 // Home: takings, the cash, card and mobile money sales you didn't invoice (a market day, a canteen till).
 
@@ -17,7 +18,7 @@ export default function TakingsCard({ data, onUpdateData }: { data: CRMData; onU
   const [open, setOpen] = useState(false);
   const now = today();
   const s = useMemo(() => takingsSummary(data, now), [data, now]);
-  const cur = data.userProfile?.defaultCurrency || 'FJD';
+  const cur = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const remove = async (id: string) => {
     if (!(await appConfirm('Delete these takings?'))) return;
     onUpdateData({ ...data, transactions: (data.transactions || []).filter(t => t.id !== id) });

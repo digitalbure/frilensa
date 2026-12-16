@@ -5,6 +5,7 @@ import { generateShareToken } from './documentLinks';
 import { convertCurrency } from './currencies';
 import { invoiceTreatment } from './vatTreatment';
 import { extraLine, type ExtraKind } from './extraMoney';
+import { PACK_CURRENCY } from './countryPack';
 
 export interface ConfirmedPaymentDetails {
   paymentMethod: string;
@@ -74,7 +75,7 @@ export function recordPayment(data: CRMData, docId: string, input: PaymentInput)
   const balance = balanceDueOf(doc);
   if (amount > balance + TOLERANCE) return { data, error: `That is more than the balance due (${balance.toFixed(2)}).` };
 
-  const home = data.userProfile.defaultCurrency || 'FJD';
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const docCur = doc.currency || home;
   const date = (input.date || new Date().toISOString().split('T')[0]).slice(0, 10);
   const now = new Date().toISOString();
@@ -224,7 +225,7 @@ export function applyConfirmedPayment(data: CRMData, docId: string, paymentDetai
     makeReceipt: paymentDetails.makeReceipt
   });
   const extra = paymentDetails.extra;
-  const home = data.userProfile.defaultCurrency || 'FJD';
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
   if (!extra || !(extra.amount > 0) || result.error || (doc.currency || home) !== home || paymentDetails.autoLogTransaction === false) return result.data;
   // The extra is its own Ledger line, dated with the payment, so the invoice's line stays exactly the invoice's amount.
   const date = (paymentDetails.paymentDate || new Date().toISOString().split('T')[0]).slice(0, 10);

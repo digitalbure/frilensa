@@ -4,6 +4,7 @@ import type { AutomationSettings, CRMData } from '../types';
 import { fetchAutomationStatus, runAutomationNow, type AutomationRun, type AutomationStatus } from '../lib/api';
 import { planReminders, REMINDER_STAGES } from '../lib/reminders';
 import { todayIn } from '../lib/retainers';
+import { PACK_TIME_ZONE } from '../lib/countryPack';
 
 interface Props {
   data: CRMData;
@@ -12,7 +13,7 @@ interface Props {
 }
 
 function describeRun(run: AutomationRun) {
-  const when = new Date(run.ranAt).toLocaleString('en-FJ', { timeZone: 'Pacific/Fiji', dateStyle: 'medium', timeStyle: 'short' });
+  const when = new Date(run.ranAt).toLocaleString('en-FJ', { timeZone: PACK_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
   const invoices = run.invoicesCreated.length;
   const emailed = run.invoicesCreated.filter(i => i.emailedTo).length;
   const parts = [

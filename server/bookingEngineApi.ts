@@ -6,6 +6,7 @@ import { loadResources, loadBookings } from "./bookingEngine";
 import { dayCells, slotsOn } from "../src/lib/bookingEngine";
 import { addDays } from "../src/lib/marketplaceRental";
 import { fijiDay } from "../src/lib/marketingSchedule";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Read-only access to the Bookings module for API keys and the MCP server: what can be booked, what is free, and
 // the bookings made. Nothing here makes, changes or confirms a booking or emails anyone (docs/API.md).
@@ -36,7 +37,7 @@ export async function listBookables(uid: string) {
   const [resources, ws] = await Promise.all([loadResources(uid), readWorkspaceLists(uid, ["businesses"])]);
   const business = ws?.data.businesses.find(b => b.id === ws.data.activeBusinessId) || ws?.data.businesses[0];
   return {
-    currency: business?.currency || "FJD",
+    currency: business?.currency || PACK_CURRENCY,
     bookables: resources.map(r => ({
       id: r.id, name: r.name, kind: r.kind, mode: r.mode, description: r.description, active: r.active,
       rate: r.rate, units: r.rental.quantity, instant: r.instant, ...(r.gear ? { syncedFrom: r.gear.source } : {})

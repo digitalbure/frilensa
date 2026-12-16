@@ -15,6 +15,7 @@ import { sharedWorkspace } from '../../lib/db';
 import { engine, EngineApiError, fijiToday, newPlaceId, type EngineState } from '../../lib/bookingEngineClient';
 import { addDays } from '../../lib/marketplaceRental';
 import { appConfirm } from '../../lib/appConfirm';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 type Tab = 'calendar' | 'things' | 'places' | 'reports' | 'waitlist';
 
@@ -69,7 +70,7 @@ export default function BookingsView() {
               {state.resources.map(r => (
                 <li key={r.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><p className="text-sm font-black text-slate-800 truncate">{r.name}</p><p className="text-[11px] text-slate-500">{kindInfo(r.kind).label} · {state.currency || 'FJD'} {r.rate.amount.toFixed(2)} {r.rate.unit === 'person' ? 'per person' : `per ${r.rate.unit}`} · {r.rental.quantity} {r.mode === 'slot' ? 'seat' : 'unit'}{r.rental.quantity === 1 ? '' : 's'}</p></div>
+                    <div className="min-w-0"><p className="text-sm font-black text-slate-800 truncate">{r.name}</p><p className="text-[11px] text-slate-500">{kindInfo(r.kind).label} · {state.currency || PACK_CURRENCY} {r.rate.amount.toFixed(2)} {r.rate.unit === 'person' ? 'per person' : `per ${r.rate.unit}`} · {r.rental.quantity} {r.mode === 'slot' ? 'seat' : 'unit'}{r.rental.quantity === 1 ? '' : 's'}</p></div>
                     {!r.active && <span className="text-[9px] font-bold uppercase bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Off</span>}
                   </div>
                   {r.rental.places.length > 0 && <p className="text-[11px] text-slate-500">{kindInfo(r.kind).start}: {r.rental.places.map(p => p.name).join(', ')}</p>}
@@ -89,7 +90,7 @@ export default function BookingsView() {
 
       {tab === 'places' && <div className="space-y-4"><PagePanel state={state} onSaved={() => load()} /><CalendarSync state={state} onChanged={() => load()} /><PlacesAndHours state={state} onSaved={() => load()} /></div>}
       {tab === 'waitlist' && <Waitlist readOnly={readOnly} />}
-      {tab === 'reports' && <BookingReport currency={state.currency || 'FJD'} />}
+      {tab === 'reports' && <BookingReport currency={state.currency || PACK_CURRENCY} />}
 
       {editing && <ResourceEditor state={state} existing={editing === 'new' ? undefined : editing} profile={state.profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>

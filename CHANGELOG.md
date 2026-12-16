@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.93.0] - 2026-12-16
+
+### Changed
+- Behind the scenes, everything that is true because a business is in Fiji (the home currency, the standard VAT rate, the time zone, the tax office and the tax and pension names, the usual payment methods and expense categories) now lives in one Fiji "country pack" instead of being repeated across the app. This prepares other Pacific versions later. Nothing changes for you: every figure, document and report is the same as before.
+
 ## [4.90.0] - 2026-12-15
 
 ### Changed

@@ -3,6 +3,7 @@
 import type { CRMData } from '../types';
 import { balanceDueOf } from './documentPayments';
 import { computeVatReturn, vatPeriod } from './vatReturn';
+import { PACK_CURRENCY } from './countryPack';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -16,7 +17,7 @@ export function whoOwesMe(data: CRMData, businessId: string): { lines: OwedLine[
     if (d.businessId !== businessId || d.type !== 'invoice' || d.status === 'draft' || d.status === 'cancelled') continue;
     const due = balanceDueOf(d as any);
     if (due <= 0) continue;
-    const cur = d.currency || data.userProfile?.defaultCurrency || 'FJD';
+    const cur = d.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY;
     const line = by.get(cur) || { currency: cur, amount: 0, count: 0 };
     line.amount = r2(line.amount + due); line.count += 1;
     by.set(cur, line);

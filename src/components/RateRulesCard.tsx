@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Percent, Plus, Trash2, Calculator, ChevronRight } from 'lucide-react';
 import { CRMData, RateRule } from '../types';
 import { appConfirm } from '../lib/appConfirm';
+import { PACK_VAT_RATE } from '../lib/countryPack';
 
 // Services → Rate rules: surcharges, discounts and multipliers (weekend, rush, after hours), and a
 // calculator showing what a service costs with them applied.
@@ -125,7 +126,7 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
     const rawTotal = finalRatePerUnit * (selectedService.unit === 'Hour' ? playgroundHours : 1);
 
     // standard VAT included component (default 12.5% or configured)
-    const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+    const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
     const vatDivisor = 1 + (currentVatRate / 100);
     const vatIncluded = rawTotal - (rawTotal / vatDivisor);
 
@@ -432,7 +433,7 @@ export default function RateRulesCard({ data, onUpdateData }: { data: CRMData; o
                     <span>{formatMoney(ratePlaygroundResults.finalRatePerUnit)}</span>
                   </div>
                   <div className="flex justify-between text-[10px] text-indigo-300">
-                    <span>VAT included ({data.userProfile.defaultVatRate ?? 12.5}%)</span>
+                    <span>VAT included ({data.userProfile.defaultVatRate ?? PACK_VAT_RATE}%)</span>
                     <span>{formatMoney(ratePlaygroundResults.vatAmount)}</span>
                   </div>
                   <div className="flex justify-between text-white font-black text-sm pt-1 border-t border-dashed border-indigo-900/50">

@@ -21,6 +21,7 @@ import { planReminders, reminderMessage, type PlannedReminder } from "../src/lib
 import { toData, loadWorkspace, writeWorkspace, readWorkspace } from "./workspace";
 import { buildFlatDocumentRow, flatDocumentId, sanitizeForFirestore } from "../src/lib/flatDocuments";
 import type { CRMData, CRMDocument } from "../src/types";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Daily automation: generates retainer invoices that are due, optionally emails them, and sends
 // overdue reminders. Runs once a day from Cloud Scheduler (POST /api/jobs/daily) and on demand
@@ -157,7 +158,7 @@ export async function runAutomationFor(uid: string, trigger: AutomationResult["t
     const patches = new Map<string, (doc: any) => Record<string, any>>();
 
     for (const invoice of created) {
-      const entry: AutomationResult["invoicesCreated"][number] = { id: invoice.id, documentNumber: invoice.documentNumber, total: invoice.total, currency: invoice.currency || "FJD" };
+      const entry: AutomationResult["invoicesCreated"][number] = { id: invoice.id, documentNumber: invoice.documentNumber, total: invoice.total, currency: invoice.currency || PACK_CURRENCY };
       result.invoicesCreated.push(entry);
       if (!settings.emailRetainerInvoices || !canEmail || invoice.status !== "sent") continue;
       const client = data.clients.find(c => c.id === invoice.clientId);

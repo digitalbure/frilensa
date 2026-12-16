@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { UserPlus, Edit3, X, Building2, User, Mail, Phone, MapPin, ShieldCheck, Coins } from 'lucide-react';
 import { Client } from '../../types';
 import { SUPPORTED_CURRENCIES } from '../../lib/currencies';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 interface ClientAddEditModalProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ export default function ClientAddEditModal({
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [tin, setTin] = useState('');
-  const [currency, setCurrency] = useState(defaultCurrency || 'FJD');
+  const [currency, setCurrency] = useState(defaultCurrency || PACK_CURRENCY);
 
   useEffect(() => {
     if (editingClient) {
@@ -35,7 +36,7 @@ export default function ClientAddEditModal({
       setPhone(editingClient.phone || '');
       setAddress(editingClient.address || '');
       setTin(editingClient.tin || '');
-      setCurrency(editingClient.currency || defaultCurrency || 'FJD');
+      setCurrency(editingClient.currency || defaultCurrency || PACK_CURRENCY);
     } else {
       setName('');
       setContactPerson('');
@@ -43,7 +44,7 @@ export default function ClientAddEditModal({
       setPhone('');
       setAddress('');
       setTin('');
-      setCurrency(defaultCurrency || 'FJD');
+      setCurrency(defaultCurrency || PACK_CURRENCY);
     }
   }, [editingClient, defaultCurrency, isOpen]);
 
@@ -61,7 +62,7 @@ export default function ClientAddEditModal({
       phone: phone.trim(),
       address: address.trim(),
       tin: tin.trim() || undefined,
-      currency: currency || defaultCurrency || 'FJD'
+      currency: currency || defaultCurrency || PACK_CURRENCY
     }, editingClient?.id);
   };
 

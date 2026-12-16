@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { CRMData, Business, CRMDocument, Transaction } from '../types';
 import { getCurrencyConfig, getDocumentHomeValues, BusinessFinancialStats } from '../lib/currencies';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface MultiCurrencyBreakdownModalProps {
   isOpen: boolean;
@@ -27,7 +28,7 @@ export default function MultiCurrencyBreakdownModal({
 }: MultiCurrencyBreakdownModalProps) {
   if (!isOpen) return null;
 
-  const baseCurrency = activeBusiness?.currency || data.userProfile.defaultCurrency || 'FJD';
+  const baseCurrency = activeBusiness?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
   const baseCfg = getCurrencyConfig(baseCurrency);
 
   // Collect all foreign documents

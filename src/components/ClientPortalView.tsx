@@ -28,6 +28,7 @@ import ClientOverviewView from './ClientOverviewView';
 import { openPortalFile } from '../lib/files';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { chargeLabel } from '../lib/invoiceTotals';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface ClientPortalViewProps {
   session: PortalSession;
@@ -741,7 +742,7 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
 
                         <div className="text-right shrink-0 flex items-center gap-1.5">
                           <div className="font-mono text-xs font-bold text-zinc-950">
-                            {doc.currency || 'FJD'} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            {doc.currency || PACK_CURRENCY} {doc.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </div>
                           <ChevronRight className="w-3.5 h-3.5 text-zinc-300" />
                         </div>
@@ -949,22 +950,22 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
                   <div className="space-y-1 text-right font-sans text-xs border-t border-zinc-100 pt-2.5">
                     <div className="flex justify-between max-w-[240px] ml-auto text-[11px]">
                       <span className="text-zinc-400">Subtotal:</span>
-                      <span className="font-mono font-medium">{selectedDoc.currency || 'FJD'} {selectedDoc.subtotal.toFixed(2)}</span>
+                      <span className="font-mono font-medium">{selectedDoc.currency || PACK_CURRENCY} {selectedDoc.subtotal.toFixed(2)}</span>
                     </div>
-                    <DocAdjustmentRows doc={selectedDoc} currency={`${selectedDoc.currency || 'FJD'} `} position="before" className="flex justify-between max-w-[240px] ml-auto text-[10.5px]" colon />
+                    <DocAdjustmentRows doc={selectedDoc} currency={`${selectedDoc.currency || PACK_CURRENCY} `} position="before" className="flex justify-between max-w-[240px] ml-auto text-[10.5px]" colon />
 
                     {/* Itemized Taxes */}
                     {selectedDoc.appliedTaxes && selectedDoc.appliedTaxes.length > 0 ? (
                       selectedDoc.appliedTaxes.map((tax: any, tIdx: number) => (
                         <div key={tIdx} className="flex justify-between max-w-[240px] ml-auto text-[10.5px]">
                           <span className="text-zinc-400">{chargeLabel(tax)}:</span>
-                          <span className="font-mono text-zinc-600">{selectedDoc.currency || 'FJD'} {tax.amount.toFixed(2)}</span>
+                          <span className="font-mono text-zinc-600">{selectedDoc.currency || PACK_CURRENCY} {tax.amount.toFixed(2)}</span>
                         </div>
                       ))
                     ) : (
                       <div className="flex justify-between max-w-[240px] ml-auto text-[10.5px]">
                         <span className="text-zinc-400">Fiji VAT ({selectedDoc.vatRate}%):</span>
-                        <span className="font-mono text-zinc-600">{selectedDoc.currency || 'FJD'} {selectedDoc.vatAmount.toFixed(2)}</span>
+                        <span className="font-mono text-zinc-600">{selectedDoc.currency || PACK_CURRENCY} {selectedDoc.vatAmount.toFixed(2)}</span>
                       </div>
                     )}
 
@@ -975,15 +976,15 @@ export default function ClientPortalView({ session, onSignOut }: ClientPortalVie
                           <span className="text-zinc-400">
                             {fee.name} {fee.type === 'percentage' ? `(${fee.rate}%)` : ''}:
                           </span>
-                          <span className="font-mono text-zinc-600">{selectedDoc.currency || 'FJD'} {fee.amount.toFixed(2)}</span>
+                          <span className="font-mono text-zinc-600">{selectedDoc.currency || PACK_CURRENCY} {fee.amount.toFixed(2)}</span>
                         </div>
                       ))
                     )}
 
-                    <DocAdjustmentRows doc={selectedDoc} currency={`${selectedDoc.currency || 'FJD'} `} position="after" className="flex justify-between max-w-[240px] ml-auto text-[10.5px]" colon />
+                    <DocAdjustmentRows doc={selectedDoc} currency={`${selectedDoc.currency || PACK_CURRENCY} `} position="after" className="flex justify-between max-w-[240px] ml-auto text-[10.5px]" colon />
                     <div className="flex justify-between max-w-[240px] ml-auto font-bold text-zinc-950 text-sm border-t border-zinc-200 pt-1.5">
                       <span>Total:</span>
-                      <span className="font-mono text-emerald-700">{selectedDoc.currency || 'FJD'} {selectedDoc.total.toFixed(2)}</span>
+                      <span className="font-mono text-emerald-700">{selectedDoc.currency || PACK_CURRENCY} {selectedDoc.total.toFixed(2)}</span>
                     </div>
                   </div>
 

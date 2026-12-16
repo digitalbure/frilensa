@@ -1,5 +1,6 @@
 import type { CRMData, Transaction } from '../types';
 import type { VatCode } from './vatCodes';
+import { PACK_VAT_RATE } from './countryPack';
 
 // Takings: cash, card and mobile money sales recorded without an invoice (a market stall's day, a canteen's
 // till). Each is a ledger entry with `takings: true`, so it counts as sales (with its output VAT) in the
@@ -13,7 +14,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** The VAT included in an amount, at the business's rate (0 when it doesn't charge VAT). */
 export function vatIncluded(amount: number, data: Pick<CRMData, 'userProfile'>) {
   if (data.userProfile?.enableTax === false) return 0;
-  const rate = Number(data.userProfile?.defaultVatRate ?? 12.5) || 0;
+  const rate = Number(data.userProfile?.defaultVatRate ?? PACK_VAT_RATE) || 0;
   return rate > 0 ? round2(amount * rate / (100 + rate)) : 0;
 }
 
