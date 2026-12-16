@@ -5,6 +5,7 @@ import { appConfirm } from '../lib/appConfirm';
 import { showToast } from '../lib/toast';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const HIDE = ['editHistory', 'updatedAt', 'receiptImage', 'receiptFile', 'items', 'claimableAmount'];
 const SHOW = ['date', 'description', 'amount', 'category', 'vatAmount', 'accountId', 'status', 'amountPaid', 'balanceDue', 'reference', 'method', 'paidBy'];
 
 const groupByCategory = (rows: { category: string }[]): [string, number[]][] => {
@@ -102,13 +103,14 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
               )}
               {isOpen && (
                 <div className="mt-2 space-y-2">
+                  {c.changes.length < c.effects.recordsChanged && <p className="text-[11px] text-slate-500" data-testid="pending-more">Showing the first {c.changes.length} of {c.effects.recordsChanged} records. Approve applies all {c.effects.recordsChanged}; the totals above cover all of them.</p>}
                   {c.changes.map(ch => {
-                    const keys = SHOW.filter(k => (ch.before?.[k] ?? null) !== (ch.after?.[k] ?? null));
+                    const keys = ch.before && ch.after ? Array.from(new Set([...Object.keys(ch.before), ...Object.keys(ch.after)])).filter(k => !HIDE.includes(k) && JSON.stringify(ch.before?.[k] ?? null) !== JSON.stringify(ch.after?.[k] ?? null)).slice(0, 14) : SHOW.filter(k => (ch.before?.[k] ?? null) !== (ch.after?.[k] ?? null));
                     return (
                       <div key={`${ch.list}-${ch.id}`} className="text-[11px] bg-slate-50 rounded-lg p-2">
                         <p className="font-semibold text-slate-800">{ch.label} <span className="font-normal text-slate-500">({ch.before ? (ch.after ? 'changed' : 'removed') : 'new'})</span></p>
                         {(ch.before ? keys : SHOW.filter(k => ch.after?.[k] !== undefined)).map(k => (
-                          <p key={k} className="text-slate-600"><span className="text-slate-500">{k}:</span> {ch.before ? <>{String(ch.before?.[k] ?? '—')} → </> : null}<span className="font-medium">{String(ch.after?.[k] ?? '—')}</span></p>
+                          <p key={k} className="text-slate-600"><span className="text-slate-500">{k}:</span> {ch.before ? <>{(typeof ch.before?.[k] === 'object' ? JSON.stringify(ch.before?.[k]) : String(ch.before?.[k] ?? '—'))} → </> : null}<span className="font-medium">{String(ch.after?.[k] ?? '—')}</span></p>
                         ))}
                       </div>
                     );

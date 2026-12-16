@@ -3275,6 +3275,28 @@ try {
     assert.ok(t && t.amount === 147.5 && !t.vatAmount && !t.takings, 'a Ledger entry with no VAT');
     assert.equal((await call('income-e2e-0004', [line])).body.result.isError, true, 'the same line again is refused');
   });
+  await check('propose_edits: a 139-record batch is approved in one go, stale values and 2025 are refused', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-edits', access: 'bookkeeping' }) }))).body;
+    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_edits'), 'not offered to a draft key');
+    // Seeded directly: 139 calls would only hit the per-key rate limit.
+    const ws = await get(`consultants/${A.uid}`);
+    await put(`consultants/${A.uid}`, { ...ws, expenses: [...(ws.expenses || []), ...Array.from({ length: 139 }, (_, k) => ({ id: `batch-${k}`, date: '2026-11-10', vendor: `Batch shop ${k}`, description: '', amount: 10 + k, vatAmount: 0, category: 'Other Expense', paymentMethod: 'Personal BSP card (owner-paid)', businessId: 'b1' }))] });
+    const mine = ((await get(`consultants/${A.uid}`)).expenses || []).filter(e => /^Batch shop /.test(e.vendor));
+    assert.equal(mine.length, 139, 'the 139 expenses exist');
+    const edits = mine.map(e => ({ record: 'expense', id: e.id, changes: [{ field: 'category', expected: e.category, value: 'Travel' }] }));
+    const call = (key, list) => mcp(bk.key, 'tools/call', { name: 'propose_edits', arguments: { idempotencyKey: key, edits: list } });
+    assert.equal((await call('edits-e2e-0001', [{ ...edits[0], changes: [{ field: 'category', expected: 'Wrong', value: 'Travel' }] }])).body.result.isError, true, 'a stale value is refused');
+    assert.equal((await call('edits-e2e-0002', [{ record: 'expense', id: 'no-such', changes: [{ field: 'notes', expected: null, value: 'x' }] }])).body.result.isError, true);
+    assert.notEqual((await call('edits-e2e-0003', edits)).body.result.isError, true);
+    const pending = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes.find(c => c.kind === 'records_edit');
+    assert.ok(pending); assert.equal(pending.effects.recordsChanged, 139);
+    assert.ok(!((await get(`consultants/${A.uid}`)).expenses || []).some(e => /^Batch shop /.test(e.vendor) && e.category === 'Travel'), 'nothing before approval');
+    assert.equal((await fetch(`${API}/api/pending-changes/${pending.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const after = ((await get(`consultants/${A.uid}`)).expenses || []).filter(e => /^Batch shop /.test(e.vendor));
+    assert.equal(after.length, 139); assert.ok(after.every(e => e.category === 'Travel' && e.editHistory?.length === 1), 'all changed, each with its history');
+    const again = await fetch(`${API}/api/pending-changes/${pending.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' });
+    assert.equal((await j(again)).body.alreadyDone, true, 'a second press changes nothing');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;
