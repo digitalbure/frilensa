@@ -72,7 +72,12 @@ export function packageDocLines(pkg: ProductService, services: ProductService[],
   const itemsTotal = r2(lines.reduce((s, l) => s + l.total, 0));
   const result: PackageResult = { lines, itemsTotal, converted };
   if (pkg.packagePricing === 'fixed' && lines.length) {
-    const per = fixedPriceIn(pkg, o.currency, o.baseCurrency);
+    let per = fixedPriceIn(pkg, o.currency, o.baseCurrency);
+    // No fixed price in the document's currency: the package's own price (in its "Rate is in" currency) is converted, and flagged.
+    if (per === undefined && pkg.rate > 0 && (pkg.currency || o.baseCurrency) !== o.currency) {
+      per = r2(convertCurrency(pkg.rate, pkg.currency || o.baseCurrency, o.currency).convertedAmount);
+      converted.push(pkg.name);
+    }
     if (per === undefined) result.missingFixed = true;
     else {
       const fixedTotal = r2(per * units);
