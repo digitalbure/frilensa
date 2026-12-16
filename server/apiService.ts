@@ -123,6 +123,7 @@ function expenseView(e: ExpenseRecord, data?: CRMData) {
     billedOn: e.billedDocumentId ? data?.documents.find(d => d.id === e.billedDocumentId)?.documentNumber || e.billedDocumentId : null,
     hasReceipt: Boolean(e.receiptFile || e.receiptImage),
     receiptFileId: e.receiptFile?.id || null,
+    accountId: e.accountId || null,
     id: e.id, date: e.date, vendor: e.vendor, description: e.description || null, amount: e.amount,
     currency: e.currency || null, category: e.category, paymentMethod: e.paymentMethod || null,
     vatAmount: e.vatAmount || 0, vatClaimable: Boolean(e.isVatClaimable), businessId: e.businessId || null,
@@ -277,6 +278,9 @@ export const addExpenseInput = {
   businessId: id.optional(),
   projectId: id.optional(),
   notes: text(1000).optional(),
+  accountId: text(80).optional().describe("Money account it was paid from (see list_accounts)"),
+  confirmDuplicate: z.boolean().optional().describe("Send true only after the owner says an expense that looks like a duplicate is not one"),
+  idempotencyKey: text(100).min(8).optional().describe("Send the same key to retry safely: a second call with it returns the expense already added"),
   receiptFileId: text(64).optional().describe("A file made with upload_file, to keep as this expense's receipt")
 };
 
@@ -662,20 +666,31 @@ export async function addExpense(uid: string, keyName: string, input: unknown, k
   const q = parse(addExpenseInput, input);
   const file = q.receiptFileId ? await ownFile(uid, q.receiptFileId) : null;
   if (q.receiptFileId && !file) throw new ApiError(404, "That file was not found. Make it with upload_file first.");
-  const { receiptFileId: _f, ...fields } = q;
+  const { receiptFileId: _f, idempotencyKey, ...fields } = q;
   // "Ask me first": the owner can make assistants' expenses wait for approval (Settings → Connect an AI assistant).
   if (key && (await load(uid)).userProfile.assistantExpenses === "approval") {
     const sent = await proposeChange(uid, actorOf(key), {
       kind: "expense_add", args: { ...fields, ...(q.receiptFileId ? { receiptFileId: q.receiptFileId } : {}) },
-      idempotencyKey: `addexp-${key.id.slice(0, 20)}-${crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 32)}`,
+      idempotencyKey: `addexp-${key.id.slice(0, 20)}-${idempotencyKey ? crypto.createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32) : crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 32)}`,
       reason: "An assistant added this expense. Your setting asks you to approve expenses first."
     }).catch(err => { if (err instanceof ChangeError) throw new ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" ")); throw err; });
     return { pendingApproval: true, id: sent.id, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(sent.id)}`), note: "Not added yet: you have asked to approve assistants' expenses first. The user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone)." };
   }
-  const out = await updateWorkspace(uid, (raw, data) => {
+  let auditLine = "";
+  const out = await updateWorkspace<Record<string, any>>(uid, (raw, data) => {
+    auditLine = "";
+    if (idempotencyKey) {
+      const prev = (data.expenses || []).find(e => e.viaApi?.idempotencyKey === idempotencyKey);
+      if (prev) return { set: {}, result: { expense: expenseView(prev, data), duplicate: true, note: "This idempotencyKey was already used: nothing new was added." } };
+    }
+    // 2025 is filed with FRCS: a key never adds into it (as a waiting change the owner can approve it with an extra tick).
+    if (fields.date < "2026-01-01") throw new ApiError(400, "That date is in 2025, which is filed with FRCS. Ask for it as a waiting change so the owner can approve it, or set \"Ask me before an assistant adds an expense\".");
     const built = buildAssistantExpense(data, fields as AssistantExpenseInput, { id: newId("exp"), createdAt: new Date().toISOString(), ...(file ? { receiptFile: { id: file.id, name: file.name, type: file.type, size: file.size } } : {}) });
     if ("error" in built) throw new ApiError(built.status, built.error);
-    const expense = built.expense;
+    const expense = { ...built.expense, viaApi: { keyName, ...(idempotencyKey ? { idempotencyKey } : {}) } };
+    const lockProblems = changeProblems(cleanLocks(data.periodLocks), data, { ...data, expenses: [expense, ...(data.expenses || [])] });
+    if (lockProblems.length) throw new ApiError(409, lockProblems[0]);
+    auditLine = `Added expense ${expense.vendor}, ${expense.currency} ${expense.amount.toFixed(2)} on ${expense.date}`;
     return {
       set: {
         expenses: [expense, ...(raw.expenses || [])],
@@ -685,7 +700,8 @@ export async function addExpense(uid: string, keyName: string, input: unknown, k
       result: { expense: expenseView(expense, data) }
     };
   });
-  if (file) await markAttached(uid, file.id, { kind: "expense", id: (out as any).expense.id });
+  if (auditLine) await audit(uid, key ? actorOf(key) : { kind: "key", id: keyName.slice(0, 20), name: keyName }, { action: "expense_added", summary: auditLine }).catch(() => {});
+  if (file && auditLine) await markAttached(uid, file.id, { kind: "expense", id: (out as any).expense.id });
   return out;
 }
 

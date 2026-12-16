@@ -3429,6 +3429,28 @@ try {
       await put(`consultants/${A.uid}`, { ...w2, userProfile: { ...w2.userProfile, assistantExpenses: 'direct' } });
     }
   });
+  await check('add_expense: 2025, locked period, duplicate, idempotency, account and audit checks', async () => {
+    const add = async body => j(await fetch(`${API}/api/v1/expenses`, { method: 'POST', headers: keyAuth(aliceKey), body: JSON.stringify(body) }));
+    const base = { date: '2026-11-20', vendor: 'Checks e2e vendor', amount: 31.5 };
+    assert.equal((await add({ ...base, date: '2025-11-20' })).status, 400, '2025 is filed: refused');
+    assert.equal((await add({ ...base, accountId: 'nope' })).status, 400, 'an unknown account is refused');
+    const wsL = await get(`consultants/${A.uid}`);
+    await put(`consultants/${A.uid}`, { ...wsL, periodLocks: { '*': '2026-12-01' } });
+    try { assert.equal((await add(base)).status, 409, 'a locked period is refused'); }
+    finally { const w3 = await get(`consultants/${A.uid}`); const { periodLocks, ...rest3 } = w3; await put(`consultants/${A.uid}`, rest3); }
+    const first = await add({ ...base, accountId: 'xf-bsp', idempotencyKey: 'exp-idem-0001' });
+    assert.equal(first.status, 200); assert.equal(first.body.expense.accountId, 'xf-bsp');
+    const again = await add({ ...base, accountId: 'xf-bsp', idempotencyKey: 'exp-idem-0001' });
+    assert.equal(again.body.duplicate, true, 'the same idempotencyKey adds nothing new');
+    const mine = async () => ((await get(`consultants/${A.uid}`)).expenses || []).filter(e => e.vendor === 'Checks e2e vendor');
+    assert.equal((await mine()).length, 1);
+    const dupe = await add(base);
+    assert.equal(dupe.status, 409); assert.match(dupe.body.error || '', /duplicate/i);
+    assert.equal((await add({ ...base, confirmDuplicate: true })).status, 200, 'allowed once the owner says it is not one');
+    assert.equal((await mine()).length, 2);
+    const auditDocs = (await (await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/audit_log?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })).json()).documents || [];
+    assert.ok(auditDocs.some(d => d.fields?.action?.stringValue === 'expense_added' && d.fields?.uid?.stringValue === A.uid), 'the expense is in the audit log');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

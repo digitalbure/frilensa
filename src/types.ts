@@ -773,6 +773,7 @@ export interface CRMData {
   payrollPayments?: import('./lib/payroll').PayrollPayment[]; // PAYE and FNPF paid, by month
   suppliers?: import('./lib/bills').Supplier[]; // people and businesses you buy from
   bankAccounts?: import('./lib/accounts').MoneyAccount[]; // bank, cash, card and mobile money accounts, with opening balances
+  budgets?: import('./lib/budgets').Budget[]; // monthly or yearly budgets per expense category (budget against actual on Home)
   periodLocks?: import('./lib/periodLocks').PeriodLocks; // businessId (or '*') → last locked day; nothing dated on or before it can change
   deletedIds?: import('./lib/removeBusiness').DeletedIds; // ids deleted on any device, so an older copy can't bring them back
 }
@@ -882,6 +883,7 @@ export interface ExpenseRecord {
   bill?: import('./lib/bills').BillDetails; // a supplier's bill: paid later, in one or more payments
   supplierId?: string; // the supplier, when chosen from the supplier list
   accountId?: string; // the bank, cash, card or mobile money account it was paid from
+  viaApi?: { keyName: string; idempotencyKey?: string }; // an expense an assistant or script added directly (not through a waiting change)
   paidBy?: 'business' | 'owner'; // 'owner': the owner paid personally; the business owes them the business share (see lib/expenseUse)
   businessUsePercent?: number; // share for the business, 0 to 100 (left out = 100). amount stays the full charge
   editHistory?: { at: string; by: string; fields: string[]; replaced?: StoredFile }[]; // who changed which fields and when (assistant edits the owner approved; newest last, at most 20)

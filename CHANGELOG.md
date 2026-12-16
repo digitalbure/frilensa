@@ -24,6 +24,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - Behind the scenes, everything that is true because a business is in Fiji (the home currency, the standard VAT rate, the time zone, the tax office and the tax and pension names, the usual payment methods and expense categories) now lives in one Fiji "country pack" instead of being repeated across the app. This prepares other Pacific versions later. Nothing changes for you: every figure, document and report is the same as before.
 
+## [4.92.0] - 2026-12-16
+
+### Added
+- Budgets: on Home, set a monthly or yearly budget for an expense category (for example Internet & Utilities or Travel & Transport) and see how much of it has been used so far this month or year, with a bar and what is left. A warning shows when a category is close to its limit (80%) or over it. Budgets only compare; they never change an expense, a report or any total. They are part of "Download everything". The card is part of the "Money and tax" Home cards and hidden in the simple Home.
+
+## [4.91.0] - 2026-12-16
+
+### Changed
+- An expense added by a connected assistant or script now follows the same rules as a payment it records. It can say which money account it was paid from, it is refused if its date is in a locked period or in 2025, and an expense that looks like one already added (same vendor and amount within three days) is refused and named unless you confirm it is not a duplicate. Sending the same request again no longer adds it twice, and every expense added this way is written to your audit log. The "Ask me before an assistant adds an expense" setting applies the same duplicate and account checks.
+
 ## [4.90.0] - 2026-12-15
 
 ### Changed
