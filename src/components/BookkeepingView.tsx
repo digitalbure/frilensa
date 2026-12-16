@@ -1,4 +1,5 @@
 import { plural } from '../lib/plural';
+import { describeCreatedVia } from '../lib/createdVia';
 import { noEnterSubmit } from '../lib/enterGuard';
 import { feeNote } from '../lib/paymentFee';
 import { useSimple } from './ViewModeContext';
@@ -1508,6 +1509,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                                   <span className="text-[9px] font-bold text-zinc-400">{tx.date}</span>
                                 </div>
                                 <h4 className="text-xs font-black text-zinc-800 truncate leading-snug mt-1">{tx.description}</h4>
+                                {tx.createdVia && <p data-testid="created-via" className="text-[10px] text-zinc-500 mt-0.5">{describeCreatedVia(tx.createdVia)}</p>}
                               </div>
 
                               <div className="text-right shrink-0">

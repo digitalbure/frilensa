@@ -1,3 +1,5 @@
+import { stampCreatedVia } from "../src/lib/createdVia";
+import type { CreatedVia } from "../src/types";
 import express from "express";
 import { getAdminDb, requireUser, rateLimit, sha256, type AuthedRequest } from "./security";
 import { readWorkspace, updateWorkspace, WorkspaceMissing } from "./workspace";
@@ -147,10 +149,14 @@ export async function approveChange(uid: string, id: string, by: Actor, selectio
     const applied = await updateWorkspace<Plan>(uid, (_raw, data) => {
       const plan = planChange(data, c.kind, { ...live, ...(picked ? { selection: picked } : {}), changeId: sha256(c.idempotencyKey).slice(0, 12) }, cleanLocks(data.periodLocks));
       if (!plan.ok || !plan.data) throw new ChangeError(409, plan.error || "The books have changed since this was asked for.", plan.problems);
+      // Every record this change creates carries who asked for it and who approved it.
+      const via: CreatedVia = { kind: c.createdBy.kind, name: c.createdBy.name, pendingChangeId: id, approvedBy: by.kind === "user" ? "you" : by.name, approvedAt: new Date().toISOString() };
+      const stamped = stampCreatedVia(data, plan.data, via);
       const set: Record<string, unknown> = {};
       const changedLists = new Set(plan.diffs.map(d => d.list));
-      for (const list of changedLists) set[list] = (plan.data as any)[list];
-      const newDocuments = plan.diffs.filter(d => d.list === "documents" && d.after).map(d => d.after);
+      for (const list of changedLists) set[list] = (stamped as any)[list];
+      const newIds = new Set(plan.diffs.filter(d => d.list === "documents" && d.after).map(d => (d.after as any)?.id));
+      const newDocuments = ((stamped as any).documents || []).filter((d: any) => newIds.has(d.id));
       return { set, newDocuments, result: plan };
     });
     await keepFile(uid, c.kind, live, sha256(c.idempotencyKey).slice(0, 12));

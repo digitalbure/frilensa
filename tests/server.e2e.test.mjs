@@ -3415,6 +3415,10 @@ try {
       assert.equal((await fetch(`${API}/api/pending-changes/${waiting.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
       const done = await mine();
       assert.equal(done.length, 2); assert.ok(done.some(e => e.vendor === 'Approval e2e waits' && e.amount === 20));
+      const stamped = done.find(e => e.vendor === 'Approval e2e waits');
+      assert.equal(stamped.createdVia.pendingChangeId, waiting.id, 'the approved expense says which request made it');
+      assert.equal(stamped.createdVia.kind, 'key'); assert.equal(stamped.createdVia.approvedBy, 'you'); assert.ok(stamped.createdVia.approvedAt && stamped.createdVia.name);
+      assert.equal(done.find(e => e.vendor === 'Approval e2e direct').createdVia, undefined, 'a record added straight away carries no stamp');
       assert.equal((await fetch(`${API}/api/pending-changes/${waiting.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200, 'approving twice is harmless');
       assert.equal((await mine()).length, 2, 'not added twice');
       const rej = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes.find(c => c.kind === 'expense_add');
