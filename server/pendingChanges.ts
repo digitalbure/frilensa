@@ -32,7 +32,8 @@ export interface PendingChange {
 
 const view = (id: string, c: PendingChange) => ({
   id, kind: c.kind, label: KIND_LABEL[c.kind], summary: c.summary, reason: c.reason, status: c.status, createdBy: c.createdBy, createdAt: c.createdAt,
-  expiresAt: c.expiresAt, decidedAt: c.decidedAt || null, decidedBy: c.decidedBy || null, failure: c.failure || null, effects: c.effects, changes: c.diffs
+  expiresAt: c.expiresAt, decidedAt: c.decidedAt || null, decidedBy: c.decidedBy || null, failure: c.failure || null, effects: c.effects, changes: c.diffs,
+  ...(c.kind === "service_add" ? { services: (Array.isArray((c.args as any).services) ? (c.args as any).services : []).slice(0, 50) } : {})
 });
 
 async function audit(uid: string, actor: Actor, entry: { action: string; pendingChangeId?: string; summary: string; diffs?: ReturnType<typeof briefDiffs>; via?: Actor }) {
@@ -85,7 +86,17 @@ async function loadOwn(uid: string, id: string) {
 }
 
 /** Works the change out again on the live books and writes it. Refuses if the books moved or the period is locked. */
-export async function approveChange(uid: string, id: string, by: Actor) {
+/** Only for an item list: which rows the owner kept and any price, name, unit or note they changed in the approve table. */
+function cleanSelection(raw: unknown) {
+  if (!Array.isArray(raw)) return undefined;
+  const t = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : undefined;
+  return raw.slice(0, 50).map((x: any) => ({
+    index: Number(x?.index) | 0, name: t(x?.name, 120), category: t(x?.category, 80), unit: t(x?.unit, 40), description: t(x?.description, 1000),
+    rate: typeof x?.rate === "number" && Number.isFinite(x.rate) ? x.rate : undefined
+  }));
+}
+
+export async function approveChange(uid: string, id: string, by: Actor, selection?: unknown) {
   const { ref, c } = await loadOwn(uid, id);
   if (c.status === "approved") return { ...view(id, c), alreadyDone: true };
   if (c.status !== "pending") throw new ChangeError(409, `This change is ${c.status} and can't be approved.`);
@@ -99,8 +110,9 @@ export async function approveChange(uid: string, id: string, by: Actor) {
   });
   if (!claimed) throw new ChangeError(409, "This change is already being approved.");
   try {
+    const picked = c.kind === "service_add" ? cleanSelection(selection) : undefined;
     const applied = await updateWorkspace<Plan>(uid, (_raw, data) => {
-      const plan = planChange(data, c.kind, { ...c.args, changeId: sha256(c.idempotencyKey).slice(0, 12) }, cleanLocks(data.periodLocks));
+      const plan = planChange(data, c.kind, { ...c.args, ...(picked ? { selection: picked } : {}), changeId: sha256(c.idempotencyKey).slice(0, 12) }, cleanLocks(data.periodLocks));
       if (!plan.ok || !plan.data) throw new ChangeError(409, plan.error || "The books have changed since this was asked for.", plan.problems);
       const set: Record<string, unknown> = {};
       const changedLists = new Set(plan.diffs.map(d => d.list));
@@ -188,7 +200,7 @@ export function createPendingChangesRouter() {
   const me = (req: AuthedRequest): Actor => ({ kind: "user", id: req.user!.uid.slice(0, 8), name: "You" });
   router.get("/", async (req: AuthedRequest, res, next) => { try { res.json({ changes: await listChanges(req.user!.uid, typeof req.query.status === "string" ? req.query.status : undefined) }); } catch (e) { fail(res, e, next); } });
   router.get("/audit", async (req: AuthedRequest, res, next) => { try { res.json({ entries: await listAudit(req.user!.uid, Number(req.query.limit) || 50) }); } catch (e) { fail(res, e, next); } });
-  router.post("/:id/approve", async (req: AuthedRequest, res, next) => { try { res.json(await approveChange(req.user!.uid, String(req.params.id), me(req))); } catch (e) { fail(res, e, next); } });
+  router.post("/:id/approve", async (req: AuthedRequest, res, next) => { try { res.json(await approveChange(req.user!.uid, String(req.params.id), me(req), req.body?.selection)); } catch (e) { fail(res, e, next); } });
   router.post("/:id/reject", async (req: AuthedRequest, res, next) => { try { res.json(await rejectChange(req.user!.uid, String(req.params.id), me(req))); } catch (e) { fail(res, e, next); } });
   router.post("/locks/prepare", async (req: AuthedRequest, res, next) => { try { res.json(await prepareForLocks(req.user!.uid)); } catch (e) { fail(res, e, next); } });
   router.post("/locks/note", async (req: AuthedRequest, res, next) => { try { await recordLockChange(req.user!.uid, me(req), cleanLocks(req.body?.locks)); res.json({ ok: true }); } catch (e) { fail(res, e, next); } });

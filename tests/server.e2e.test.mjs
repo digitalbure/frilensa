@@ -3241,6 +3241,24 @@ try {
     assert.equal((await call({ documentId: 'd1', status: 'declined' })).body.result.isError, true, 'an invoice is refused');
     assert.equal((await call({ documentId: 'no-such-quote', status: 'cancelled' })).body.result.isError, true, 'an unknown quote is refused');
   });
+  await check('propose_services: proposes only, approve some with an edited price, a duplicate name is refused', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-services', access: 'bookkeeping' }) }))).body;
+    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_services'), 'not offered to a draft key');
+    const rows = [['Spot 1 week', 75], ['Spot 4 weeks', 270], ['Ad design', 50]].map(([name, rate]) => ({ name, category: 'Vibrant DOOH e2e', rate, unit: 'Item' }));
+    const call = (key, services) => mcp(bk.key, 'tools/call', { name: 'propose_services', arguments: { idempotencyKey: key, services } });
+    const made = await call('services-e2e-0001', rows);
+    assert.notEqual(made.body.result.isError, true, JSON.stringify(made.body.result));
+    const list = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes;
+    const pending = list.find(c => c.kind === 'service_add');
+    assert.ok(pending, 'waits for approval'); assert.equal(pending.services.length, 3);
+    const before = await get(`consultants/${A.uid}`);
+    assert.ok(!(before.services || []).some(s => s.category === 'Vibrant DOOH e2e'), 'nothing is added before approval');
+    const ok = await fetch(`${API}/api/pending-changes/${pending.id}/approve`, { method: 'POST', headers: auth(A), body: JSON.stringify({ selection: [{ index: 0 }, { index: 2, rate: 55 }] }) });
+    assert.equal(ok.status, 200, await ok.clone().text());
+    const added = ((await get(`consultants/${A.uid}`)).services || []).filter(s => s.category === 'Vibrant DOOH e2e');
+    assert.deepEqual(added.map(s => [s.name, s.rate]).sort(), [['Ad design', 55], ['Spot 1 week', 75]]);
+    assert.equal((await call('services-e2e-0002', rows.slice(0, 1))).body.result.isError, true, 'the same name in the same category is refused');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.82.0] - 2026-12-15
+
+### Added
+- Assistants with bookkeeping access can propose rate card items (`propose_services`, up to 50 at once): name, category, price before VAT, unit, description, currency and VAT code. Nothing is added until you approve. An item whose name is already in the same category is refused, and the assistant is told which item it clashes with so it can propose a change to that item instead (it must quote the current price).
+- "Waiting for your approval" shows a proposed rate card as a table grouped by category: untick items you don't want, change a price, name or unit, then Approve adds the ticked ones. Reject adds none. Rate card changes never touch money in, VAT or your account.
+
+### Fixed
+- A proposed change could fail to save when a before/after record carried an empty field. Fixed for every kind of proposal.
+
 ## [4.81.0] - 2026-12-15
 
 ### Added
