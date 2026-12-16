@@ -11,6 +11,7 @@ import { applyDeposit } from './depositSplit';
 import { payBill, billOwing, billTransactions } from './bills';
 import { accountBalances } from './journal';
 import { addOtherIncome } from './otherIncome';
+import { addTransfer } from './accountTransfers';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
@@ -22,14 +23,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment' | 'transfer';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment', 'transfer'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment', transfer: 'Move money between your accounts'
 };
 
 /** Warnings the owner must see (and tick, for before_2026) before approving. */
@@ -45,6 +46,7 @@ function ledgerEdit(data: CRMData, a: Args): ChangeResult {
   const tx = (data.transactions || []).find(t => t.id === a.transactionId);
   if (!tx) return { data, error: 'That Ledger line was not found.' };
   if (tx.documentId && (a.amount !== undefined)) return { data, error: 'This line records a payment on an invoice. Change the payment instead so the invoice stays in step.' };
+  if (tx.transferId && ['date', 'category', 'accountId', 'vatAmount', 'amount'].some(k => a[k] !== undefined)) return { data, error: 'This line is one half of a transfer between your accounts. Only its description can change; for anything else propose a transfer the other way.' };
   const patch: Partial<Transaction> = {};
   if (a.date !== undefined) { if (!DATE.test(str(a.date))) return { data, error: 'Date must be YYYY-MM-DD.' }; patch.date = str(a.date); }
   if (a.description !== undefined) patch.description = str(a.description, 300);
@@ -69,6 +71,7 @@ function ledgerReversal(data: CRMData, a: Args): ChangeResult {
   if (!tx) return { data, error: 'That Ledger line was not found.' };
   if ((tx as any).reversedBy) return { data, error: 'That line has already been reversed.' };
   if ((tx as any).reversalOf) return { data, error: 'That line is itself a reversal.' };
+  if (tx.transferId) return { data, error: 'This line is one half of a transfer between your accounts. Propose a transfer the other way instead.' };
   if (tx.documentId || tx.expenseId) return { data, error: 'This line is tied to an invoice or bill. Void the payment instead so the invoice stays in step.' };
   const date = a.date ? str(a.date) : today();
   if (!DATE.test(date)) return { data, error: 'Date must be YYYY-MM-DD.' };
@@ -349,9 +352,18 @@ function billPayment(data: CRMData, a: Args): ChangeResult {
   };
 }
 
+/** Money moved between the owner's own accounts: two linked Ledger lines, no income, cost or VAT. */
+function transferChange(data: CRMData, a: Args): ChangeResult {
+  const date = str(a.date, 10);
+  const r = addTransfer(data, { fromAccountId: str(a.fromAccountId, 80), toAccountId: str(a.toAccountId, 80), amount: Number(a.amount), date, description: str(a.description, 200), reference: str(a.reference, 120), changeId: str(a.changeId, 24), confirmDuplicate: a.confirmDuplicate === true });
+  if (r.error) return { data, error: r.error };
+  const from = (data.bankAccounts || []).find(x => x.id === str(a.fromAccountId, 80))!, to = (data.bankAccounts || []).find(x => x.id === str(a.toAccountId, 80))!;
+  return { data: r.data, warnings: [...(date < '2026-01-01' ? ['before_2026' as const] : []), ...(r.duplicateOf ? ['possible_duplicate' as const] : [])], duplicateOf: r.duplicateOf, summary: `Move ${r2(Number(a.amount)).toFixed(2)} from ${from.name} to ${to.name}` };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment, transfer: transferChange
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -370,7 +382,7 @@ export interface Plan { ok: boolean; error?: string; problems: string[]; summary
 
 const net = (d: CRMData) => r2((d.transactions || []).reduce((s, t) => s + (Number(t.amount) || 0), 0));
 
-const MONEY_KINDS: ChangeKind[] = ['payment_record', 'payment_deposit', 'bill_payment', 'income_add'];
+const MONEY_KINDS: ChangeKind[] = ['payment_record', 'payment_deposit', 'bill_payment', 'income_add', 'transfer'];
 /** Money accounts whose balance moves, before and after. */
 function accountDeltas(before: CRMData, after: CRMData) {
   const a = accountBalances(before), b = accountBalances(after);

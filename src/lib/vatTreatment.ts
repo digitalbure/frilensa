@@ -35,7 +35,7 @@ export function isEditableVatLine(t: Transaction): boolean {
 
 /** True for a ledger line made from a payment received on an invoice. Its VAT choice defaults to the invoice's. */
 export function isInvoicePaymentLine(t: Transaction): boolean {
-  return Boolean(t.documentId) && !t.documentId!.includes(',') && !t.expenseId && !t.ownerEntry && !t.accountId?.startsWith('__')
+  return Boolean(t.documentId) && !t.documentId!.includes(',') && !t.expenseId && !t.ownerEntry && !t.transferId && !t.accountId?.startsWith('__')
     && t.category !== 'Provisional Tax Withheld' && t.amount !== 0;
 }
 

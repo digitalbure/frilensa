@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.86.0] - 2026-12-15
+
+### Added
+- Assistants with bookkeeping access can propose moving money between your own business accounts (`propose_transfer`, for example BSP to HFC). Approving it adds two linked Ledger lines, one out and one in, on the same date. It is never income, a cost or VAT, so money in, expenses, the VAT return and the owner's account do not change; only the two account balances move, and the approval card shows both before and after.
+- A transfer is refused if both accounts are the same, if either is the owner's own account (use a drawing, funding or repayment), archived, or belongs to another business. One that looks like a transfer already saved (same two accounts and amount, within 3 days) is refused unless you say it is not a duplicate. A 2025 date shows the red warning and needs the extra tick; locked periods refuse it.
+- The two lines of a transfer can't be reversed or have their amount changed one by one (only their description can); to undo one, move the money back. Accounts and reports show them as movements between accounts, so the books stay balanced.
+
 ## [4.85.0] - 2026-12-15
 
 ### Added

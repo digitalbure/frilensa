@@ -769,7 +769,7 @@ export async function listLedger(uid: string, input: unknown) {
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, q.limit || 100);
   return {
     business: q.businessId ? businessNote(data, q.businessId) : "all businesses", count: rows.length, note: "Newest first, up to the limit.",
-    lines: rows.map(t => ({ id: t.id, date: t.date, description: t.description, amount: t.amount, category: t.category, accountId: t.accountId || null, documentId: t.documentId || null, expenseId: t.expenseId || null, reference: t.referenceNumber || null, vatAmount: t.vatAmount || 0, hasReceipt: !!(t.receiptImage || (t.paymentAttachments || []).length), otherIncomeType: t.otherIncomeType || null }))
+    lines: rows.map(t => ({ id: t.id, date: t.date, description: t.description, amount: t.amount, category: t.category, accountId: t.accountId || null, documentId: t.documentId || null, expenseId: t.expenseId || null, reference: t.referenceNumber || null, vatAmount: t.vatAmount || 0, hasReceipt: !!(t.receiptImage || (t.paymentAttachments || []).length), otherIncomeType: t.otherIncomeType || null, transferId: t.transferId || null }))
   };
 }
 export const getOwnerAccountInput = { businessId: id.optional() };

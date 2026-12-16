@@ -32,7 +32,7 @@ const dayDiff = (a: string, b: string) => Math.abs(Date.parse(a.slice(0, 10)) - 
 export function findLedgerCandidates(data: CRMData, d: CRMDocument, p: DocumentPayment, windowDays = MATCH_DAYS): LedgerMatch[] {
   const out: LedgerMatch[] = [];
   for (const t of data.transactions || []) {
-    if (t.amount <= 0 || t.ownerEntry || t.expenseId || t.documentId || t.paymentId || t.category === 'Provisional Tax Withheld') continue;
+    if (t.amount <= 0 || t.ownerEntry || t.transferId || t.expenseId || t.documentId || t.paymentId || t.category === 'Provisional Tax Withheld') continue;
     if (t.businessId && d.businessId && t.businessId !== d.businessId) continue;
     if (t.clientId && d.clientId && t.clientId !== d.clientId) continue;
     const sameAmount = Math.abs((t.originalAmount ?? t.amount) - p.amount) <= 0.01 || (p.amountHome !== undefined && Math.abs(t.amount - p.amountHome) <= 0.01);
