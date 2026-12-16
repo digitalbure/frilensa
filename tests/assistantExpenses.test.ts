@@ -33,3 +33,18 @@ assert.equal(add({ file: { id: "f1", name: "r.png", type: "image/png", size: 5 }
 // nothing but the expense changes
 assert.equal(p.data!.documents.length, 0); assert.equal(p.data!.transactions.length, 0);
 console.log("assistantExpenses: ok");
+
+// Duplicate check and account check (4.91.0)
+{
+  const { expenseDuplicate } = await import('../src/lib/expenseAdd');
+  const d: any = { businesses: [], clients: [], projects: [], bankAccounts: [{ id: 'a1' }], userProfile: { defaultCurrency: 'FJD' }, expenses: [{ id: 'e1', vendor: 'Acme Ltd', amount: 20, date: '2026-11-10' }] };
+  assert.ok(expenseDuplicate(d, { vendor: ' acme ltd', amount: 20, date: '2026-11-12' }), 'same vendor, amount, within days');
+  assert.equal(expenseDuplicate(d, { vendor: 'Acme Ltd', amount: 20, date: '2026-11-20' }), null, 'a week later is not one');
+  assert.equal(expenseDuplicate(d, { vendor: 'Acme Ltd', amount: 21, date: '2026-11-10' }), null);
+  const mk = (extra: any = {}) => buildAssistantExpense(d, { date: '2026-11-10', vendor: 'Acme Ltd', amount: 20, ...extra }, { id: 'x', createdAt: 'now' });
+  assert.equal((mk() as any).status, 409);
+  assert.ok('expense' in mk({ confirmDuplicate: true }));
+  assert.equal((mk({ vendor: 'Other', accountId: 'zzz' }) as any).status, 400);
+  assert.equal((mk({ vendor: 'Other', accountId: 'a1' }) as any).expense.accountId, 'a1');
+  console.log('expense duplicate and account checks passed');
+}
