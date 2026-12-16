@@ -3218,6 +3218,17 @@ try {
     assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'view' }) })).status, 204);
     assert.equal((await fetch(`${API}/api/public/landing/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'someone@example.com' }) })).status, 204);
   });
+  await check('propose_expense_paid_by: only with bookkeeping access, proposes only, refuses what it cannot do', async () => {
+    const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `bk-${access}`, access }) }))).body;
+    const bk = await mk('bookkeeping');
+    assert.deepEqual(bk.scopes, ['read', 'draft', 'bookkeeping']);
+    const names = k => mcp(k, 'tools/list').then(r => r.body.result.tools.map(t => t.name));
+    assert.ok((await names(bk.key)).includes('propose_expense_paid_by'), 'offered with bookkeeping access');
+    assert.ok(!(await names(aliceKey)).includes('propose_expense_paid_by'), 'not offered to a draft key');
+    const call = args => mcp(bk.key, 'tools/call', { name: 'propose_expense_paid_by', arguments: { paidBy: 'owner', idempotencyKey: 'paidby-e2e-0001', ...args } });
+    const r = await call({ expenseIds: ['no-such-expense'] });
+    assert.equal(r.body.result.isError, true, 'an unknown expense is refused, nothing is created');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

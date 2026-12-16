@@ -61,6 +61,7 @@ No tool sends email or messages, pays out money, or files with FRCS. `record_inv
 | 42 | `propose_quote_status`, `propose_convert_quote` | bookkeeping | needs the new quote statuses (Phase 2) |
 | 43 | `propose_ledger_edit`, `propose_ledger_reversal` | bookkeeping | date, amount, category, account, VAT, description |
 | 44 | `propose_owner_entry` | bookkeeping | money put in, repayments, drawings, costs paid personally |
+| 95 | `propose_expense_paid_by` | bookkeeping | sets `paidBy: owner` on up to 200 personal-card expenses dated 2026 or later; leaves out any already in the Ledger as their own line; shows the owner's account, money in, expenses and VAT before and after; refused for 2025 and locked periods |
 | 45 | `get_books_health` | read | each finding with the tool call that would fix it |
 
 ## Order of work

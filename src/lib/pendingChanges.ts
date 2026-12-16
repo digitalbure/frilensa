@@ -5,6 +5,7 @@ import { linkPaymentToLedger } from './ledgerGaps';
 import { editPayment, removePayment, type PaymentPatch } from './paymentEdits';
 import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
+import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
 // for a change; the change is worked out here on a COPY of the books, with the same functions the app uses,
@@ -15,14 +16,14 @@ import { recordPayment } from './payments';
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner'
 };
 
 export interface ChangeResult { data: CRMData; error?: string; summary?: string }
@@ -144,9 +145,29 @@ function statementImport(data: CRMData, a: Args): ChangeResult {
   return { data: { ...data, transactions: [...made, ...(data.transactions || [])] }, summary: `Add ${made.length} bank line${made.length === 1 ? '' : 's'}` };
 }
 
+
+const MAX_PAID_BY = 200;
+function expensePaidBy(data: CRMData, a: Args): ChangeResult {
+  const ids: string[] = Array.isArray(a.expenseIds) ? [...new Set(a.expenseIds.map((x: unknown) => str(x, 120)).filter(Boolean))] : [];
+  if (!ids.length || ids.length > MAX_PAID_BY) return { data, error: `Give between 1 and ${MAX_PAID_BY} expense ids.` };
+  if (str(a.paidBy, 20) !== 'owner') return { data, error: 'Only paidBy "owner" can be proposed here.' };
+  const review = paidByReview(data as any, a.businessId ? str(a.businessId, 80) : undefined);
+  const eligible = new Set(review.candidates.map(e => e.id));
+  const left = review.excluded.filter(x => ids.includes(x.expense.id));
+  const missing = ids.filter(id => !(data.expenses || []).some(e => e.id === id));
+  if (missing.length) return { data, error: `Expense not found: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}.` };
+  const dated = ids.filter(id => (data.expenses || []).find(e => e.id === id)!.date < '2026-01-01');
+  if (dated.length) return { data, error: 'Expenses dated before 2026 are filed with FRCS and are never changed.' };
+  const apply = ids.filter(id => eligible.has(id));
+  if (!apply.length) return { data, error: left.length ? `Every expense given is already in the Ledger as its own card payment (${left.length}), so none was changed.` : 'None of these expenses is a personal-card expense still marked as paid by the business.' };
+  const out = markPaidByOwner(data, apply);
+  const note = left.length ? ` (${left.length} left out: already in the Ledger)` : '';
+  return { data: out, summary: `Mark ${apply.length} expense${apply.length === 1 ? '' : 's'} as paid by the owner${note}` };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -156,6 +177,8 @@ export interface ChangeEffects {
   /** Invoices whose amount paid or balance moves. */
   invoices: { number: string; paidBefore: number; paidAfter: number; balanceBefore: number; balanceAfter: number }[];
   recordsChanged: number;
+  /** For "paid by" changes: the owner's account moves; money in, expenses and VAT must not. */
+  figures?: { before: PaidByFigures; after: PaidByFigures };
 }
 export interface Plan { ok: boolean; error?: string; problems: string[]; summary: string; diffs: RecordDiff[]; effects: ChangeEffects; data?: CRMData }
 
@@ -190,7 +213,7 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
   }
   return {
     ok: problems.length === 0, problems, error: problems[0], summary: out.summary || KIND_LABEL[kind], diffs,
-    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length }, data: after
+    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(kind === 'expense_paid_by' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
   };
 }
 
