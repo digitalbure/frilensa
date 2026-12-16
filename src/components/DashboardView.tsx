@@ -5,6 +5,7 @@ import { allowAnother } from '../lib/billingClient';
 import FigureValue from './FigureValue';
 import RateReviewCard from './RateReviewCard';
 import BooksHealthCard from './BooksHealthCard';
+import PendingChangesCard from './PendingChangesCard';
 import { QUICK_ACTIONS, type QuickAction } from '../lib/quickCreate';
 import PeriodPicker, { usePeriod } from './PeriodPicker';
 import { collected as collectedFigure, outstanding as outstandingFigure, pnlVat, periodLabel } from '../lib/figures';
@@ -500,6 +501,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
           })}
         </div>
       )}
+      <PendingChangesCard onApproved={onManualCloudSync} />
       {simple && <SimpleHomeCard data={data} today={periodState.today} onOpen={tab => onNavigateToTab?.(tab)} />}
       <BooksHealthCard data={data} today={periodState.today} onUpdateData={onUpdateData} onNavigateToTab={(tab, docId) => onNavigateToTab(tab, docId)} />
       <RateReviewCard data={data} today={periodState.today} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab('billing', docId)} />

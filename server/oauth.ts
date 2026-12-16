@@ -21,7 +21,8 @@ const TOKENS = "oauth_tokens";
 const CODE_TTL_MS = 10 * 60_000;
 const ACCESS_TTL_MS = 60 * 60_000;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;
-const SCOPES: ApiScope[] = ["read", "draft"];
+// OAuth connections may hold "bookkeeping" only to PROPOSE changes; they can never confirm them or record payments.
+const SCOPES: ApiScope[] = ["read", "draft", "bookkeeping"];
 
 /**
  * This server's public address as the client reached it (https://frilensa.com, or another domain or
@@ -314,7 +315,8 @@ export function createOAuthAppRouter() {
       const requested = parseScopes(p.scope);
       if (!requested) return res.status(400).json({ error: "This app asked for permissions Frilensa doesn't offer." });
       // The user may narrow the access on the consent page, never widen it.
-      const scopes: ApiScope[] = p.access === "read" || !requested.includes("draft") ? ["read"] : ["read", "draft"];
+      const scopes: ApiScope[] = p.access === "read" || !requested.includes("draft") ? ["read"]
+        : p.access === "bookkeeping" && requested.includes("bookkeeping") ? ["read", "draft", "bookkeeping"] : ["read", "draft"];
 
       const db = getAdminDb();
       const grantRef = db.collection(GRANTS).doc();
