@@ -19,17 +19,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [4.78.2] - 2026-12-15
+## [4.79.2] - 2026-12-15
 
 ### Fixed
 - The Services Add item and Edit item form tells browsers and password managers it isn't a sign-in form, so automated browsers and password tools no longer treat its fields as secrets. Only real secret fields (sign-in, portal PIN, PayPal secret, Facebook token, delete-account confirmation) are password fields, and a test now keeps it that way.
 
 ## [4.78.1] - 2026-12-15
 
+## [4.79.1] - 2026-12-15
+
 ### Fixed
 - Services priced in another currency (for example a package at AUD 1,000) now show that currency on the catalogue card, in the Rate label and on the rate sheet, instead of the home currency.
 - A fixed-price package priced in another currency is now converted at the document's rate when the document is in a different currency (and flagged "converted, check the rate"), instead of falling back to the items' prices.
 - Adding an item whose rate is in another currency to a document now converts the rate at the document's rate and says so, instead of copying the number across unchanged.
+
+## [4.79.0] - 2026-12-14
+
+### Added
+- Lock a finished period (Settings → Sync and backups): nothing dated on or before the day you choose can be added, changed or deleted, by you, your team or an assistant. The Ledger, invoices, receipts, payments and expenses are protected in the cloud itself.
+- Assistants (API keys with bookkeeping access, and connected apps such as Claude) can now ask for changes to your books: change or reverse a Ledger line, link or change a payment, add owner's account entries, import bank statement lines. Nothing changes until you approve it on Home under "Waiting for your approval", with a before and after. Connected apps can ask but never approve.
+- A history of who changed what, when and through which key, readable by assistants (read-only).
+- Assistants can read your books health findings and match bank statement lines to your Ledger and invoices.
 
 ## [4.78.0] - 2026-12-13
 

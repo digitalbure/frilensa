@@ -10,6 +10,12 @@ import { WorkspaceMissing } from "./workspace";
 import * as api from "./apiService";
 import * as bookings from "./bookings";
 import * as engine from "./bookingEngineApi";
+import * as pc from "./pendingChanges";
+import { readWorkspace } from "./workspace";
+import { suggestMatches, unmatched, reconciliationStatus } from "../src/lib/reconciliation";
+import { booksHealth } from "../src/lib/booksHealth";
+import { parseBankStatement } from "../src/lib/bankStatementParser";
+import { cleanLocks } from "../src/lib/periodLocks";
 
 // MCP server (Streamable HTTP, stateless) so AI assistants such as Claude can work with a
 // Frilensa workspace. Authenticated with the same personal API keys as the REST API; tools that
@@ -20,7 +26,11 @@ Amounts are in the document's currency unless a tool says otherwise; the home cu
 Fiji VAT is usually 12.5%. Look up ids with list_clients / list_documents before using them.
 Tools here can read data and create drafts (clients, draft quotes and invoices, expenses). They can't send
 anything to clients: tell the user to review and send drafts in Frilensa. Recording a payment received
-(record_invoice_payment) is offered only to a key the user gave payments access; it never emails the client.`;
+(record_invoice_payment) is offered only to a key the user gave payments access; it never emails the client.
+Changes to the books (Ledger, payments, owner's account, bank statements) are never made directly: the propose_* tools
+work out the change and keep it as pending with a before and after. The user approves it in Frilensa ("Waiting for
+your approval"). Always send a fresh idempotencyKey per change and reuse it only to retry. Nothing is deleted:
+mistakes are reversed or voided. Locked periods refuse changes. Never email clients, pay out money or file with FRCS.`;
 
 function ok(result: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
@@ -137,6 +147,60 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     inputSchema: api.vatReturnInput, annotations: readOnly
   }, args => run(() => api.getVatReturn(uid, args)));
 
+
+  // ---- Read tools for bookkeeping (read scope) ----
+  server.registerTool("get_period_locks", {
+    title: "Locked periods", description: "Periods the owner has locked: nothing dated on or before the date can be added, changed or removed.",
+    inputSchema: {}, annotations: readOnly
+  }, () => run(async () => ({ locks: cleanLocks((await readWorkspace(uid))?.data.periodLocks), note: "Key '*' means every business." })));
+
+  server.registerTool("list_audit_log", {
+    title: "Audit log", description: "Who changed what and when (newest first), including changes made through pending changes, with before and after. Read-only.",
+    inputSchema: { limit: z.number().int().min(1).max(200).optional() }, annotations: readOnly
+  }, ({ limit }) => run(async () => ({ entries: await pc.listAudit(uid, limit || 50) })));
+
+  server.registerTool("list_pending_changes", {
+    title: "Pending changes", description: "Changes assistants have asked for that are waiting for the user's approval (status pending), or already decided.",
+    inputSchema: { status: z.enum(["pending", "approved", "rejected", "expired", "failed"]).optional() }, annotations: readOnly
+  }, ({ status }) => run(async () => ({ changes: await pc.listChanges(uid, status) })));
+
+  server.registerTool("get_pending_change", {
+    title: "One pending change", description: "A pending change with the records before and after and the totals it moves.",
+    inputSchema: { id: z.string().min(1) }, annotations: readOnly
+  }, ({ id }) => run(() => pc.getChange(uid, id)));
+
+  server.registerTool("get_reconciliation", {
+    title: "Reconciliation status", description: "How much of the Ledger is reconciled, payments with no Ledger line, and the oldest line waiting. Optionally for one money account (accountId).",
+    inputSchema: { accountId: z.string().optional() }, annotations: readOnly
+  }, ({ accountId }) => run(async () => reconciliationStatus((await readWorkspace(uid))!.data, accountId)));
+
+  server.registerTool("get_books_health", {
+    title: "Books health findings", description: "The gaps in a business's books (paid invoices missing from the Ledger, payments not linked, VAT too high, Ledger not matching payments, unfiled VAT…), each with the propose_* tool that would fix it where one exists.",
+    inputSchema: { businessId: z.string().optional() }, annotations: readOnly
+  }, ({ businessId }) => run(async () => {
+    const data = (await readWorkspace(uid))!.data;
+    const biz = businessId || data.activeBusinessId;
+    const FIX: Record<string, string> = { paymentLinks: "propose_payment_link", ledgerMatch: "propose_payment_link", mismatch: "propose_ledger_edit or propose_ledger_reversal" };
+    return { businessId: biz, findings: booksHealth(data, biz, new Date().toISOString().slice(0, 10)).map(g => ({ id: g.id, title: g.title, detail: g.detail, count: g.count, items: g.items || [], suggestedTool: FIX[g.id] || null, needsPerson: !FIX[g.id] })) };
+  }));
+
+  const statementLines = z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: z.string().max(300), amount: z.number() })).min(1).max(500);
+  server.registerTool("suggest_statement_matches", {
+    title: "Match bank statement lines", description: "For each statement line (date YYYY-MM-DD, description, amount: money in positive), suggests a Ledger line, a recorded invoice payment or an open invoice it may be. Read-only; nothing is changed.",
+    inputSchema: { lines: statementLines, accountId: z.string().optional() }, annotations: readOnly
+  }, ({ lines, accountId }) => run(async () => {
+    const m = suggestMatches((await readWorkspace(uid))!.data, lines as any, accountId);
+    return { matches: m, unmatched: unmatched(m).map(x => x.line) };
+  }));
+
+  server.registerTool("parse_bank_statement", {
+    title: "Read a bank statement", description: "Reads the text of a BSP, ANZ, Westpac or M-PAiSA statement (CSV or pasted rows) into lines. Read-only. Pass the result to suggest_statement_matches or import_bank_statement.",
+    inputSchema: { text: z.string().min(1).max(500_000) }, annotations: readOnly
+  }, ({ text }) => run(async () => {
+    const r = parseBankStatement(text);
+    return { format: r.detectedFormat, bank: r.bankIdentified, lines: r.transactions.map(t => ({ date: t.date, description: t.description, amount: t.amount, category: t.category, vatAmount: t.vatAmount })), totalCredits: r.totalCredits, totalDebits: r.totalDebits };
+  }));
+
   if (key.scopes.includes("draft")) {
     const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 
@@ -163,6 +227,48 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
       description: "Records a business expense. amount is the total paid including VAT; set vatClaimable for expenses with a valid VAT tax invoice, and billToClientId to bill it back to a client later. For a foreign charge send originalCurrency, originalAmount and exchangeRate (amount stays in the home currency). paidBy: 'owner' when the user paid personally; businessUsePercent for a shared cost such as 50 for a shared internet plan (the full amount stays on the expense). Receipts can only be attached in the Frilensa app.",
       inputSchema: api.addExpenseInput, annotations: write
     }, args => run(() => api.addExpense(uid, key.name, args)));
+  }
+
+
+  if (key.scopes.includes("bookkeeping")) {
+    const actor = pc.actorOf(key);
+    const idem = z.string().min(8).max(100).describe("Unique per change; reuse the same value only to retry the same change");
+    const why = z.string().max(500).optional().describe("Why, in the user's words, shown with the change");
+    const propose = (kind: string, title: string, description: string, shape: z.ZodRawShape) => server.registerTool(`propose_${title}`, {
+      title: description.split(".")[0], description: `${description} Does NOT change the books: it is kept as pending (with before and after) until the user approves it in Frilensa.`,
+      inputSchema: { ...shape, idempotencyKey: idem, reason: why }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    }, ({ idempotencyKey, reason, ...args }: any) => run(async () => {
+      try {
+        const out = await pc.proposeChange(uid, actor, { kind, args, idempotencyKey, reason });
+        return { ...out, note: "Pending: the user approves it in Frilensa under Waiting for your approval. Nothing has changed yet." };
+      } catch (err) {
+        if (err instanceof pc.ChangeError) throw new api.ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" "));
+        throw err;
+      }
+    }));
+    const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    propose("ledger_edit", "ledger_edit", "Change a Ledger line's date, description, category, account, VAT or amount (not lines tied to an invoice payment)", { transactionId: z.string(), date: date.optional(), description: z.string().max(300).optional(), category: z.string().max(80).optional(), accountId: z.string().max(80).optional(), vatAmount: z.number().optional(), amount: z.number().optional() });
+    propose("ledger_reversal", "ledger_reversal", "Reverse a Ledger line with an opposite line (nothing is deleted)", { transactionId: z.string(), date: date.optional() });
+    propose("owner_entry", "owner_entry", "Add an owner's account entry: money put in (funding), repaid, or a drawing", { kind: z.enum(["funding", "repayment", "drawing"]), amount: z.number().positive(), date, note: z.string().max(300).optional(), accountId: z.string().max(80).optional(), businessId: z.string().max(80).optional() });
+    propose("payment_link", "payment_link", "Link a recorded invoice payment to its existing Ledger line (links only, no amounts change)", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
+    propose("payment_edit", "payment_edit", "Change a recorded payment's date, amount, method, reference or account", { documentId: z.string(), paymentId: z.string(), date: date.optional(), amount: z.number().positive().optional(), method: z.string().max(60).optional(), reference: z.string().max(120).optional(), accountId: z.string().max(80).optional() });
+    propose("payment_void", "payment_void", "Void a recorded payment (the invoice goes back to unpaid for that amount; the history keeps it)", { documentId: z.string(), paymentId: z.string() });
+    propose("payment_split", "payment_split", "Record one invoice's money as several payments (2 to 10 parts)", { documentId: z.string(), parts: z.array(z.object({ amount: z.number().positive(), date })).min(2).max(10), method: z.string().max(60).optional(), reference: z.string().max(120).optional(), makeReceipts: z.boolean().optional() });
+    propose("statement_match", "statement_match", "Match a bank statement line to an invoice payment already in the Ledger", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
+    propose("statement_import", "bank_statement_import", "Add bank statement lines to the Ledger (lines already there are skipped; they wait to be categorised and reconciled)", { rows: statementLines, accountId: z.string().max(80).optional(), bankName: z.string().max(60).optional(), businessId: z.string().max(80).optional() });
+
+    server.registerTool("reject_pending_change", {
+      title: "Withdraw a pending change", description: "Rejects a pending change so it is never applied.",
+      inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    }, ({ id }) => run(async () => { try { return await pc.rejectChange(uid, id, actor); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, e.message); throw e; } }));
+
+    // Confirming is for a personal key only. An OAuth connection (e.g. claude.ai) can ask, never approve.
+    if (!key.id.startsWith("grant:")) {
+      server.registerTool("confirm_pending_change", {
+        title: "Confirm a pending change", description: "Applies a pending change to the books after the user has said yes to it in this conversation. Re-checks the books and locked periods first. Only offered to personal API keys with bookkeeping access.",
+        inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+      }, ({ id }) => run(async () => { try { return await pc.approveChange(uid, id, actor); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, [e.message, ...e.problems.slice(0, 3)].join(" ")); throw e; } }));
+    }
   }
 
   if (key.scopes.includes("payments")) {
