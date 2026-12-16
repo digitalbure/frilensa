@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.91.0] - 2026-12-16
+
+### Changed
+- An expense added by a connected assistant or script now follows the same rules as a payment it records. It can say which money account it was paid from, it is refused if its date is in a locked period or in 2025, and an expense that looks like one already added (same vendor and amount within three days) is refused and named unless you confirm it is not a duplicate. Sending the same request again no longer adds it twice, and every expense added this way is written to your audit log. The "Ask me before an assistant adds an expense" setting applies the same duplicate and account checks.
+
 ## [4.90.0] - 2026-12-15
 
 ### Changed

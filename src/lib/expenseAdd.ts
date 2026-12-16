@@ -10,7 +10,19 @@ export interface AssistantExpenseInput {
   date: string; vendor: string; amount: number; description?: string; category?: string; paymentMethod?: string;
   vatClaimable?: boolean; vatAmount?: number; billToClientId?: string; currency?: string;
   originalCurrency?: string; originalAmount?: number; exchangeRate?: number; paidBy?: 'business' | 'owner'; businessUsePercent?: number;
-  businessId?: string; projectId?: string; notes?: string;
+  businessId?: string; projectId?: string; notes?: string; accountId?: string; confirmDuplicate?: boolean;
+}
+
+const day = (s: string) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
+export const EXPENSE_DUP_DAYS = 3;
+
+/** An expense already in the books with the same vendor and amount within a few days: described for the message, or null. */
+export function expenseDuplicate(data: CRMData, q: { vendor: string; amount: number; date: string }): string | null {
+  const v = q.vendor.trim().toLowerCase();
+  for (const e of data.expenses || []) {
+    if (e.vendor.trim().toLowerCase() === v && r2(e.amount) === r2(q.amount) && Math.abs(day(e.date) - day(q.date)) / 86_400_000 <= EXPENSE_DUP_DAYS) return `${e.vendor}, ${r2(e.amount).toFixed(2)}, ${e.date.slice(0, 10)}`;
+  }
+  return null;
 }
 
 /** Works the expense out, or says why it can't be added (status is the HTTP code the API should answer with). */
@@ -19,6 +31,9 @@ export function buildAssistantExpense(data: CRMData, q: AssistantExpenseInput, o
   if (q.businessId && !data.businesses.some(b => b.id === q.businessId)) return bad(404, 'Business not found.');
   if (q.projectId && !(data.projects || []).some(p => p.id === q.projectId)) return bad(404, 'Project not found.');
   if (q.billToClientId && !data.clients.some(c => c.id === q.billToClientId)) return bad(404, 'Client not found.');
+  if (q.accountId && !(data.bankAccounts || []).some(a => a.id === q.accountId)) return bad(400, 'accountId must be one of your money accounts (see list_accounts).');
+  const dup = expenseDuplicate(data, q);
+  if (dup && q.confirmDuplicate !== true) return bad(409, `This looks like a duplicate of ${dup}. If it is not, send it again with confirmDuplicate: true.`);
   const home = data.userProfile.defaultCurrency || 'FJD';
   const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
   const vatAmount = q.vatAmount ?? (q.vatClaimable ? r2(q.amount * vatRate / (100 + vatRate)) : 0);
@@ -37,6 +52,7 @@ export function buildAssistantExpense(data: CRMData, q: AssistantExpenseInput, o
     billToClientId: q.billToClientId,
     ...(q.originalCurrency ? { originalCurrency: q.originalCurrency, originalAmount: r2(q.originalAmount!), exchangeRate: q.exchangeRate } : {}),
     ...(q.paidBy ? { paidBy: q.paidBy } : {}),
+    ...(q.accountId ? { accountId: q.accountId } : {}),
     ...(opts.receiptFile ? { receiptFile: opts.receiptFile } : {}),
     createdAt: opts.createdAt
   };
