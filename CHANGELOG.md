@@ -51,6 +51,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - "Paid with your own card, still marked as paid by the business" card on the Ledger screen: lists expenses (2026 onward) whose payment method names a personal card, and sets them all to "Paid by me" in one press. Card payments that are already in the Ledger as their own line (same date and amount, or linked) are left out and listed, so nothing is counted twice. Before you press it, it shows the owner's account before and after, and money in, expenses and VAT, which must not change; if they would, the button is blocked. Nothing dated 2025 is ever offered.
 - Assistants with bookkeeping access can propose the same change (`propose_expense_paid_by`, up to 200 expenses). It waits in "Waiting for your approval" with the same before and after figures, and respects 2025 and locked periods.
 
+## [4.79.2] - 2026-12-15
+
+### Fixed
+- The Services Add item and Edit item form tells browsers and password managers it isn't a sign-in form, so automated browsers and password tools no longer treat its fields as secrets. Only real secret fields (sign-in, portal PIN, PayPal secret, Facebook token, delete-account confirmation) are password fields, and a test now keeps it that way.
+
+## [4.79.1] - 2026-12-15
+
+### Fixed
+- Services priced in another currency (for example a package at AUD 1,000) now show that currency on the catalogue card, in the Rate label and on the rate sheet, instead of the home currency.
+- A fixed-price package priced in another currency is now converted at the document's rate when the document is in a different currency (and flagged "converted, check the rate"), instead of falling back to the items' prices.
+- Adding an item whose rate is in another currency to a document now converts the rate at the document's rate and says so, instead of copying the number across unchanged.
+
 ## [4.79.0] - 2026-12-14
 
 ### Added
