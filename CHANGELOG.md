@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.92.0] - 2026-12-16
+
+### Added
+- Budgets: on Home, set a monthly or yearly budget for an expense category (for example Internet & Utilities or Travel & Transport) and see how much of it has been used so far this month or year, with a bar and what is left. A warning shows when a category is close to its limit (80%) or over it. Budgets only compare; they never change an expense, a report or any total. They are part of "Download everything". The card is part of the "Money and tax" Home cards and hidden in the simple Home.
+
 ## [4.91.0] - 2026-12-16
 
 ### Changed

@@ -131,6 +131,23 @@ await check('A receipt can list money received that is not a sale: a Ledger entr
   assert.ok(t && t.amount === 147.5 && !t.vatAmount && !t.takings && t.receiptId === 'rx');
   assert.equal(d.documents.find(x => x.id === 'rx').total, 5600, 'the receipt total is unchanged');
 });
+await check('Budgets: set one for a category, see spent against it, a warning near the limit, remove it, expenses untouched', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=budgets');
+  await page.getByTestId('budget-add').click();
+  await page.getByLabel('Category').selectOption('Internet & Utilities');
+  await page.getByLabel('Limit (FJD)').fill('100');
+  await page.getByRole('button', { name: 'Save' }).click();
+  const row = page.getByTestId('budget-Internet & Utilities-monthly');
+  await row.waitFor();
+  assert.match(await row.innerText(), /90\.00 of .*100\.00/);
+  assert.match(await page.getByTestId('budget-warning').innerText(), /Close to the limit: Internet & Utilities/);
+  let d = await page.evaluate(() => window.__data);
+  assert.equal(d.budgets.length, 1); assert.equal(d.expenses.length, 1); assert.equal(d.expenses[0].amount, 90);
+  await page.getByRole('button', { name: 'Remove Internet & Utilities budget' }).click();
+  await page.getByTestId('budget-add').waitFor();
+  d = await page.evaluate(() => window.__data);
+  assert.equal(d.budgets.length, 0); assert.equal(d.expenses.length, 1);
+});
 await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
   await page.getByTestId('decline-quote').click();
