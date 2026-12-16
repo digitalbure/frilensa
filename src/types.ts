@@ -883,6 +883,7 @@ export interface ExpenseRecord {
   bill?: import('./lib/bills').BillDetails; // a supplier's bill: paid later, in one or more payments
   supplierId?: string; // the supplier, when chosen from the supplier list
   accountId?: string; // the bank, cash, card or mobile money account it was paid from
+  viaApi?: { keyName: string; idempotencyKey?: string }; // an expense an assistant or script added directly (not through a waiting change)
   paidBy?: 'business' | 'owner'; // 'owner': the owner paid personally; the business owes them the business share (see lib/expenseUse)
   businessUsePercent?: number; // share for the business, 0 to 100 (left out = 100). amount stays the full charge
   editHistory?: { at: string; by: string; fields: string[]; replaced?: StoredFile }[]; // who changed which fields and when (assistant edits the owner approved; newest last, at most 20)
