@@ -118,6 +118,19 @@ await check('An expired quote offers extend, decline and cancel, and extending i
   assert.equal(q.status, 'sent', 'still sent, not expired');
   await page.getByTestId('expired-actions').waitFor({ state: 'detached' });
 });
+await check('A receipt can list money received that is not a sale: a Ledger entry, no VAT, total received shown', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=receipt-other-income');
+  await page.getByTestId('other-income-open').click();
+  await page.getByLabel('Description').fill('Flight reimbursement');
+  await page.getByLabel('Amount').fill('147.50');
+  await page.getByTestId('other-income-save').click();
+  await page.getByTestId('received-total').waitFor();
+  assert.equal((await page.getByTestId('received-total').innerText()).trim(), '5,747.50');
+  const d = await page.evaluate(() => window.__data);
+  const t = d.transactions.find(x => x.otherIncomeType === 'reimbursement');
+  assert.ok(t && t.amount === 147.5 && !t.vatAmount && !t.takings && t.receiptId === 'rx');
+  assert.equal(d.documents.find(x => x.id === 'rx').total, 5600, 'the receipt total is unchanged');
+});
 await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
   await page.getByTestId('decline-quote').click();

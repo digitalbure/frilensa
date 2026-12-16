@@ -6,6 +6,7 @@ import { editPayment, removePayment, type PaymentPatch } from './paymentEdits';
 import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
 import { declineQuote, extendQuote, effectiveStatus } from './quoteStatus';
+import { addOtherIncome } from './otherIncome';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
@@ -17,14 +18,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income'
 };
 
 export interface ChangeResult { data: CRMData; error?: string; summary?: string }
@@ -239,9 +240,17 @@ function serviceAdd(data: CRMData, a: Args): ChangeResult {
   return { data: { ...data, services }, summary: `Add ${made.length} item${made.length === 1 ? '' : 's'} to your rate card` };
 }
 
+/** Other income or reimbursements received (on a receipt, or on their own). Each line is a Ledger entry with no VAT; never a sale. */
+function incomeAdd(data: CRMData, a: Args): ChangeResult {
+  const r = addOtherIncome(data, { receiptId: str(a.receiptId, 120) || undefined, lines: Array.isArray(a.lines) ? a.lines : [], accountId: str(a.accountId, 80) || undefined, businessId: str(a.businessId, 80) || undefined, clientId: str(a.clientId, 120) || undefined, changeId: str(a.changeId, 40) });
+  if (r.error) return { data, error: r.error };
+  const total = r2(r.added.reduce((s, t) => s + t.amount, 0));
+  return { data: r.data, summary: `Record ${r.added.length} other income line${r.added.length === 1 ? '' : 's'} (${total.toFixed(2)})` };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }

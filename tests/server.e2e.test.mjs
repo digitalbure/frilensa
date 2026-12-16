@@ -3259,6 +3259,22 @@ try {
     assert.deepEqual(added.map(s => [s.name, s.rate]).sort(), [['Ad design', 55], ['Spot 1 week', 75]]);
     assert.equal((await call('services-e2e-0002', rows.slice(0, 1))).body.result.isError, true, 'the same name in the same category is refused');
   });
+  await check('propose_other_income: proposes only, refuses 2025 and duplicates, approved lines are Ledger entries with no VAT', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-income', access: 'bookkeeping' }) }))).body;
+    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_other_income'), 'not offered to a draft key');
+    const call = (key, lines, extra = {}) => mcp(bk.key, 'tools/call', { name: 'propose_other_income', arguments: { idempotencyKey: key, businessId: 'b1', lines, ...extra } });
+    const line = { type: 'reimbursement', description: 'Flight paid back e2e', amount: 147.5, date: '2026-10-28' };
+    assert.equal((await call('income-e2e-0001', [{ ...line, date: '2025-10-28' }])).body.result.isError, true, '2025 refused');
+    assert.equal((await call('income-e2e-0002', [line], { receiptId: 'no-such-receipt' })).body.result.isError, true, 'unknown receipt refused');
+    assert.notEqual((await call('income-e2e-0003', [line])).body.result.isError, true);
+    const pending = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes.find(c => c.kind === 'income_add');
+    assert.ok(pending, 'waits for approval');
+    assert.ok(!((await get(`consultants/${A.uid}`)).transactions || []).some(t => t.otherIncomeType), 'nothing is written before approval');
+    assert.equal((await fetch(`${API}/api/pending-changes/${pending.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const t = ((await get(`consultants/${A.uid}`)).transactions || []).find(x => x.otherIncomeType === 'reimbursement');
+    assert.ok(t && t.amount === 147.5 && !t.vatAmount && !t.takings, 'a Ledger entry with no VAT');
+    assert.equal((await call('income-e2e-0004', [line])).body.result.isError, true, 'the same line again is refused');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

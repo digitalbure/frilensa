@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.83.0] - 2026-12-15
+
+### Added
+- Receipts can list money received that is not a sale: a reimbursement (a flight paid back) or other income (compensation). On a receipt, "Add reimbursement or other income" makes a Ledger entry with no VAT. The receipt shows the lines and the total received; its own total, VAT and the invoice do not change, and the VAT return's sales do not move. The PDF shows the lines too.
+- `get_summary` reports `reimbursements` and `otherIncome` for the period, separate from `received`.
+- Assistants with bookkeeping access can propose the same (`propose_other_income`). It waits for your approval, refuses a line already recorded (same client, date, amount and description) and anything dated before 2026.
+
 ## [4.82.0] - 2026-12-15
 
 ### Added
