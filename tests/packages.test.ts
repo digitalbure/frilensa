@@ -80,4 +80,14 @@ assert.equal(gone.items.length, 0); assert.equal(gone.warnings.length, 1);
 // saving a quote as a template keeps catalogue links and typed lines, and turns package lines back into the package
 const saved = templateFromQuote("Mine", "t9", [...packageDocLines(sum, [rec, kit], o).lines, { id: "a", itemId: "rec", name: "x", quantity: 2, rate: 1, total: 2 }, { id: "b", name: "Typed", quantity: 1, rate: 50, total: 50 }], { currency: "FJD" }, [rec, kit, { ...sum, id: "pk" }]);
 assert.deepEqual(saved.lines, [{ serviceId: "pk", quantity: 1 }, { serviceId: "rec", quantity: 2 }, { name: "Typed", description: undefined, rate: 50, quantity: 1, unit: undefined }]);
+
+// Items 107 to 109: a fixed-price package in AUD keeps AUD, converts on an FJD document, stays AUD on an AUD one; an FJD package is unchanged
+const audPkg: any = { id: "pa", name: "Documentary Sound Day Rate, International", rate: 1000, currency: "AUD", unit: "Day", kind: "package", packagePricing: "fixed", packageItems: [{ serviceId: "rec", quantity: 1 }, { serviceId: "kit", quantity: 1 }] };
+const onAud = packageDocLines(audPkg, [rec, kit], { ...o, currency: "AUD" });
+assert.equal(onAud.fixedTotal, 1000, "AUD document keeps AUD 1,000");
+const onFjd = packageDocLines(audPkg, [rec, kit], { ...o, currency: "FJD" });
+assert.ok(onFjd.fixedTotal && onFjd.fixedTotal > 1000, "FJD document converts from AUD (more FJD than AUD)");
+assert.ok(!onFjd.missingFixed && onFjd.converted.includes(audPkg.name), "converted and flagged");
+const fjdPkg: any = { ...audPkg, id: "pf", name: "PKG-DAY-FJ", rate: 900, currency: undefined };
+assert.equal(packageDocLines(fjdPkg, [rec, kit], o).fixedTotal, 900, "FJD package still FJ$ 900");
 console.log("packages ok");
