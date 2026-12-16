@@ -21,6 +21,8 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
   const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
+  // An item priced in another currency shows its own symbol.
+  const symFor = (srv: { currency?: string }) => (srv.currency && srv.currency !== currencyConfig.code ? srv.currency : currencyConfig.symbol);
 
   const vatRate = data.userProfile.defaultVatRate ?? 12.5;
   const vatOnRate = data.userProfile.enableTax !== false ? vatRate : 0;
@@ -58,12 +60,12 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
 
     displayServices.forEach((srv, idx) => {
       text += `${idx + 1}. ${srv.name}\n`;
-      text += `   Rate: ${currencyConfig.symbol} ${srv.rate.toFixed(2)} / ${srv.unit}\n`;
+      text += `   Rate: ${symFor(srv)} ${srv.rate.toFixed(2)} / ${srv.unit}\n`;
       if (includeTiers) {
         conditionLines(srv).forEach(({ c, r }) => { text += `   - ${c.name}: ${c.currency} ${r.rate.toFixed(2)}${r.parts?.length ? ` (${partsLabel(r.parts, c.currency)})` : ''}${c.noVat ? ', no VAT' : ''}\n`; });
-        if (srv.rushRate) text += `   - Rush: ${currencyConfig.symbol} ${srv.rushRate.toFixed(2)}\n`;
-        if (srv.weekendRate) text += `   - Weekend / after hours: ${currencyConfig.symbol} ${srv.weekendRate.toFixed(2)}\n`;
-        if (srv.retainerRate) text += `   - Retainer: ${currencyConfig.symbol} ${srv.retainerRate.toFixed(2)}\n`;
+        if (srv.rushRate) text += `   - Rush: ${symFor(srv)} ${srv.rushRate.toFixed(2)}\n`;
+        if (srv.weekendRate) text += `   - Weekend / after hours: ${symFor(srv)} ${srv.weekendRate.toFixed(2)}\n`;
+        if (srv.retainerRate) text += `   - Retainer: ${symFor(srv)} ${srv.retainerRate.toFixed(2)}\n`;
       }
       if (includeScope && srv.description) {
         text += `   ${srv.description}\n`;
@@ -239,7 +241,7 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
 
                   <div className="sm:text-right sm:self-center shrink-0">
                     <span className="text-base font-extrabold text-slate-900 font-mono">
-                      {currencyConfig.symbol} {srv.rate.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      {symFor(srv)} {srv.rate.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
                     <span className="text-xs text-slate-500 font-medium"> / {srv.unit}</span>
                   </div>
@@ -270,19 +272,19 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
                     {srv.rushRate && (
                       <div className="p-1.5 rounded-lg bg-amber-50/80 border border-amber-200 text-amber-900 flex justify-between items-center">
                         <span className="font-semibold">Rush:</span>
-                        <span className="font-bold font-mono">{currencyConfig.symbol} {srv.rushRate.toFixed(2)}</span>
+                        <span className="font-bold font-mono">{symFor(srv)} {srv.rushRate.toFixed(2)}</span>
                       </div>
                     )}
                     {srv.weekendRate && (
                       <div className="p-1.5 rounded-lg bg-indigo-50/80 border border-indigo-200 text-indigo-900 flex justify-between items-center">
                         <span className="font-semibold">Weekend / after hours:</span>
-                        <span className="font-bold font-mono">{currencyConfig.symbol} {srv.weekendRate.toFixed(2)}</span>
+                        <span className="font-bold font-mono">{symFor(srv)} {srv.weekendRate.toFixed(2)}</span>
                       </div>
                     )}
                     {srv.retainerRate && (
                       <div className="p-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200 text-emerald-900 flex justify-between items-center">
                         <span className="font-semibold">Retainer:</span>
-                        <span className="font-bold font-mono">{currencyConfig.symbol} {srv.retainerRate.toFixed(2)}</span>
+                        <span className="font-bold font-mono">{symFor(srv)} {srv.retainerRate.toFixed(2)}</span>
                       </div>
                     )}
                   </div>

@@ -257,6 +257,8 @@ if (scene === 'catalogue') {
         mk('s4', 'Cable', { itemType: 'parts', category: 'Audio kit' }),
         mk('s5', 'Old rate', { isActive: false, category: 'Crew' })
       ];
+      // ?aud=1 adds a fixed-price package priced in AUD (the home currency stays FJD)
+      if (new URLSearchParams(location.search).get('aud')) b.services.push(mk('pk1', 'PKG-DAY International', { kind: 'package', rate: 1000, currency: 'AUD', packagePricing: 'fixed', packageItems: [{ serviceId: 's1', quantity: 1 }], category: 'Packages' }));
       return b;
     });
     (window as any).__data = data;
