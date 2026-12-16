@@ -5,6 +5,7 @@ import { claimableOf, claimableVatOf } from './expenseUse';
 import { getDocumentHomeValues } from './currencies';
 import { paymentsOf } from './documentPayments';
 import { lineTotals, isReimbursement } from './invoiceTotals';
+import { PACK_CURRENCY } from './countryPack';
 
 // VAT return figures for a period, shared by Bookkeeping → VAT return, the CSV export, the API and
 // the MCP server. Amounts are in the home currency. Frilensa doesn't file anything: these are the
@@ -98,7 +99,7 @@ const inRange = (d: string, from: string, to: string) => d >= from && d <= to;
 export function computeVatReturn(data: CRMData, opts: VatReturnOptions): VatReturn {
   const basis: VatBasis = opts.basis || 'invoice';
   const { from, to } = opts;
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const inBusiness = (bid?: string) => !opts.businessId || bid === opts.businessId;
   const rates = (bid?: string) => data.businesses.find(b => b.id === bid)?.customExchangeRates;
   const clientName = (id: string) => data.clients.find(c => c.id === id)?.name || '';

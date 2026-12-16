@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { CRMData } from '../types';
 import { EXTRA_KINDS, splitLedgerDifference, type ExtraKind } from '../lib/ledgerGaps';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -11,7 +12,7 @@ export default function SplitDifferenceModal({ data, docId, onUpdateData, onClos
   const [kind, setKind] = useState<ExtraKind>('expense_refund');
   const doc = data.documents.find(d => d.id === docId);
   const preview = useMemo(() => splitLedgerDifference(data, docId, kind), [data, docId, kind]);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const before = (data.transactions || []).find(t => (t.documentId || '').split(',').map(x => x.trim()).includes(docId) && t.category !== 'Provisional Tax Withheld');
   const apply = () => {
     if (preview.error) return;

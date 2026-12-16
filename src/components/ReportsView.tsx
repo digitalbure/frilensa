@@ -12,6 +12,7 @@ import { agedPayables } from '../lib/bills';
 import { trackAction } from '../lib/analytics';
 import { useSimple } from './ViewModeContext';
 import { plain } from '../lib/simpleMode';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 // Finance → Reports: the reports an accountant asks for, all from the journal (lib/journal.ts).
 
@@ -115,7 +116,7 @@ export default function ReportsView({ data }: { data: CRMData }) {
         ], note: 'Unpaid supplier bills (Finance → Bills).' };
       }
       case 'kinds': {
-        const k = incomeByKind(data.documents, data.services, from, to, { homeCurrency: data.userProfile.defaultCurrency || 'FJD', businessId });
+        const k = incomeByKind(data.documents, data.services, from, to, { homeCurrency: data.userProfile.defaultCurrency || PACK_CURRENCY, businessId });
         return { title: 'Income by kind', subtitle: period, columns: ['Kind or category', 'Lines', 'Income excl. VAT'], rows: [
           ...k.kinds.map(r => ({ cells: [r.label, String(r.lines), r.net] as Cell[] })),
           { cells: ['Total', '', k.net], strong: true },

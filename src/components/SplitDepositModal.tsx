@@ -4,13 +4,14 @@ import type { CRMData } from '../types';
 import { planDeposit, applyDeposit } from '../lib/depositSplit';
 import { balanceDueOf, withPaymentTotals } from '../lib/documentPayments';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const METHODS = ['Bank Transfer', 'Overseas Telegraphic Transfer (TT)', 'Cash', 'M-PAiSA', 'MyCash'];
 
 /** One bank deposit that paid several invoices: share the FJD received over them at the bank's real rate, before anything is saved. */
 export default function SplitDepositModal({ data, startDocId, onUpdateData, onClose }: { data: CRMData; startDocId?: string; onUpdateData: (d: CRMData) => void; onClose: () => void }) {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const open = useMemo(() => data.documents.filter(d => d.type === 'invoice' && d.status !== 'draft' && d.status !== 'cancelled' && d.status !== 'paid'
     && (!data.activeBusinessId || d.businessId === data.activeBusinessId))
     .sort((a, b) => (a.issueDate || '').localeCompare(b.issueDate || '')), [data]);

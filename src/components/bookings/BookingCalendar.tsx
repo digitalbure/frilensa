@@ -5,6 +5,7 @@ import { bookingSummary, dayCells, kindInfo, quoteBooking, slotsOn, type EngineB
 import { addDays } from '../../lib/marketplaceRental';
 import { engine, EngineApiError, type EngineState } from '../../lib/bookingEngineClient';
 import { appConfirm } from '../../lib/appConfirm';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -97,7 +98,7 @@ export default function BookingCalendar({ state, month, onMonth, onChanged, read
                 </div>
                 {b.changeRequest && (
                   <div className="rounded-lg bg-sky-50 p-2 text-sky-900">
-                    <p className="font-bold">Asked to change to {b.changeRequest.from === b.changeRequest.to ? b.changeRequest.from : `${b.changeRequest.from} to ${b.changeRequest.to}`}{b.changeRequest.startTime ? ` at ${b.changeRequest.startTime}` : ''} · {state.currency || 'FJD'} {b.changeRequest.total.toFixed(2)}</p>
+                    <p className="font-bold">Asked to change to {b.changeRequest.from === b.changeRequest.to ? b.changeRequest.from : `${b.changeRequest.from} to ${b.changeRequest.to}`}{b.changeRequest.startTime ? ` at ${b.changeRequest.startTime}` : ''} · {state.currency || PACK_CURRENCY} {b.changeRequest.total.toFixed(2)}</p>
                     {!readOnly && <div className="flex gap-1.5 pt-1"><button type="button" onClick={() => act(() => engine.answerChange(b.id, 'approve'))} className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Approve</button><button type="button" onClick={() => act(() => engine.answerChange(b.id, 'decline'))} className="px-2 py-1 rounded-lg bg-white text-slate-700 font-bold cursor-pointer">Decline</button></div>}
                   </div>
                 )}

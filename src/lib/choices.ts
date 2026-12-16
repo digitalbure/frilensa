@@ -3,27 +3,13 @@
 // always be edited and filtered by the value it holds, even when that value
 // came from an import, an older version or a bill.
 import { optionsWithCurrent } from './formOptions';
+import { FIJI_PACK, type PaymentMethodChoice } from './countryPack';
 
-export const EXPENSE_CATEGORIES: readonly string[] = [
-  'Office Supplies', 'Internet & Utilities', 'Software SaaS', 'Travel & Transport', 'Meals & Entertainment',
-  'Electricity & Utilities', 'Hardware & Equipment', 'Tax & Licensing', 'Subcontractors', 'Wages & Salaries',
-  'Marketing & Ads', 'Rent', 'Materials', 'Other Expense',
-];
+export const EXPENSE_CATEGORIES: readonly string[] = FIJI_PACK.expenseCategories;
 
-export interface PaymentMethodChoice { value: string; label: string }
+export type { PaymentMethodChoice };
 
-export const PAYMENT_METHODS: readonly PaymentMethodChoice[] = [
-  { value: 'Vodafone M-PAiSA', label: 'Vodafone M-PAiSA' },
-  { value: 'Digicel MyCash', label: 'Digicel MyCash' },
-  { value: 'Cash', label: 'Cash' },
-  { value: 'BSP Fiji', label: 'BSP Fiji' },
-  { value: 'ANZ Fiji', label: 'ANZ Fiji' },
-  { value: 'Westpac Fiji', label: 'Westpac Fiji' },
-  { value: 'HFC Bank', label: 'HFC Bank' },
-  { value: 'Credit Card', label: 'Credit or debit card' },
-  { value: 'Bank Transfer', label: 'Bank transfer' },
-  { value: 'Cheque', label: 'Cheque' },
-];
+export const PAYMENT_METHODS: readonly PaymentMethodChoice[] = FIJI_PACK.paymentMethods;
 
 const seen = (records: ReadonlyArray<Record<string, any>> | undefined, key: string): string[] => {
   const out: string[] = [];

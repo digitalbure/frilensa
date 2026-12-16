@@ -4,8 +4,9 @@ import AvailabilityCalendar from './AvailabilityCalendar';
 import { calendarApi, fjd, type CalendarRequest, type Hold, type MarketListing } from '../../lib/marketplace';
 import { availableFor, hireLabels, usedByDay } from '../../lib/marketplaceRental';
 import { appConfirm } from '../../lib/appConfirm';
+import { PACK_TIME_ZONE } from '../../lib/countryPack';
 
-const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Fiji', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const fijiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: PACK_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const range = (from: string, to: string) => from === to ? from : `${from} to ${to}`;
 
 /**

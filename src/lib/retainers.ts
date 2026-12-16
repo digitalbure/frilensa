@@ -1,11 +1,12 @@
 import type { CRMData, CRMDocument, DocumentItem, RecurringInvoice } from '../types';
 import { suggestDocumentNumber } from './documentNumbers';
 import { generateShareToken } from './documentLinks';
+import { PACK_CURRENCY, PACK_VAT_RATE, PACK_TIME_ZONE } from './countryPack';
 
 // Retainer (recurring invoice) scheduling, shared by the Billing screen and the daily server job.
 // All dates are calendar dates ("YYYY-MM-DD") in the business's time zone (Fiji by default).
 
-export const DEFAULT_TIME_ZONE = 'Pacific/Fiji';
+export const DEFAULT_TIME_ZONE = PACK_TIME_ZONE;
 
 /** Today's date as YYYY-MM-DD in the given time zone. */
 export function todayIn(timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): string {
@@ -71,7 +72,7 @@ export function retainerInvoiceId(ret: RecurringInvoice, today: string): string 
 /** The VAT rate a new retainer invoice should use (0 for businesses not charging tax). */
 export function retainerVatRate(data: CRMData): number {
   if (data.userProfile?.enableTax === false) return 0;
-  return data.userProfile?.defaultVatRate ?? 12.5;
+  return data.userProfile?.defaultVatRate ?? PACK_VAT_RATE;
 }
 
 export function buildRetainerInvoice(data: CRMData, ret: RecurringInvoice, today: string, id = retainerInvoiceId(ret, today)): CRMDocument {
@@ -92,7 +93,7 @@ export function buildRetainerInvoice(data: CRMData, ret: RecurringInvoice, today
     businessId: business?.id || ret.businessId,
     clientId: ret.clientId,
     projectId: ret.projectId || undefined,
-    currency: ret.currency || data.clients.find(c => c.id === ret.clientId)?.currency || data.userProfile?.defaultCurrency || 'FJD',
+    currency: ret.currency || data.clients.find(c => c.id === ret.clientId)?.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY,
     issueDate: today,
     dueDate: addDays(today, termsDays),
     items,

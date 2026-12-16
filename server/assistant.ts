@@ -14,6 +14,7 @@ import * as api from "./apiService";
 import * as bookings from "./bookings";
 import { HELP_ARTICLES, helpAsText } from "../src/help/articles";
 import { todayIn } from "../src/lib/retainers";
+import { PACK_CURRENCY, PACK_VAT_RATE } from "../src/lib/countryPack";
 
 // The in-app assistant (Assistant tab and the advisor in Bookkeeping), powered by Claude.
 // It answers with the help articles and the user's own data, looked up through the same
@@ -73,7 +74,7 @@ const money = (currency: string, n: number) => `${currency} $${(n || 0).toLocale
 
 /** Validates a proposal against the workspace and describes it for the confirmation card. */
 function describeProposal(kind: Kind, input: unknown, data: any): { title: string; details: string[]; input: unknown } {
-  const home = data.userProfile?.defaultCurrency || "FJD";
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   if (kind === "task") {
     const q = api.parse(api.createTaskInput, input);
     const project = (data.projects || []).find((p: any) => p.id === q.projectId);
@@ -132,7 +133,7 @@ async function confirmProposal(uid: string, kind: Kind, input: unknown) {
 
 function systemPrompt(data: any, memories: string[]) {
   const business = data.businesses.find((b: any) => b.id === data.activeBusinessId) || data.businesses[0];
-  const vat = data.userProfile?.enableTax === false ? "not charging VAT" : `VAT ${data.userProfile?.defaultVatRate ?? 12.5}%`;
+  const vat = data.userProfile?.enableTax === false ? "not charging VAT" : `VAT ${data.userProfile?.defaultVatRate ?? PACK_VAT_RATE}%`;
   const fixed = `You are the assistant inside Frilensa (frilensa.com), invoicing and bookkeeping software for freelancers and small businesses in Fiji and the Pacific.
 
 What you do:
@@ -152,7 +153,7 @@ Style: plain, friendly and direct. Short answers, concrete steps, bullet points 
 # Help articles
 
 ${helpAsText()}`;
-  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (use this business unless the user says otherwise; its id for tools is ${business?.id || "-"}, never show it). Home currency ${data.userProfile?.defaultCurrency || "FJD"}, ${vat}.` +
+  const context = `Today is ${todayIn()} (Fiji). User: ${data.userProfile?.name || "unknown"}. Active business: ${business?.name || "none"} (use this business unless the user says otherwise; its id for tools is ${business?.id || "-"}, never show it). Home currency ${data.userProfile?.defaultCurrency || PACK_CURRENCY}, ${vat}.` +
     (memories.length ? `\n\nThings the user told you in earlier chats (use them; don't ask again):\n${memories.slice(0, 50).map(m => `- ${m}`).join("\n")}` : "");
   return [
     { type: "text" as const, text: fixed, cache_control: { type: "ephemeral" as const } },

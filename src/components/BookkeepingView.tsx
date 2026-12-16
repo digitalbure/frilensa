@@ -51,6 +51,7 @@ import { ledgerTotals, vatComparison } from '../lib/figures';
 import { formatMoney } from '../lib/format';
 import Button from './ui/Button';
 import PageHeader from './ui/PageHeader';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface BookkeepingViewProps {
   data: CRMData;
@@ -290,7 +291,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     setReassuranceMessage('Reading the statement…');
 
     try {
-      const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+      const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
       const res = await fetch('/api/bookkeeping/categorize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -332,7 +333,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     setShowReceiptModal(false);
 
     try {
-      const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+      const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
       const res = await fetch('/api/bookkeeping/receipt-ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -477,7 +478,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         let score = 0;
         
         // Multi-currency aware amount matching
-        const docConv = getDocumentHomeValues(doc, data.userProfile.defaultCurrency || 'FJD', undefined, data.transactions);
+        const docConv = getDocumentHomeValues(doc, data.userProfile.defaultCurrency || PACK_CURRENCY, undefined, data.transactions);
         const homeAmtMatch = Math.abs(docConv.homeTotal - absAmount) < 0.50;
         const rawAmtMatch = Math.abs(doc.total - absAmount) < 0.01;
         const origAmtMatch = tx.originalAmount && Math.abs(doc.total - tx.originalAmount) < 0.01;
@@ -490,7 +491,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
         }
 
         // Multi-currency keyword detection (e.g. AUD, TT, remittance)
-        if (doc.currency && doc.currency !== (data.userProfile.defaultCurrency || 'FJD') && lowercaseDesc.includes(doc.currency.toLowerCase())) {
+        if (doc.currency && doc.currency !== (data.userProfile.defaultCurrency || PACK_CURRENCY) && lowercaseDesc.includes(doc.currency.toLowerCase())) {
           score += 20;
         }
 
@@ -693,7 +694,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
   const handleSuggestForReconcile = async (tx: Transaction) => {
     setIsReconcileAiLoading(true);
     try {
-      const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+      const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
       const res = await fetch('/api/bookkeeping/suggest-category', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -729,7 +730,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     if (!manualDesc.trim()) return;
     setIsManualAiLoading(true);
     try {
-      const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+      const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
       const res = await fetch('/api/bookkeeping/suggest-category', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -801,7 +802,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     const numericAmount = Math.abs(parseFloat(manualAmount)) * (manualType === 'expense' ? -1 : 1);
     
     // Auto-calculate VAT components for Fiji (standard is 12.5% or profile default)
-    const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+    const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
     const vatDivisor = 1 + (currentVatRate / 100);
     // For foreign SaaS subscriptions, set to 0.
     const isForeignSaaS = manualCategory === "Software SaaS";
@@ -835,7 +836,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
   // Change how VAT applies to a hand-entered line (e.g. a zero-rated sale entered at 12.5%)
   const handleChangeVatTreatment = (id: string, treatment: VatTreatment) => {
-    const rate = data.userProfile.defaultVatRate ?? 12.5;
+    const rate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
     onUpdateData({ ...data, transactions: transactions.map(t => {
       if (t.id !== id) return t;
       // A payment received on an invoice: its VAT is its share of the invoice's VAT, whatever is chosen.
@@ -967,7 +968,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
     let totalRevenue = 0;
     let outputVat = 0;
     const paidDocIds = new Set<string>();
-    const baseCurr = data.userProfile.defaultCurrency || 'FJD';
+    const baseCurr = data.userProfile.defaultCurrency || PACK_CURRENCY;
 
     (data.documents || []).forEach(doc => {
       if (!data.activeBusinessId || doc.businessId === data.activeBusinessId) {
@@ -1258,7 +1259,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                   return null;
                 }
 
-                const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+                const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
                 const vatDivisor = 1 + (currentVatRate / 100);
                 const candidates = getMatchCandidates(tx);
                 const vatAmt = tx.vatAmount !== undefined ? tx.vatAmount : (tx.amount - (tx.amount / vatDivisor));
@@ -2199,7 +2200,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                       Currencies and exchange rates
                     </h3>
                     <p className="text-[9.5px] text-zinc-500">
-                      For <span className="font-bold text-zinc-700">{activeBiz?.name}</span> (base currency: <span className="font-mono font-bold text-emerald-700">{activeBiz?.currency || 'FJD'}</span>)
+                      For <span className="font-bold text-zinc-700">{activeBiz?.name}</span> (base currency: <span className="font-mono font-bold text-emerald-700">{activeBiz?.currency || PACK_CURRENCY}</span>)
                     </p>
                   </div>
                 </div>
@@ -2230,7 +2231,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2 pt-1">
                 {(activeBiz?.workingCurrencies || ['FJD', 'AUD', 'NZD', 'USD', 'EUR']).map((curCode) => {
                   const cfg = getCurrencyConfig(curCode);
-                  const isBase = curCode === (activeBiz?.currency || 'FJD');
+                  const isBase = curCode === (activeBiz?.currency || PACK_CURRENCY);
                   const customRate = activeBiz?.customExchangeRates?.[curCode];
                   const rate = customRate || cfg.approxFjdMultiplier || 1.0;
 
@@ -2255,7 +2256,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
                       <div className="mt-1 flex items-baseline justify-between text-[9px]">
                         <span className="text-zinc-500 font-medium">{isBase ? 'Base' : '1 ' + curCode + ' ='}</span>
                         <span className="font-mono font-black text-zinc-900">
-                          {isBase ? '1.0000' : `${rate.toFixed(3)} ${activeBiz?.currency || 'FJD'}`}
+                          {isBase ? '1.0000' : `${rate.toFixed(3)} ${activeBiz?.currency || PACK_CURRENCY}`}
                         </span>
                       </div>
                     </div>
@@ -2282,7 +2283,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             `${plural(importedTransactions.length, 'row')} ${importedTransactions.length === 1 ? 'is' : 'are'} waiting for review.`
           );
         }}
-        defaultVatRate={data.userProfile.defaultVatRate ?? 12.5}
+        defaultVatRate={data.userProfile.defaultVatRate ?? PACK_VAT_RATE}
         categoryOptions={categoryOptions}
       />
 
@@ -2369,7 +2370,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
 
             <div className="p-4 space-y-4">
               <p className="text-[9.5px] text-zinc-500 leading-normal">
-                Take a photo or upload a receipt. AI reads the vendor, date and amount, and works out the {data.userProfile.defaultVatRate ?? 12.5}% VAT (or no VAT for overseas software).
+                Take a photo or upload a receipt. AI reads the vendor, date and amount, and works out the {data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% VAT (or no VAT for overseas software).
               </p>
 
               {/* Upload Drop Zone */}
@@ -2403,7 +2404,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             <div className="space-y-1">
               <span className="text-[8px] font-black uppercase tracking-widest text-sky-400">Working</span>
               <h4 className="text-xs font-bold">{reassuranceMessage}</h4>
-              <p className="text-[8.5px] text-zinc-400 leading-normal">AI reads each line, suggests a category and works out the {data.userProfile.defaultVatRate ?? 12.5}% VAT. You can check everything before it goes in the ledger.</p>
+              <p className="text-[8.5px] text-zinc-400 leading-normal">AI reads each line, suggests a category and works out the {data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% VAT. You can check everything before it goes in the ledger.</p>
             </div>
           </div>
         </div>
@@ -2516,9 +2517,9 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
       <ExchangeRateCalculatorModal
         isOpen={showFxCalcModal}
         onClose={() => setShowFxCalcModal(false)}
-        homeCurrency={activeBiz?.currency || data.userProfile?.defaultCurrency || 'FJD'}
+        homeCurrency={activeBiz?.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY}
         defaultTargetCurrency={
-          activeBiz?.workingCurrencies?.find(c => c !== (activeBiz?.currency || 'FJD')) || 'AUD'
+          activeBiz?.workingCurrencies?.find(c => c !== (activeBiz?.currency || PACK_CURRENCY)) || 'AUD'
         }
         defaultAmount={500}
         workingCurrencies={activeBiz?.workingCurrencies || ['FJD', 'AUD', 'NZD', 'USD', 'EUR']}
@@ -2530,7 +2531,7 @@ export default function BookkeepingView({ data, onUpdateData, onNavigateToTab, l
             id: 'exp-' + Date.now(),
             date: new Date().toISOString().split('T')[0],
             vendor: '',
-            description: `${params.foreignCurrency} expense converted to ${activeBiz?.currency || 'FJD'}`,
+            description: `${params.foreignCurrency} expense converted to ${activeBiz?.currency || PACK_CURRENCY}`,
             category: 'Software & Subscriptions',
             amount: params.homeAmount,
             vatAmount: 0,

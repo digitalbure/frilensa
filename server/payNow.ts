@@ -7,6 +7,7 @@ import { syncBookingStages } from "./webhooks";
 import { encryptSecret, decryptSecret, secretsConfigured } from "./secrets";
 import { manualPayMethods, paypalQuote, formatMoney, homeRate, PAYPAL_CURRENCIES } from "../src/lib/payNow";
 import { applyConfirmedPayment } from "../src/lib/payments";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // "Pay now" on invoices. Bank, M-PAiSA and MyCash are manual: the client sees the business's
 // details and reports the payment (portal.ts reportPayment). PayPal and card payments go to the
@@ -62,7 +63,7 @@ async function currentInvoice(consultantId: string, documentId: string) {
   const doc = ws?.data.documents.find(d => d.id === documentId);
   if (!ws || !doc || doc.type !== "invoice" || doc.status === "draft") throw new PayError(404, "Invoice not found.");
   const business = ws.data.businesses.find(b => b.id === doc.businessId) || ws.data.businesses[0];
-  return { data: ws.data, doc, business, home: ws.data.userProfile.defaultCurrency || "FJD" };
+  return { data: ws.data, doc, business, home: ws.data.userProfile.defaultCurrency || PACK_CURRENCY };
 }
 
 /** What the client can choose on this invoice. `flat` is the document's flat copy, already authorised. */
@@ -147,7 +148,7 @@ export async function capturePaypalOrder(flat: any, orderId: unknown) {
   const result = await updateWorkspace(flat.consultantId, (raw, data) => {
     const invoice = data.documents.find(d => d.id === doc.id);
     if (!invoice) throw new PayError(404, "Invoice not found.");
-    const home = data.userProfile.defaultCurrency || "FJD";
+    const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
     const biz = data.businesses.find(b => b.id === invoice.businessId) || data.businesses[0];
     const quote = paypalQuote(invoice, biz, home);
     const method = capture.payment_source?.card || r.json.payment_source?.card ? "Card (PayPal)" : "PayPal";

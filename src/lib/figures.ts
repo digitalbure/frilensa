@@ -7,6 +7,7 @@ import { lineTotals } from './invoiceTotals';
 import { computeVatReturn, type VatBasis } from './vatReturn';
 import { buildJournal, balances } from './journal';
 import { agedReceivables } from './reports';
+import { PACK_CURRENCY, PACK_VAT_RATE } from './countryPack';
 
 // The figures service. Every headline number in the app (Home, Profit and loss, Ledger, VAT return,
 // Reports) comes from here, so two screens that say the same thing always show the same amount.
@@ -122,7 +123,7 @@ export interface Ctx {
   today: string;
 }
 
-const homeOf = (data: CRMData) => (data.userProfile?.defaultCurrency || 'FJD').trim().toUpperCase();
+const homeOf = (data: CRMData) => (data.userProfile?.defaultCurrency || PACK_CURRENCY).trim().toUpperCase();
 const businessOf = (c: Ctx) => c.data.businesses.find(b => b.id === c.businessId);
 const ratesOf = (c: Ctx) => businessOf(c)?.customExchangeRates;
 const partyOf = (data: CRMData, doc?: CRMDocument) => data.clients.find(x => x.id === doc?.clientId)?.name || '';
@@ -208,7 +209,7 @@ export function outstanding(c: Ctx): Figure {
 export function expenseRecords(data: CRMData, businessId?: string | null): ExpenseRecord[] {
   const list: ExpenseRecord[] = [];
   const seen = new Set<string>();
-  const vatRate = data.userProfile?.defaultVatRate ?? 12.5;
+  const vatRate = data.userProfile?.defaultVatRate ?? PACK_VAT_RATE;
   for (const e of data.expenses || []) {
     if (e.bill?.voided) { seen.add(e.id); continue; }
     if (!businessId || e.businessId === businessId || !e.businessId) { list.push(e); seen.add(e.id); }

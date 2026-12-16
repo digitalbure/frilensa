@@ -1,5 +1,6 @@
 import type { CRMData } from '../types';
 import type { VatReturn } from './vatReturn';
+import { PACK_CURRENCY } from './countryPack';
 
 // CSV exports for accountants and spreadsheets. One function per file; each takes a date range
 // (YYYY-MM-DD, inclusive) where it makes sense. Amounts are plain numbers in the record's currency
@@ -41,7 +42,7 @@ const inBusiness = (bid: string | undefined, r: ExportRange) => !r.businessId ||
 
 export function documentsCsv(data: CRMData, r: ExportRange = {}): string {
   const n = names(data);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const rows = (data.documents || [])
     .filter(d => inBusiness(d.businessId, r) && within(d.issueDate, r.from, r.to))
     .sort((a, b) => day(a.issueDate).localeCompare(day(b.issueDate)))
@@ -60,7 +61,7 @@ export function documentsCsv(data: CRMData, r: ExportRange = {}): string {
 
 export function lineItemsCsv(data: CRMData, r: ExportRange = {}): string {
   const n = names(data);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const rows: Cell[][] = [];
   for (const d of data.documents || []) {
     if (!inBusiness(d.businessId, r) || !within(d.issueDate, r.from, r.to) || d.type === 'quote') continue;
@@ -73,7 +74,7 @@ export function lineItemsCsv(data: CRMData, r: ExportRange = {}): string {
 
 export function expensesCsv(data: CRMData, r: ExportRange = {}): string {
   const n = names(data);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const rows = (data.expenses || [])
     .filter(e => inBusiness(e.businessId, r) && within(e.date, r.from, r.to))
     .sort((a, b) => day(a.date).localeCompare(day(b.date)))

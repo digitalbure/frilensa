@@ -15,6 +15,7 @@ import {
 } from '../../lib/db';
 import { getPortalAccessStatus, setPortalPin } from '../../lib/api';
 import ClientStatementTab from './ClientStatementTab';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 function generatePin(): string {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
@@ -147,7 +148,7 @@ export default function ClientDetailDrawer({
   // Client financial calculations
   const clientDocs = data.documents.filter(doc => doc.clientId === client.id);
   const invoices = clientDocs.filter(d => d.type === 'invoice');
-  const currencyCode = client.currency || data.userProfile.defaultCurrency || 'FJD';
+  const currencyCode = client.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
   const currencyConf = getCurrencyConfig(currencyCode);
   
   const sameCurrency = invoices.every(d => (d.currency || currencyCode) === currencyCode);

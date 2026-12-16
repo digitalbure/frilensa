@@ -66,6 +66,7 @@ import EmptyState from './ui/EmptyState';
 import StatusBadge, { statusLabel, type StatusKey } from './ui/StatusBadge';
 import PageHeader from './ui/PageHeader';
 import { formatAmount, formatMoney, formatDate, relativeDue } from '../lib/format';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 
 interface BillingViewProps {
@@ -198,8 +199,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [showTaxFeeDetails, setShowTaxFeeDetails] = useState(true);
 
   // Multi-Currency States
-  const [docCurrency, setDocCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
-  const [retCurrency, setRetCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
+  const [docCurrency, setDocCurrency] = useState<string>(data.userProfile.defaultCurrency || PACK_CURRENCY);
+  const [retCurrency, setRetCurrency] = useState<string>(data.userProfile.defaultCurrency || PACK_CURRENCY);
   const [paymentModalDoc, setPaymentModalDoc] = useState<CRMDocument | null>(null);
   // Back from a session that ended: open the payment window the person was in.
   useEffect(() => {
@@ -271,7 +272,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const applyTemplate = (tplId: string) => {
     const tpl = quoteTemplates.find(t => t.id === tplId);
     if (!tpl || !activeBusiness) return;
-    const d = templateToDraft(tpl, data.services, activeBusiness, new Date().toISOString().split('T')[0], { vatRate: data.userProfile.defaultVatRate ?? 12.5, baseCurrency: data.userProfile.defaultCurrency || 'FJD', idPrefix: `item-${Date.now()}` });
+    const d = templateToDraft(tpl, data.services, activeBusiness, new Date().toISOString().split('T')[0], { vatRate: data.userProfile.defaultVatRate ?? PACK_VAT_RATE, baseCurrency: data.userProfile.defaultCurrency || PACK_CURRENCY, idPrefix: `item-${Date.now()}` });
     setItems(d.items);
     setNotes(d.notes);
     setDueDate(d.dueDate);
@@ -311,7 +312,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Resolve currency from project or client or fallback to home currency
     const clientObj = data.clients.find(c => c.id === targetClientId);
     const projObj = data.projects?.find(p => p.id === forcedProjectId);
-    setDocCurrency(projObj?.currency || clientObj?.currency || data.userProfile.defaultCurrency || 'FJD');
+    setDocCurrency(projObj?.currency || clientObj?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
 
     const today = new Date().toISOString().split('T')[0];
     const defaults = documentDefaults(activeBusiness, type === 'quote' ? 'quote' : 'invoice', today);
@@ -387,7 +388,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Resolve project/client currency if doc doesn't have one explicitly set
     const linkedProj = doc.projectId ? (data.projects || []).find(p => p.id === doc.projectId) : undefined;
     const linkedClient = doc.clientId ? data.clients.find(c => c.id === doc.clientId) : undefined;
-    const resolvedCur = doc.currency || linkedProj?.currency || linkedClient?.currency || data.userProfile.defaultCurrency || 'FJD';
+    const resolvedCur = doc.currency || linkedProj?.currency || linkedClient?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
     setDocCurrency(resolvedCur);
     setIssueDate(doc.issueDate);
     setDueDate(doc.dueDate || '');
@@ -507,7 +508,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     const today = new Date().toISOString().split('T')[0];
     const defaults = documentDefaults(business, 'invoice', today);
     const pct = quote.subtotal > 0 ? Math.round(deposit / quote.subtotal * 1000) / 10 : 0;
-    const items = [{ id: `item-deposit-${Date.now()}`, name: `Deposit for quote #${quote.documentNumber}`, description: `${pct}% of ${quote.currency || data.userProfile.defaultCurrency || 'FJD'} ${quote.subtotal.toFixed(2)} before VAT`, quantity: 1, rate: deposit, total: deposit }];
+    const items = [{ id: `item-deposit-${Date.now()}`, name: `Deposit for quote #${quote.documentNumber}`, description: `${pct}% of ${quote.currency || data.userProfile.defaultCurrency || PACK_CURRENCY} ${quote.subtotal.toFixed(2)} before VAT`, quantity: 1, rate: deposit, total: deposit }];
     const totals = recalcDocumentTotals({ ...quote, appliedFees: undefined }, items, data.userProfile.enableTax === false);
     const inv: CRMDocument = {
       id: `doc-${Date.now()}`,
@@ -634,7 +635,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if (selectedDoc && selectedDoc.id === docId) {
       setSelectedDoc(updated);
     }
-    setShareToast(`Part payment of ${target.currency || data.userProfile.defaultCurrency || 'FJD'} $${partialAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} recorded on #${target.documentNumber}`);
+    setShareToast(`Part payment of ${target.currency || data.userProfile.defaultCurrency || PACK_CURRENCY} $${partialAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} recorded on #${target.documentNumber}`);
     setTimeout(() => setShareToast(null), 4000);
   };
 
@@ -827,7 +828,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   ) => {
     const targetDoc = data.documents.find(d => d.id === docId);
     if (!targetDoc) return;
-    const docCur = targetDoc.currency || data.userProfile.defaultCurrency || 'FJD';
+    const docCur = targetDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
     const finalPaymentDate = paymentDetails.paymentDate || new Date().toISOString().split('T')[0];
     const finalAttachments = paymentDetails.paymentAttachments || targetDoc.paymentAttachments || [];
     // Paying an invoice also issues its receipt (as confirming a client's payment report does).
@@ -896,7 +897,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setItemConditionId(conditionId);
     setItemConditionNote(null);
     if (!srv) return;
-    const base = data.userProfile.defaultCurrency || 'FJD';
+    const base = data.userProfile.defaultCurrency || PACK_CURRENCY;
     const condition = docBusinessConditions.find(c => c.id === conditionId) || null;
     const priced = priceFor(srv, condition, base);
     setCustomItemName(condition ? `${srv.name} (${condition.name})` : srv.name);
@@ -920,7 +921,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       setIsTaxExempt(true);
       // A saved code is used; an old "No VAT" tick box becomes Zero-rated only with an overseas signal, otherwise it is left for the owner to choose.
       const saved = isVatCode(condition.vatCode) && condition.vatCode !== 'standard' ? condition.vatCode : null;
-      const cc: VatCode | '' = saved || suggestCode(`${condition.name} ${condition.description || ''}`, condition.currency || priced.currency, data.userProfile.defaultCurrency || 'FJD').code || '';
+      const cc: VatCode | '' = saved || suggestCode(`${condition.name} ${condition.description || ''}`, condition.currency || priced.currency, data.userProfile.defaultCurrency || PACK_CURRENCY).code || '';
       setExemptCode(cc);
       notes.push(cc ? `${condition.name} is ${VAT_CODE_LABEL[cc].toLowerCase()}, so VAT is off for this ${docType}.` : `${condition.name} has no VAT, so VAT is off for this ${docType}. Choose its VAT code.`);
     }
@@ -940,7 +941,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // A package adds each of its items as its own line under the package's name, at the items' prices today.
     const pkg = id && id !== 'custom' ? data.services.find(x => x.id === id) : undefined;
     if (pkg && kindOf(pkg) === 'package') {
-      const res = packageDocLines(pkg, data.services, { vatRate: data.userProfile.defaultVatRate ?? 12.5, currency: docCurrency || data.userProfile.defaultCurrency || 'FJD', baseCurrency: data.userProfile.defaultCurrency || 'FJD', business: activeBusiness, units: itemQty > 0 ? itemQty : 1, idPrefix: `item-${Date.now()}` });
+      const res = packageDocLines(pkg, data.services, { vatRate: data.userProfile.defaultVatRate ?? PACK_VAT_RATE, currency: docCurrency || data.userProfile.defaultCurrency || PACK_CURRENCY, baseCurrency: data.userProfile.defaultCurrency || PACK_CURRENCY, business: activeBusiness, units: itemQty > 0 ? itemQty : 1, idPrefix: `item-${Date.now()}` });
       const lines = res.lines;
       if (lines.length) {
         setItems([...items, ...lines]);
@@ -962,7 +963,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const catalogItem = data.services.find(s => s.id === id);
       if (catalogItem) {
         setCustomItemName(catalogItem.name);
-        const exRate = rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? 12.5);
+        const exRate = rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? PACK_VAT_RATE);
         // The stored rate is in the item's own currency ("Rate is in"). On a document in another currency it is converted at the document's rate, and said so.
         if (catalogItem.currency && docCurrency && catalogItem.currency.toUpperCase() !== docCurrency.toUpperCase()) {
           const conv = Math.round(convertCurrency(exRate, catalogItem.currency, docCurrency).convertedAmount * 100) / 100;
@@ -986,7 +987,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // Parts (e.g. gear and labour) as separate lines, scaled to the rate shown (it may have been converted or edited).
     const srv = data.services.find(s => s.id === selectedCatalogItemId);
     const condition = docBusinessConditions.find(c => c.id === itemConditionId);
-    const priced = srv && condition ? priceFor(srv, condition, data.userProfile.defaultCurrency || 'FJD') : null;
+    const priced = srv && condition ? priceFor(srv, condition, data.userProfile.defaultCurrency || PACK_CURRENCY) : null;
     if (itemSplit && srv && priced && priced.parts.length && priced.rate > 0) {
       const scale = itemRate / priced.rate;
       const stamp = Date.now();
@@ -1098,7 +1099,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       if (tax) {
         // If this is standard VAT, ensure rate matches userProfile's default VAT rate
         const isVat = tax.id === 'ptax-1' || tax.category === 'vat' || tax.name.toLowerCase().includes('vat');
-        const effectiveRate = isVat ? (data.userProfile.defaultVatRate ?? tax.rate ?? 12.5) : tax.rate;
+        const effectiveRate = isVat ? (data.userProfile.defaultVatRate ?? tax.rate ?? PACK_VAT_RATE) : tax.rate;
         const amount = cents(tax.rateType === 'flat' ? effectiveRate : (isVat ? vatBase : taxableBase) * (effectiveRate / 100));
         appliedTaxes.push({
           id: tax.id,
@@ -1109,7 +1110,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           amount
         });
       } else if (taxId === 'ptax-1') {
-        const rate = data.userProfile.defaultVatRate ?? 12.5;
+        const rate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
         appliedTaxes.push({
           id: 'ptax-1',
           name: `Fiji VAT (${rate}%)`,
@@ -1125,7 +1126,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
     // Primary Fiji VAT rate & amount
     const vatTax = appliedTaxes.find(t => t.id === 'ptax-1' || t.name.toLowerCase().includes('vat'));
-    const vatRate = vatTax ? vatTax.rate : (data.userProfile.defaultVatRate ?? 12.5);
+    const vatRate = vatTax ? vatTax.rate : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE);
     const vatAmount = vatTax ? vatTax.amount : cents(vatBase * (vatRate / 100));
 
     return {
@@ -1153,12 +1154,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     // A new invoice counts towards the plan's invoices this month.
     if (!editingDoc && docType === 'invoice' && !allowAnother(data, 'invoices')) return;
     // Documents in another currency are a plan feature.
-    if ((docCurrency || 'FJD').toUpperCase() !== (data.userProfile.defaultCurrency || 'FJD').toUpperCase() && !allowFeature('allowMultiCurrency')) return;
+    if ((docCurrency || PACK_CURRENCY).toUpperCase() !== (data.userProfile.defaultCurrency || PACK_CURRENCY).toUpperCase() && !allowFeature('allowMultiCurrency')) return;
     if (!editingDoc) trackAction(`${docType}_created`);
 
     // Anything that changes the total (client, tax, currency, lines) is shown before it is saved.
     if (editingDoc) {
-      const change = totalChangeMessage(editingDoc.total, totals.total, docCurrency || editingDoc.currency || data.userProfile.defaultCurrency || 'FJD');
+      const change = totalChangeMessage(editingDoc.total, totals.total, docCurrency || editingDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
       if (change) {
         if (!(await appConfirm(`${change} Save anyway?`, { confirmLabel: 'Save', danger: false, title: 'Total changes' }))) return;
       }
@@ -1185,7 +1186,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       roundingRule: totals.roundingAdjustment || roundingRule ? roundingRule || undefined : undefined,
       total: totals.total,
       status: docType === 'quote' && (docStatus === 'paid' || (docStatus as string) === 'partial') ? 'sent' : docStatus,
-      currency: docCurrency || data.userProfile.defaultCurrency || 'FJD',
+      currency: docCurrency || data.userProfile.defaultCurrency || PACK_CURRENCY,
       notes,
       paymentMethod: docType === 'receipt' ? paymentMethod : undefined,
       projectId: docProjectId || undefined,
@@ -1241,7 +1242,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const liveRetItems = useMemo(() => withDraft(retItems), [retItems, draftLine, editingLineId]);
   const retCalculatedTotals = useMemo(() => {
     const subtotal = cents(liveRetItems.reduce((acc, it) => acc + (it.total || it.quantity * it.rate), 0));
-    const vatRate = data.userProfile.defaultVatRate ?? 12.5;
+    const vatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
     const vatAmount = cents(subtotal * (vatRate / 100));
     const total = cents(subtotal + vatAmount);
     return { subtotal, vatRate, vatAmount, total };
@@ -1388,7 +1389,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setRetClientId(doc.clientId);
     setRetBusinessId(doc.businessId);
     setRetProjectId(doc.projectId || '');
-    setRetCurrency(doc.currency || data.userProfile.defaultCurrency || 'FJD');
+    setRetCurrency(doc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
     
     const client = data.clients.find(c => c.id === doc.clientId);
     setRetProjectName(`${client?.name || 'Client'} retainer`);
@@ -1423,7 +1424,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setRetClientId(firstClient?.id || '');
     setRetBusinessId(data.activeBusinessId);
     setRetProjectId('');
-    setRetCurrency(firstClient?.currency || data.userProfile.defaultCurrency || 'FJD');
+    setRetCurrency(firstClient?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
     setRetProjectName('');
     setRetInterval('monthly');
     setRetBillingDay(1);
@@ -1460,7 +1461,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     setRetBusinessId(ret.businessId || data.activeBusinessId);
     setRetProjectId(ret.projectId || '');
     const client = data.clients.find(c => c.id === ret.clientId);
-    setRetCurrency(ret.currency || client?.currency || data.userProfile.defaultCurrency || 'FJD');
+    setRetCurrency(ret.currency || client?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
     setRetProjectName(ret.projectName || '');
     setRetInterval(ret.interval || 'monthly');
     setRetBillingDay(ret.billingDay || 1);
@@ -1544,7 +1545,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       businessId: retBusinessId || data.activeBusinessId,
       projectId: retProjectId || undefined,
       projectName: retProjectName,
-      currency: retCurrency || data.userProfile.defaultCurrency || 'FJD',
+      currency: retCurrency || data.userProfile.defaultCurrency || PACK_CURRENCY,
       amount: calculatedSubtotal,
       billingDay: Number(retBillingDay),
       interval: retInterval,
@@ -1788,7 +1789,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
         <>
           {/* Summary strip: click to filter */}
           {(() => {
-            const cur = data.userProfile.defaultCurrency || 'FJD';
+            const cur = data.userProfile.defaultCurrency || PACK_CURRENCY;
             const biz = data.documents.filter(d => d.businessId === data.activeBusinessId && d.type === 'invoice' && (d.currency || cur) === cur);
             const outstanding = biz.filter(d => d.status === 'sent' || d.status === 'partial').reduce((s, d) => s + Math.max(0, d.total - (d.partiallyPaidAmount || 0)), 0);
             const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
@@ -1913,7 +1914,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 const todayStr = new Date().toISOString().split('T')[0];
                 const isOverdue = doc.type === 'invoice' && doc.status !== 'paid' && doc.status !== 'cancelled' && !!doc.dueDate && doc.dueDate < todayStr;
                 const displayStatus: StatusKey = isOverdue ? 'overdue' : (effectiveStatus(doc, quoteToday) as StatusKey);
-                const cur = doc.currency || data.userProfile.defaultCurrency || 'FJD';
+                const cur = doc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
                 const isStatusMenuOpen = openStatusMenuDocId === doc.id;
                 const paidSoFar = doc.partiallyPaidAmount || 0;
                 const canPay = doc.type === 'invoice' && (doc.status === 'sent' || doc.status === 'partial');
@@ -2070,7 +2071,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 <div>
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-400">Retainer billing</h4>
                   <p className="text-[10px] text-slate-300 leading-normal">
-                    Checks your retainers and creates tax invoices, with {data.userProfile.defaultVatRate ?? 12.5}% VAT, for any that are due.
+                    Checks your retainers and creates tax invoices, with {data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% VAT, for any that are due.
                   </p>
                 </div>
               </div>
@@ -2552,7 +2553,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                             const customRate = activeBusiness.customExchangeRates?.[code];
                             return (
                               <option key={`biz-${c.code}`} value={c.code}>
-                                {c.flag} {c.code} ({c.symbol}) - {c.name} {customRate ? `[Fixed: ${customRate} ${activeBusiness.currency || 'FJD'}]` : ''}
+                                {c.flag} {c.code} ({c.symbol}) - {c.name} {customRate ? `[Fixed: ${customRate} ${activeBusiness.currency || PACK_CURRENCY}]` : ''}
                               </option>
                             );
                           })}
@@ -2586,7 +2587,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           key={code}
                           type="button"
                           onClick={() => setDocCurrency(code)}
-                          title={hasCustom ? `Agreed rate: 1 ${code} = ${activeBusiness?.customExchangeRates?.[code]} ${activeBusiness?.currency || 'FJD'}` : undefined}
+                          title={hasCustom ? `Agreed rate: 1 ${code} = ${activeBusiness?.customExchangeRates?.[code]} ${activeBusiness?.currency || PACK_CURRENCY}` : undefined}
                           className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
                             isSelected
                               ? 'bg-sky-600 text-white shadow-xs'
@@ -2607,7 +2608,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   {/* Project Currency Match Indicator */}
                   {docProjectId && (() => {
                     const linkedProj = (data.projects || []).find(p => p.id === docProjectId);
-                    const projCur = linkedProj?.currency || 'FJD';
+                    const projCur = linkedProj?.currency || PACK_CURRENCY;
                     const isSynced = docCurrency.toUpperCase() === projCur.toUpperCase();
                     return (
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -2728,13 +2729,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     const srv = data.services.find(sv => sv.id === selectedCatalogItemId);
                     if (!srv || !srv.conditionRates?.length || docBusinessConditions.length === 0) return null;
                     const condition = docBusinessConditions.find(c => c.id === itemConditionId);
-                    const priced = condition ? priceFor(srv, condition, data.userProfile.defaultCurrency || 'FJD') : null;
+                    const priced = condition ? priceFor(srv, condition, data.userProfile.defaultCurrency || PACK_CURRENCY) : null;
                     return (
                       <div className="space-y-1.5">
                         <label className="block text-sm font-medium text-slate-700">Rate for</label>
                         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Rate condition">
-                          {[{ id: '', name: 'Standard rate', currency: data.userProfile.defaultCurrency || 'FJD' }, ...docBusinessConditions].map(c => {
-                            const p = priceFor(srv, c.id ? (c as any) : null, data.userProfile.defaultCurrency || 'FJD');
+                          {[{ id: '', name: 'Standard rate', currency: data.userProfile.defaultCurrency || PACK_CURRENCY }, ...docBusinessConditions].map(c => {
+                            const p = priceFor(srv, c.id ? (c as any) : null, data.userProfile.defaultCurrency || PACK_CURRENCY);
                             return (
                               <button key={c.id || 'std'} type="button" role="radio" aria-checked={itemConditionId === c.id} onClick={() => applyCatalogCondition(srv.id, c.id)}
                                 className={`px-2 py-1 rounded-lg text-xs font-bold border cursor-pointer ${itemConditionId === c.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}>
@@ -2848,7 +2849,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                           </div>
                           <p className="text-xs text-slate-500">
                             Passed on at cost without VAT unless you tick "Charge VAT". Whether VAT applies depends on how you paid for it; check with your accountant if unsure.
-                            Expenses in another currency are added at their recorded {data.userProfile.defaultCurrency || 'FJD'} amount.
+                            Expenses in another currency are added at their recorded {data.userProfile.defaultCurrency || PACK_CURRENCY} amount.
                           </p>
                         </div>
                       )}
@@ -2953,7 +2954,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     {/* Tax ON / OFF Switch */}
                     <button
                       type="button"
-                      onClick={() => { if (!isTaxExempt && !exemptCode) setExemptCode(suggestCode('', docCurrency, data.userProfile.defaultCurrency || 'FJD').code || ''); setIsTaxExempt(!isTaxExempt); }}
+                      onClick={() => { if (!isTaxExempt && !exemptCode) setExemptCode(suggestCode('', docCurrency, data.userProfile.defaultCurrency || PACK_CURRENCY).code || ''); setIsTaxExempt(!isTaxExempt); }}
                       disabled={codeLocked}
                       className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                         !isTaxExempt
@@ -3382,13 +3383,13 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Amount received</span>
                         <span className="font-extrabold text-emerald-700">
-                          {formatMoney((selectedDoc.partiallyPaidAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
+                          {formatMoney((selectedDoc.partiallyPaidAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY)}
                         </span>
                       </div>
                       <div className="bg-white/80 p-2 rounded-xl border border-amber-100">
                         <span className="text-[9px] text-slate-500 uppercase font-bold block">Balance due</span>
                         <span className="font-extrabold text-amber-800">
-                          {formatMoney(Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)), selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD')}
+                          {formatMoney(Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0)), selectedDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY)}
                         </span>
                       </div>
                     </div>
@@ -3524,7 +3525,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                   const existing = data.documents.find(d => d.isDeposit && d.sourceQuoteId === selectedDoc.id && d.status !== 'cancelled');
                   return (
                     <div className="bg-violet-50 border border-violet-100 p-3 rounded-2xl flex items-center justify-between gap-2 text-xs text-violet-900">
-                      <span className="font-semibold">{existing ? `Deposit invoice #${existing.documentNumber} (${existing.status})` : `Deposit: ${selectedDoc.currency || data.userProfile.defaultCurrency || 'FJD'} ${depositAmount(selectedDoc)!.toFixed(2)} before VAT`}</span>
+                      <span className="font-semibold">{existing ? `Deposit invoice #${existing.documentNumber} (${existing.status})` : `Deposit: ${selectedDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY} ${depositAmount(selectedDoc)!.toFixed(2)} before VAT`}</span>
                       {existing ? (
                         <button onClick={() => setSelectedDoc(existing)} className="bg-white border border-violet-200 font-bold py-1 px-2.5 rounded-lg text-[10px] cursor-pointer">Open</button>
                       ) : (
@@ -3688,7 +3689,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       ))
                     ) : (
                       <div className="flex justify-between text-slate-500">
-                        <span>Fiji VAT ({selectedDoc.vatRate || 12.5}%):</span>
+                        <span>Fiji VAT ({selectedDoc.vatRate || PACK_VAT_RATE}%):</span>
                         <span className="font-mono">{formatMoney((selectedDoc.vatAmount || 0), selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                       </div>
                     )}
@@ -3708,7 +3709,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                       <span className="font-mono text-sky-700">{formatMoney(selectedDoc.total, selectedDoc.currency || data.userProfile.defaultCurrency)}</span>
                     </div>
                     {(() => {
-                      const home = data.userProfile.defaultCurrency || 'FJD';
+                      const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
                       const cur = selectedDoc.currency || home;
                       if (cur === home || !(selectedDoc.total > 0)) return null;
                       const homeTotal = docHomeTotal(data, selectedDoc);
@@ -4259,7 +4260,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </label>
             <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
               <input type="checkbox" checked={generateCreditNote} onChange={e => setGenerateCreditNote(e.target.checked)} className="mt-0.5" />
-              <span>Issue a credit note for {formatMoney(docToCancel.total, docToCancel.currency || data.userProfile.defaultCurrency || 'FJD')}</span>
+              <span>Issue a credit note for {formatMoney(docToCancel.total, docToCancel.currency || data.userProfile.defaultCurrency || PACK_CURRENCY)}</span>
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setShowCancelModal(false)} className="text-xs font-bold px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
@@ -4349,8 +4350,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       <ExchangeRateCalculatorModal
         isOpen={showFxCalculator}
         onClose={() => setShowFxCalculator(false)}
-        homeCurrency={activeBusiness?.currency || data.userProfile.defaultCurrency || 'FJD'}
-        defaultTargetCurrency={docCurrency !== (activeBusiness?.currency || 'FJD') ? docCurrency : (activeBusiness?.workingCurrencies?.find(c => c !== (activeBusiness?.currency || 'FJD')) || 'AUD')}
+        homeCurrency={activeBusiness?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY}
+        defaultTargetCurrency={docCurrency !== (activeBusiness?.currency || PACK_CURRENCY) ? docCurrency : (activeBusiness?.workingCurrencies?.find(c => c !== (activeBusiness?.currency || PACK_CURRENCY)) || 'AUD')}
         defaultAmount={1000}
         workingCurrencies={activeBusiness?.workingCurrencies}
         customExchangeRates={activeBusiness?.customExchangeRates}

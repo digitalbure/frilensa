@@ -13,6 +13,7 @@ import { INDUSTRY_PRESETS, getIndustryPreset } from '../lib/industryPresets';
 import BrandMark from './BrandMark';
 import { useBranding } from '../lib/branding';
 import { usePlatformConfig } from '../lib/platformConfig';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface OnboardingWizardProps {
   initialData: CRMData;
@@ -86,7 +87,7 @@ export default function OnboardingWizard({ initialData, onCompleteOnboarding, on
   const [city, setCity] = useState(FIJI_CITIES[0]);
   const [industry, setIndustry] = useState(INDUSTRY_OPTIONS[0]);
   const [otherCurrencies, setOtherCurrencies] = useState<string[]>([]);
-  const [defaultCurrency, setDefaultCurrency] = useState(initialData.userProfile.defaultCurrency || 'FJD');
+  const [defaultCurrency, setDefaultCurrency] = useState(initialData.userProfile.defaultCurrency || PACK_CURRENCY);
 
   // Free User Specific Fields
   const [freelanceBio, setFreelanceBio] = useState('');

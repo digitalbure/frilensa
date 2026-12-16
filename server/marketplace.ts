@@ -22,6 +22,7 @@ import { addDays, availableFor, cleanRental, isDate, quoteDetails, quoteRental, 
 import { reconcileForListing } from "./bookingEngineMarket";
 import { checkUrl } from "./webhooks";
 import { sniffImage, youtubeId } from "../src/lib/mediaInput";
+import { PACK_CURRENCY, PACK_TIME_ZONE } from "../src/lib/countryPack";
 export const LISTINGS = "marketplace_listings";
 export const REQUESTS = "marketplace_requests";
 const SELLERS = "marketplace_sellers";
@@ -108,7 +109,7 @@ async function resolveBrand(fields: Partial<Listing>): Promise<Partial<Listing> 
 }
 
 /** Today's date in Fiji. */
-const fijiToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Fiji", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const fijiToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: PACK_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 /** Confirmed bookings and blocks for a listing. */
 async function holdsFor(listingId: string) {
@@ -464,8 +465,8 @@ export function createMarketplaceRouter() {
       db.collection(REQUESTS).where("requesterUid", "==", uid).limit(100).get()
     ]);
     const sent = [
-      ...sentInbox.docs.map(d => d.data()).map(r => ({ id: r.id, listingId: r.listingId, title: r.items?.[0]?.name || "", mode: r.marketplaceMode, providerName: r.businessName, estimate: r.estimate, currency: r.currency || "FJD", status: r.lastStage || r.status, createdAt: r.createdAt })),
-      ...sentAgent.docs.map(d => d.data()).map(r => ({ id: r.id, listingId: r.listingId, title: r.listingTitle, mode: r.mode, providerName: r.providerName, estimate: r.estimate, currency: r.currency || "FJD", status: r.status, createdAt: r.createdAt }))
+      ...sentInbox.docs.map(d => d.data()).map(r => ({ id: r.id, listingId: r.listingId, title: r.items?.[0]?.name || "", mode: r.marketplaceMode, providerName: r.businessName, estimate: r.estimate, currency: r.currency || PACK_CURRENCY, status: r.lastStage || r.status, createdAt: r.createdAt })),
+      ...sentAgent.docs.map(d => d.data()).map(r => ({ id: r.id, listingId: r.listingId, title: r.listingTitle, mode: r.mode, providerName: r.providerName, estimate: r.estimate, currency: r.currency || PACK_CURRENCY, status: r.status, createdAt: r.createdAt }))
     ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     res.json({
       listings: mine.docs.map(d => ownListing(d.data() as Listing)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

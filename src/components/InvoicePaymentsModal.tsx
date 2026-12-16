@@ -12,6 +12,7 @@ import { editPayment, removePayment, ledgerEntryFor } from '../lib/paymentEdits'
 import { VAT_TREATMENTS, invoiceTreatment, type VatTreatment } from '../lib/vatTreatment';
 import { appConfirm } from '../lib/appConfirm';
 import { findLedgerCandidates, linkPaymentToLedger, unlinkPaymentFromLedger } from '../lib/ledgerGaps';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const METHODS = ['Vodafone M-PAiSA', 'Digicel MyCash', 'Westpac Fiji Bank Transfer', 'BSP Fiji Bank Transfer', 'ANZ Fiji Bank Transfer', 'HFC Bank Transfer', 'Credit / Debit Card', 'Cash / Cheque', 'Direct Bank Deposit', 'PayPal / Payoneer'];
 const fmt = (n: number, cur: string) => formatMoney(n, cur);
@@ -26,7 +27,7 @@ export default function InvoicePaymentsModal({ data, docId, onUpdateData, onClos
   const [showLog, setShowLog] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
   const [pick, setPick] = useState('');
-  const home = data.userProfile.defaultCurrency || 'FJD';
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const cur = doc?.currency || home;
   const accounts = useMemo(() => (data.bankAccounts || []).filter(a => !a.archived && (!a.businessId || a.businessId === doc?.businessId)), [data.bankAccounts, doc?.businessId]);
   if (!doc || doc.type !== 'invoice') return null;

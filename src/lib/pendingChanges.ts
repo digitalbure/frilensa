@@ -14,6 +14,7 @@ import { addOtherIncome } from './otherIncome';
 import { addTransfer } from './accountTransfers';
 import { buildAssistantExpense } from './expenseAdd';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
+import { PACK_CURRENCY } from './countryPack';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
 // for a change; the change is worked out here on a COPY of the books, with the same functions the app uses,
@@ -292,7 +293,7 @@ function paymentRecord(data: CRMData, a: Args): ChangeResult {
   if (!DATE.test(date)) return { data, error: 'Date must be YYYY-MM-DD.' };
   const account = (data.bankAccounts || []).find(x => x.id === str(a.accountId, 80));
   if (!account) return { data, error: 'accountId is required and must be one of your money accounts (see list_accounts).' };
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const foreign = (doc.currency || home) !== home;
   const fjd = a.fjdReceived === undefined ? undefined : r2(Number(a.fjdReceived));
   if (foreign && (fjd === undefined || !Number.isFinite(fjd) || fjd <= 0)) return { data, error: `This invoice is in ${doc.currency}. Say how much ${home} reached the account (fjdReceived); the difference goes to bank fees and exchange differences.` };

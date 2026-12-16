@@ -1,5 +1,6 @@
 import type { CRMData, ExpenseRecord, StoredFile } from '../types';
 import { applyVendorDefault, withBusinessUse } from './expenseUse';
+import { PACK_CURRENCY, PACK_VAT_RATE } from './countryPack';
 
 // An expense an assistant adds (add_expense over the API or MCP). One pure builder, so the direct path and the
 // "ask me first" path (pending change `expense_add`) make exactly the same record.
@@ -34,8 +35,8 @@ export function buildAssistantExpense(data: CRMData, q: AssistantExpenseInput, o
   if (q.accountId && !(data.bankAccounts || []).some(a => a.id === q.accountId)) return bad(400, 'accountId must be one of your money accounts (see list_accounts).');
   const dup = expenseDuplicate(data, q);
   if (dup && q.confirmDuplicate !== true) return bad(409, `This looks like a duplicate of ${dup}. If it is not, send it again with confirmDuplicate: true.`);
-  const home = data.userProfile.defaultCurrency || 'FJD';
-  const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? 12.5);
+  const home = data.userProfile.defaultCurrency || PACK_CURRENCY;
+  const vatRate = data.userProfile.enableTax === false ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE);
   const vatAmount = q.vatAmount ?? (q.vatClaimable ? r2(q.amount * vatRate / (100 + vatRate)) : 0);
   if (vatAmount > q.amount) return bad(400, "vatAmount can't be more than the amount.");
   const fx = [q.originalCurrency, q.originalAmount, q.exchangeRate];

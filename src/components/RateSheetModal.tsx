@@ -7,6 +7,7 @@ import { motion } from 'motion/react';
 import { FileText, X, Copy, Check, Printer } from 'lucide-react';
 import { CRMData } from '../types';
 import { getCurrencyConfig } from '../lib/currencies';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface RateSheetModalProps {
   data: CRMData;
@@ -20,11 +21,11 @@ export default function RateSheetModal({ data, onClose }: RateSheetModalProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
+  const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || PACK_CURRENCY);
   // An item priced in another currency shows its own symbol.
   const symFor = (srv: { currency?: string }) => (srv.currency && srv.currency !== currencyConfig.code ? srv.currency : currencyConfig.symbol);
 
-  const vatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const vatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
   const vatOnRate = data.userProfile.enableTax !== false ? vatRate : 0;
   const conditions = activeBusiness?.rateConditions || [];
   // A service's rates under each of the business's conditions (e.g. local, international, overseas).

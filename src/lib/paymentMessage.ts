@@ -1,5 +1,6 @@
 import type { CRMDocument } from '../types';
 import { paymentsOf, balanceDueOf } from './documentPayments';
+import { PACK_CURRENCY } from './countryPack';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -10,7 +11,7 @@ const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 
  */
 export function paymentSavedMessage(before: CRMDocument, after: CRMDocument | undefined, receiptNumber?: string): string {
   if (!after) return 'Payment recorded.';
-  const cur = after.currency || 'FJD';
+  const cur = after.currency || PACK_CURRENCY;
   const had = new Set(paymentsOf(before).map(p => p.id));
   const added = paymentsOf(after).filter(p => !had.has(p.id));
   const amount = added.reduce((s, p) => s + (p.amount || 0), 0);

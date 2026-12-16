@@ -22,6 +22,7 @@ import { recalcDocumentTotals } from '../lib/invoiceTotals';
 import { suggestDocumentNumber } from '../lib/documentNumbers';
 import { generateShareToken } from '../lib/documentLinks';
 import { appConfirm, appAlert } from '../lib/appConfirm';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface ProjectsViewProps {
   data: CRMData;
@@ -54,7 +55,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
   const [projDesc, setProjDesc] = useState('');
   const [projClientId, setProjClientId] = useState('');
   const [projBizId, setProjBizId] = useState(data.activeBusinessId || data.businesses[0]?.id || '');
-  const [projCurrency, setProjCurrency] = useState<string>(data.userProfile.defaultCurrency || 'FJD');
+  const [projCurrency, setProjCurrency] = useState<string>(data.userProfile.defaultCurrency || PACK_CURRENCY);
   const [projStartDate, setProjStartDate] = useState('');
   const [projEndDate, setProjEndDate] = useState('');
   const [projCost, setProjCost] = useState<number>(0);
@@ -132,7 +133,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     const defaultClient = data.clients[0];
     setProjClientId(defaultClient?.id || '');
     setProjBizId(data.activeBusinessId || data.businesses[0]?.id || '');
-    setProjCurrency(defaultClient?.currency || data.userProfile.defaultCurrency || 'FJD');
+    setProjCurrency(defaultClient?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
     setProjStartDate(new Date().toISOString().split('T')[0]);
     
     // Default end date is 1 month from now
@@ -168,7 +169,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     setProjDesc(proj.description);
     setProjClientId(proj.clientId || '');
     setProjBizId(proj.businessId);
-    setProjCurrency(proj.currency || projClient?.currency || data.userProfile.defaultCurrency || 'FJD');
+    setProjCurrency(proj.currency || projClient?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY);
     setProjStartDate(proj.startDate);
     setProjEndDate(proj.endDate);
     setProjCost(proj.cost);
@@ -564,7 +565,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
 
     const activeBiz = data.businesses.find(b => b.id === selectedProject.businessId) || data.businesses[0];
     const taxOff = data.userProfile.enableTax === false;
-    const totals = recalcDocumentTotals({ items: [], vatRate: taxOff ? 0 : (data.userProfile.defaultVatRate ?? 12.5) }, documentItems, taxOff);
+    const totals = recalcDocumentTotals({ items: [], vatRate: taxOff ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE) }, documentItems, taxOff);
     const today = new Date().toISOString().split('T')[0];
     const defaults = documentDefaults(activeBiz, docType, today);
     const documentNumber = suggestDocumentNumber(data, docType, activeBiz?.id)
@@ -572,7 +573,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
 
     const projectCurrency = selectedProject.currency || 
       (selectedProject.clientId ? data.clients.find(c => c.id === selectedProject.clientId)?.currency : undefined) || 
-      data.userProfile.defaultCurrency || 'FJD';
+      data.userProfile.defaultCurrency || PACK_CURRENCY;
 
     const newDocument = {
       id: `doc-${Date.now()}`,
@@ -998,12 +999,12 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
     if (selectedInvoiceId === 'new') {
       const projCur = selectedProject.currency ||
         (selectedProject.clientId ? data.clients.find(c => c.id === selectedProject.clientId)?.currency : undefined) ||
-        data.userProfile.defaultCurrency || 'FJD';
+        data.userProfile.defaultCurrency || PACK_CURRENCY;
       const business = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
       const today = new Date().toISOString().split('T')[0];
       const defaults = documentDefaults(business, 'invoice', today);
       const taxOff = data.userProfile.enableTax === false;
-      const totals = recalcDocumentTotals({ items: [], vatRate: taxOff ? 0 : (data.userProfile.defaultVatRate ?? 12.5) }, [newItem], taxOff);
+      const totals = recalcDocumentTotals({ items: [], vatRate: taxOff ? 0 : (data.userProfile.defaultVatRate ?? PACK_VAT_RATE) }, [newItem], taxOff);
 
       const newInvoice = {
         id: `doc-${Date.now()}`,
@@ -1645,7 +1646,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
                     <Percent className="w-3.5 h-3.5 text-amber-500" /> Bill this scope
                   </h4>
                   <p className="text-[9.5px] text-slate-500 mt-0.5">
-                    Create a draft quote or invoice from these sections{data.userProfile.enableTax === false ? '.' : `, with ${data.userProfile.defaultVatRate ?? 12.5}% VAT added.`}
+                    Create a draft quote or invoice from these sections{data.userProfile.enableTax === false ? '.' : `, with ${data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% VAT added.`}
                   </p>
                 </div>
                 <div className="flex gap-2.5">
@@ -1687,7 +1688,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
             ) : (
               <div className="space-y-3">
                 {selectedProject.scopeSections.map((section, idx) => {
-                  const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+                  const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
                   // Section costs exclude VAT; it's added on the quote or invoice.
                   const vatAmount = Number((section.cost * currentVatRate / 100).toFixed(2));
                   return (
@@ -2751,7 +2752,7 @@ export default function ProjectsView({ data, onUpdateData, onNavigateToTab, laun
         projects={filteredProjects}
         expenses={data.expenses || []}
         documents={data.documents || []}
-        defaultCurrency={data.userProfile.defaultCurrency || 'FJD'}
+        defaultCurrency={data.userProfile.defaultCurrency || PACK_CURRENCY}
       />
 
       {/* Conditional View: Kanban Board vs Grid/List View */}

@@ -5,6 +5,7 @@ import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { fijiDay } from "../src/lib/marketingSchedule";
 import { DEFAULT_IDEA_SETTINGS, IDEA_COUNT, IDEA_SCHEMA, batchId, cleanIdea, cleanIdeaSettings, ideaId, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions, type Idea, type IdeaSettings } from "../src/lib/marketingIdeas";
 import type { BrandKit } from "../src/lib/marketingBrain";
+import { PACK_TIME_ZONE } from "../src/lib/countryPack";
 
 // Marketing Brain ideas (Admin → Marketing → Ideas). Claude suggests campaign ideas from the calendar, the app's
 // features, its audiences, and (optionally) current news found by a web search. "AI recommend" is the admin asking
@@ -60,7 +61,7 @@ async function ask(kit: BrandKit, user: string, search: boolean, feature: string
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: IDEA_SCHEMA as any } },
       system: [{ type: "text", text: ideaSystemPrompt(kit, search), cache_control: { type: "ephemeral" } }],
-      ...(search ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FJ", timezone: "Pacific/Fiji" } }] } : {}),
+      ...(search ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FJ", timezone: PACK_TIME_ZONE } }] } : {}),
       messages
     } as any), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));
     for (const u of urlsIn(response.content)) found.add(u);

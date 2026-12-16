@@ -7,6 +7,7 @@ import { buildJournal } from '../../lib/journal';
 import { AGE_BUCKETS, clientStatement, statementMessage } from '../../lib/statements';
 import { phoneDigits, smsLink, whatsappLink } from '../../lib/chase';
 import { trackAction } from '../../lib/analytics';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 // A client's statement: what they were invoiced, credited and paid between two dates, from the journal.
 
@@ -21,7 +22,7 @@ export default function ClientStatementTab({ data, client }: { data: CRMData; cl
   const journal = useMemo(() => buildJournal(data, { businessId: data.activeBusinessId }), [data]);
   const s = useMemo(() => clientStatement(data, journal, client.id, from, to > from ? to : from), [data, journal, client.id, from, to]);
   const business = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const cur = data.userProfile?.defaultCurrency || 'FJD';
+  const cur = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const greet = (client.contactPerson || client.contactName || client.name || '').trim();
   const msg = statementMessage(s, greet, business?.name || 'us', cur);
   const phone = phoneDigits(client.phone || '');

@@ -12,6 +12,7 @@ import { gearLink, gearTitle, unavailableClash } from "../src/lib/gearSync";
 import { bookableServices, bookingQuestions, bookingProgress, checkBooking, BookingError, dateProblem, holdsDate, unavailableDates, type BookingInput, type CheckedBooking } from "../src/lib/bookings";
 import { todayIn } from "../src/lib/retainers";
 import type { Business, CRMData, CRMDocument } from "../src/types";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Booking requests from every channel (rate card, directory, apps through the API, and later the
 // hosted page and widget) live in the server-only `quote_requests` collection, keyed to the
@@ -212,7 +213,7 @@ export async function saveBookingRequest(b: NewBooking): Promise<{ created: bool
       const gear = gearLink((b.data.services || []).find(x => x.id === i.serviceId));
       return gear ? { ...i, gear } : i;
     }),
-    currency: b.checked.currency || b.data.userProfile.defaultCurrency || "FJD",
+    currency: b.checked.currency || b.data.userProfile.defaultCurrency || PACK_CURRENCY,
     ...(b.checked.condition ? { condition: b.checked.condition } : {}),
     estimate: b.checked.estimate,
     details: b.checked.details,
@@ -268,7 +269,7 @@ export async function createBookingRequest(uid: string, apiKey: { id: string; na
   const business = pickBusiness(data, q.businessId);
   let checked: CheckedBooking;
   try {
-    checked = checkBooking(bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0), bookingQuestions(business), q as BookingInput, cleanConditions(business.rateConditions, data.userProfile.defaultCurrency || "FJD"), data.userProfile.defaultCurrency || "FJD");
+    checked = checkBooking(bookableServices(data.services, business, data.userProfile?.enableTax !== false ? Number(data.userProfile?.defaultVatRate) || 0 : 0), bookingQuestions(business), q as BookingInput, cleanConditions(business.rateConditions, data.userProfile.defaultCurrency || PACK_CURRENCY), data.userProfile.defaultCurrency || PACK_CURRENCY);
   } catch (err) {
     if (err instanceof BookingError) throw new ApiError(err.status, err.message);
     throw err;
@@ -305,16 +306,16 @@ export function bookingView(r: any, documents: CRMDocument[]) {
     id: r.id, ref: r.ref, channel: r.channel || "rate_card", status: r.status || "new", stage, businessId: r.businessId,
     name: r.name, email: r.email, phone: r.phone || null, company: r.company || null, message: r.message || null,
     items: (r.items || []).map((i: any) => ({ serviceId: i.serviceId, name: i.name, unit: i.unit, rate: i.rate, quantity: i.quantity, gear: i.gear || null })),
-    estimate: r.estimate ?? 0, currency: r.currency || "FJD",
+    estimate: r.estimate ?? 0, currency: r.currency || PACK_CURRENCY,
     details: r.details || [], eventDate: r.eventDate || null, endDate: r.endDate || null, startTime: r.startTime || null, location: r.location || null,
     source: r.source ? { app: r.source.app || null, reference: r.source.reference || null, url: r.source.url || null } : null,
     via: r.via || null,
     createdAt: r.createdAt, updatedAt,
-    quote: quote ? { id: quote.id, number: quote.documentNumber, status: quote.status, total: quote.total, currency: quote.currency || r.currency || "FJD", onlineUrl: docLink(quote) } : null,
+    quote: quote ? { id: quote.id, number: quote.documentNumber, status: quote.status, total: quote.total, currency: quote.currency || r.currency || PACK_CURRENCY, onlineUrl: docLink(quote) } : null,
     invoices: invoices.map(i => {
       const amountPaid = i.status === "paid" ? i.total : i.status === "partial" ? (i.partiallyPaidAmount || 0) : 0;
       return {
-        id: i.id, number: i.documentNumber, kind: i.isDeposit ? "deposit" : "invoice", status: i.status, total: i.total, currency: i.currency || r.currency || "FJD",
+        id: i.id, number: i.documentNumber, kind: i.isDeposit ? "deposit" : "invoice", status: i.status, total: i.total, currency: i.currency || r.currency || PACK_CURRENCY,
         amountPaid, balance: Math.max(0, Math.round((i.total - amountPaid) * 100) / 100), dueDate: i.dueDate || null, onlineUrl: docLink(i)
       };
     })

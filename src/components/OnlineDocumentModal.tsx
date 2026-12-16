@@ -16,6 +16,7 @@ import { downloadDocumentPdf } from '../lib/pdfGenerator';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { chargeLabel } from '../lib/invoiceTotals';
 import { openOwnFile } from '../lib/files';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface OnlineDocumentModalProps {
   document: CRMDocument;
@@ -74,7 +75,7 @@ export default function OnlineDocumentModal({
       try {
         await navigator.share({
           title: `${docTitle} #${document.documentNumber} - ${business.name}`,
-          text: `Bula! Here is your ${docTitle} #${document.documentNumber} from ${business.name} (${document.currency || userProfile.defaultCurrency || 'FJD'} $${document.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
+          text: `Bula! Here is your ${docTitle} #${document.documentNumber} from ${business.name} (${document.currency || userProfile.defaultCurrency || PACK_CURRENCY} $${document.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
           url: documentUrl
         });
         return;
@@ -377,7 +378,7 @@ export default function OnlineDocumentModal({
               <span className="col-span-6 sm:col-span-7">Description</span>
               <span className="col-span-2 text-center">Qty / Hrs</span>
               <span className="col-span-2 text-right">Rate</span>
-              <span className="col-span-2 text-right">Amount ({document.currency || userProfile.defaultCurrency || 'FJD'})</span>
+              <span className="col-span-2 text-right">Amount ({document.currency || userProfile.defaultCurrency || PACK_CURRENCY})</span>
             </div>
 
             <div className="space-y-2 divide-y divide-slate-100">
@@ -441,7 +442,7 @@ export default function OnlineDocumentModal({
                     ))
                   ) : (
                     <div className="flex justify-between text-sky-800 text-[11px]">
-                      <span>Fiji VAT ({document.vatRate || 12.5}%):</span>
+                      <span>Fiji VAT ({document.vatRate || PACK_VAT_RATE}%):</span>
                       <span className="font-mono font-bold">${(document.vatAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                     </div>
                   )}
@@ -461,7 +462,7 @@ export default function OnlineDocumentModal({
               <div className="pt-2 border-t border-slate-300 flex justify-between items-baseline text-slate-900 font-black text-sm">
                 <span>Total due</span>
                 <span className="font-mono text-sky-700 text-base">
-                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || 'FJD')}
+                  {formatMoney(document.total, document.currency || userProfile.defaultCurrency || PACK_CURRENCY)}
                 </span>
               </div>
             </div>

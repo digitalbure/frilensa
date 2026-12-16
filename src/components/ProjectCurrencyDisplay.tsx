@@ -1,6 +1,7 @@
 import React from 'react';
 import { getCurrencyConfig, convertCurrency } from '../lib/currencies';
 import { ArrowRightLeft } from 'lucide-react';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface ProjectCurrencyDisplayProps {
   amount: number;
@@ -23,8 +24,8 @@ export default function ProjectCurrencyDisplay({
   rateType,
   className = ''
 }: ProjectCurrencyDisplayProps) {
-  const projCurrencyCode = (currency || 'FJD').toUpperCase();
-  const baseCurrencyCode = (baseCurrency || 'FJD').toUpperCase();
+  const projCurrencyCode = (currency || PACK_CURRENCY).toUpperCase();
+  const baseCurrencyCode = (baseCurrency || PACK_CURRENCY).toUpperCase();
   const isForeign = projCurrencyCode !== baseCurrencyCode;
 
   const projCfg = getCurrencyConfig(projCurrencyCode);

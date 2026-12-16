@@ -7,6 +7,7 @@ import {
 import { CRMDocument, Business, Client, UserProfile } from '../types';
 import { downloadDocumentPdf, getDocumentPdfDataUri, preloadPdfLogo, PdfExportOptions } from '../lib/pdfGenerator';
 import { getCurrencyConfig } from '../lib/currencies';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface PdfExportModalProps {
   isOpen: boolean;
@@ -70,7 +71,7 @@ export default function PdfExportModal({
     }
   }, [document, business, client, userProfile, options, logoReady]);
 
-  const docCurrency = document.currency || userProfile.defaultCurrency || 'FJD';
+  const docCurrency = document.currency || userProfile.defaultCurrency || PACK_CURRENCY;
   const currencyCfg = getCurrencyConfig(docCurrency);
 
   const handleDownload = async () => {

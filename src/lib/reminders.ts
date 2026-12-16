@@ -1,5 +1,6 @@
 import type { Business, Client, CRMData, CRMDocument } from '../types';
 import { daysBetween } from './retainers';
+import { PACK_CURRENCY } from './countryPack';
 
 // Overdue invoice reminders, shared by the daily server job and the app (for previews and status).
 
@@ -78,7 +79,7 @@ function money(currency: string, value: number) {
 export function reminderMessage(plan: PlannedReminder): { subject: string; heading: string; lines: string[] } {
   const d = plan.document;
   const biz = plan.business?.name || 'us';
-  const amount = money(d.currency || 'FJD', plan.balance);
+  const amount = money(d.currency || PACK_CURRENCY, plan.balance);
   const greeting = `Bula ${plan.client.name || ''},`.replace(' ,', ',');
   switch (plan.stage.tone) {
     case 'gentle':

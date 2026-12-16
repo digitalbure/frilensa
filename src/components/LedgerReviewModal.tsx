@@ -5,6 +5,7 @@ import type { CRMData } from '../types';
 import { findLedgerGaps, findLedgerCandidates, linkPaymentToLedger, addMissingLedgerEntries } from '../lib/ledgerGaps';
 import { paymentsOf } from '../lib/documentPayments';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const fmt = (n: number, cur: string) => formatMoney(n, cur);
 
@@ -15,7 +16,7 @@ const fmt = (n: number, cur: string) => formatMoney(n, cur);
  */
 export default function LedgerReviewModal({ data, businessId, onUpdateData, onClose }: { data: CRMData; businessId?: string | null; onUpdateData: (d: CRMData) => void; onClose: () => void }) {
   const gaps = useMemo(() => findLedgerGaps(data, businessId), [data, businessId]);
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
 
   const link = (docId: string, paymentId: string, txId: string) => {
     const r = linkPaymentToLedger(data, docId, paymentId, txId);

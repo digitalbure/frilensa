@@ -10,6 +10,7 @@ import { sendDocumentEmail } from '../lib/emailService';
 import RecordPaymentModal from './RecordPaymentModal';
 import { fetchQuoteRequests, resolveQuoteRequest, type QuoteRequest } from '../lib/rateCards';
 import { draftQuoteFromRequest } from '../lib/quoteRequests';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 type Tab = 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
 
@@ -20,7 +21,7 @@ interface InboxPanelProps {
 }
 
 function money(d: CRMDocument) {
-  return `${d.currency || 'FJD'} $${(d.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${d.currency || PACK_CURRENCY} $${(d.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Maps the method a client picks on the portal to the matching "Record Payment" option.

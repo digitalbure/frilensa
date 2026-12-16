@@ -19,6 +19,7 @@ import Button from './ui/Button';
 import { categoryChoices, paymentMethodChoices } from '../lib/choices';
 import { auth } from '../lib/firebase';
 import { saveDraft, loadDraft, clearDraft, isBlankDraft } from '../lib/formDraft';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface ExpenseLoggingModalProps {
   isOpen: boolean;
@@ -40,7 +41,7 @@ export default function ExpenseLoggingModal({
 }: ExpenseLoggingModalProps) {
   // Active business & currency configuration
   const activeBusiness = data.businesses.find(b => b.id === (initialExpense?.businessId || data.activeBusinessId)) || data.businesses[0];
-  const baseCurrency = activeBusiness?.currency || data.userProfile.defaultCurrency || 'FJD';
+  const baseCurrency = activeBusiness?.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
   const workingCurrencies = activeBusiness?.workingCurrencies || ['FJD', 'AUD', 'USD', 'NZD', 'EUR'];
   const customExchangeRates = activeBusiness?.customExchangeRates || {};
 
@@ -192,7 +193,7 @@ export default function ExpenseLoggingModal({
   ];
 
   // Calculated Fiji VAT portion
-  const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
   const numAmount = parseFloat(amount) || 0;
   const calculatedVat = isVatClaimable 
     ? Number((numAmount - (numAmount / (1 + currentVatRate / 100))).toFixed(2)) 

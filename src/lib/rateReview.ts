@@ -1,6 +1,7 @@
 import type { CRMData } from '../types';
 import { collected, type FigureRecord } from './figures';
 import { editPayment, type PaymentChangeResult } from './paymentEdits';
+import { PACK_CURRENCY } from './countryPack';
 
 // Needs review: foreign payments whose exchange rate was never saved. Their home amount is an estimate, so the
 // books show them as estimated until the person confirms what actually reached the account.
@@ -27,5 +28,5 @@ export interface PaidQuoteItem { docId: string; number: string; client: string; 
 export function paidQuotes(data: CRMData, businessId: string | null | undefined): PaidQuoteItem[] {
   return data.documents
     .filter(d => d.type === 'quote' && (d.status === 'paid' || d.status === 'partial') && (!businessId || d.businessId === businessId))
-    .map(d => ({ docId: d.id, number: d.documentNumber, client: data.clients.find(c => c.id === d.clientId)?.name || '', status: d.status, total: d.total, currency: d.currency || data.userProfile?.defaultCurrency || 'FJD' }));
+    .map(d => ({ docId: d.id, number: d.documentNumber, client: data.clients.find(c => c.id === d.clientId)?.name || '', status: d.status, total: d.total, currency: d.currency || data.userProfile?.defaultCurrency || PACK_CURRENCY }));
 }

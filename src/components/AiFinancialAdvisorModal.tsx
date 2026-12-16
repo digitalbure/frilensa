@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { CRMData, Transaction, ExpenseRecord } from '../types';
 import MarkdownText from './MarkdownText';
+import { PACK_VAT_RATE } from '../lib/countryPack';
 
 interface AiFinancialAdvisorModalProps {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export default function AiFinancialAdvisorModal({
   const [reply, setReply] = useState<{ text: string; isFallback?: boolean; failed?: boolean } | null>(null);
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const currentVatRate = data.userProfile.defaultVatRate ?? 12.5;
+  const currentVatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
 
   const quickPrompts = [
     {

@@ -7,6 +7,7 @@ import { syncBookingStages } from "./webhooks";
 import { readWorkspace, readWorkspaceLists } from "./workspace";
 import { rateCardServices as libRateCardServices } from "../src/lib/bookings";
 import { cleanConditionRates, cleanConditions, priceFor } from "../src/lib/rateConditions";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Shareable rate cards: /?rates=<token> shows one business's services and rates, read live from the
 // workspace, and lets a prospective client ask for a quote. The token-to-workspace mapping lives in
@@ -77,9 +78,9 @@ export function publicCard(data: any, business: any) {
       email: business.email || "", phone: business.phone || "", address: business.address || ""
     },
     intro: business.rateCardIntro || "",
-    currency: profile.defaultCurrency || "FJD",
+    currency: profile.defaultCurrency || PACK_CURRENCY,
     // The situations the business charges differently for, each with its currency (and whether VAT applies).
-    conditions: cleanConditions(business.rateConditions, profile.defaultCurrency || "FJD"),
+    conditions: cleanConditions(business.rateConditions, profile.defaultCurrency || PACK_CURRENCY),
     vatRate: vatOn ? Number(profile.defaultVatRate) : 0,
     terms: {
       text: business.quoteTerms || "",
@@ -121,7 +122,7 @@ export function createPublicRateCardsRouter() {
       const email = isEmail(body.email) ? String(body.email).trim() : "";
       if (!name || !email) return res.status(400).json({ error: "Please add your name and email." });
 
-      const baseCurrency = found.data.userProfile.defaultCurrency || "FJD";
+      const baseCurrency = found.data.userProfile.defaultCurrency || PACK_CURRENCY;
       // The condition the client chose (e.g. international production): its rates and currency apply.
       const conditions = cleanConditions((found.business as any).rateConditions, baseCurrency);
       const condition = body.conditionId ? conditions.find(c => c.id === String(body.conditionId)) : null;

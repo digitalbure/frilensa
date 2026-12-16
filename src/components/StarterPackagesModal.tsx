@@ -6,12 +6,13 @@ import type { CRMData } from '../types';
 import { starterProposals } from '../lib/packages';
 import { formatMoney } from '../lib/format';
 import { showToast } from '../lib/toast';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 export default function StarterPackagesModal({ data, onClose, onUpdateData }: { data: CRMData; onClose: () => void; onUpdateData: (d: CRMData) => void }) {
   const business = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const stamp = useMemo(() => Date.now(), []);
-  const proposals = useMemo(() => starterProposals(data.services, business, home, data.userProfile?.defaultVatRate ?? 12.5, i => `svc-${stamp}-pk${i}`), [data.services, business, home, data.userProfile?.defaultVatRate, stamp]);
+  const proposals = useMemo(() => starterProposals(data.services, business, home, data.userProfile?.defaultVatRate ?? PACK_VAT_RATE, i => `svc-${stamp}-pk${i}`), [data.services, business, home, data.userProfile?.defaultVatRate, stamp]);
   const ready = proposals.filter(p => p.pkg);
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(ready.map(p => [p.key, true])));
   const chosen = ready.filter(p => on[p.key]);

@@ -7,6 +7,7 @@ import { plansFor as readPlans } from "./billing";
 import { getPlatformConfig } from "./platformConfig";
 import { canListInDirectory } from "../src/lib/platformConfigShared";
 import { saveBookingRequest } from "./bookings";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Shared marketplace data. Both collections are server-only (Firestore rules deny browser access);
 // every read and write goes through these routes so users only change their own listing and bookings.
@@ -53,7 +54,7 @@ function listingFromBody(uid: string, body: any) {
     directorySpecialties: specialties,
     startingRate: num(body?.startingRate),
     rateUnit: str(body?.rateUnit, 30),
-    currency: str(body?.currency, 6) || "FJD",
+    currency: str(body?.currency, 6) || PACK_CURRENCY,
     email: isEmail(body?.email) ? body.email.trim() : "",
     phone: str(body?.phone, 40),
     colorTheme: /^#[0-9a-fA-F]{3,8}$/.test(body?.colorTheme || "") ? body.colorTheme : "#0284c7",

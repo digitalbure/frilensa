@@ -6,6 +6,7 @@ import { categoryChoices } from '../lib/choices';
 import { formatMoney } from '../lib/format';
 import { appConfirm } from '../lib/appConfirm';
 import { trackAction } from '../lib/analytics';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 // Home: monthly and yearly budgets per expense category, with what has been spent so far and a warning when one is
 // close to or over its budget. It only compares; it never changes an expense or a total.
@@ -18,7 +19,7 @@ export default function BudgetsCard({ data, today, onUpdateData }: { data: CRMDa
   const [period, setPeriod] = useState<BudgetPeriod>('monthly');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const rows = useMemo(() => budgetStatuses(data, today), [data, today]);
   const warns = budgetWarnings(rows);
   const cats = useMemo(() => categoryChoices(data.expenses, category), [data.expenses, category]);

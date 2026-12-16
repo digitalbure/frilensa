@@ -11,6 +11,7 @@ import {
 import { trackAction } from '../lib/analytics';
 import { appConfirm, appAlert, appPrompt } from '../lib/appConfirm';
 import { categoryChoices, paymentMethodChoices } from '../lib/choices';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 // Finance → Bills: bills from suppliers that you pay later (in full or in parts), and the supplier list.
 
@@ -239,7 +240,7 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
   data: CRMData; businessId: string; suppliers: Supplier[]; existing: Bill | null;
   onCancel: () => void; onSave: (e: ExpenseRecord, newSupplier?: Supplier) => void;
 }) {
-  const vatRate = Number(data.userProfile?.defaultVatRate ?? 12.5) || 12.5;
+  const vatRate = Number(data.userProfile?.defaultVatRate ?? PACK_VAT_RATE) || PACK_VAT_RATE;
   const [supplierId, setSupplierId] = useState(existing?.bill.supplierId || '');
   const [newSupplier, setNewSupplier] = useState(existing && !existing.bill.supplierId ? existing.vendor : '');
   const supplier = suppliers.find(s => s.id === supplierId);
@@ -288,7 +289,7 @@ function BillForm({ data, businessId, suppliers, existing, onCancel, onSave }: {
       id: existing?.id || `exp-bill-${Date.now()}`,
       date, vendor, description: description.trim() || `Bill from ${vendor}${number ? ` (${number})` : ''}`,
       amount: round2(amount), category, paymentMethod: 'Bill', vatAmount: vatAmount || undefined, isVatClaimable: vatAmount > 0, isTaxDeductible: true,
-      businessId, projectId: projectId || undefined, currency: data.userProfile?.defaultCurrency || 'FJD', supplierId: sid,
+      businessId, projectId: projectId || undefined, currency: data.userProfile?.defaultCurrency || PACK_CURRENCY, supplierId: sid,
       createdAt: existing?.createdAt || new Date().toISOString(),
       bill: { ...(existing?.bill || { payments: [] }), supplierId: sid, number: number.trim() || undefined, dueDate }
     } as ExpenseRecord, added);

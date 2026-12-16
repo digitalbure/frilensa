@@ -18,6 +18,7 @@ import {
 import DateInput from './DateInput';
 import SubscriptionPaywallModal from './SubscriptionPaywallModal';
 import { canListInDirectory, usePlatformConfig } from '../lib/platformConfig';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 interface DirectoryViewProps {
   data: CRMData;
@@ -318,7 +319,7 @@ export default function DirectoryView({ data, onUpdateData, onOpenAdminPanel, on
     }
 
     const subtotal = booking.budgetEstimate || 0;
-    const vatRate = data.userProfile.defaultVatRate ?? 12.5;
+    const vatRate = data.userProfile.defaultVatRate ?? PACK_VAT_RATE;
     const vatAmount = Number(((subtotal * vatRate) / 100).toFixed(2));
     const total = subtotal + vatAmount;
 
@@ -736,7 +737,7 @@ export default function DirectoryView({ data, onUpdateData, onOpenAdminPanel, on
                           <span className="text-[10px] text-zinc-400 block font-medium">Starting from</span>
                           <span className="text-xs font-bold text-zinc-900 font-mono">
                             {biz.startingRate != null
-                              ? <>{formatMoney(biz.startingRate, biz.currency || 'FJD')}<span className="text-[10px] text-zinc-400 font-normal">/{biz.rateUnit || 'hour'}</span></>
+                              ? <>{formatMoney(biz.startingRate, biz.currency || PACK_CURRENCY)}<span className="text-[10px] text-zinc-400 font-normal">/{biz.rateUnit || 'hour'}</span></>
                               : 'Ask for a quote'}
                           </span>
                         </div>

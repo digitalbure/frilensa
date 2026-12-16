@@ -3,6 +3,7 @@ import { isOpenQuote } from './quoteStatus';
  * Fiji Freelancer CRM - Currency Management & Multi-Currency Conversion Utilities
  */
 import { paymentsOf } from './documentPayments';
+import { PACK_CURRENCY } from './countryPack';
 
 export interface CurrencyConfig {
   code: string;
@@ -289,8 +290,8 @@ export function convertCurrency(
   fromCurrency: string;
   toCurrency: string;
 } {
-  const fromCode = (fromCurrency || 'FJD').trim().toUpperCase();
-  const toCode = (toCurrency || 'FJD').trim().toUpperCase();
+  const fromCode = (fromCurrency || PACK_CURRENCY).trim().toUpperCase();
+  const toCode = (toCurrency || PACK_CURRENCY).trim().toUpperCase();
   const numAmount = Math.max(0, Number(amount) || 0);
 
   if (fromCode === toCode) {
@@ -346,7 +347,7 @@ export function resolveProjectCurrency(
   if (client?.currency && client.currency.trim()) {
     return client.currency.trim().toUpperCase();
   }
-  return (defaultCurrency || 'FJD').trim().toUpperCase();
+  return (defaultCurrency || PACK_CURRENCY).trim().toUpperCase();
 }
 
 export interface DocumentHomeConversion {
@@ -406,7 +407,7 @@ export function getDocumentHomeValues(
     netReceived?: number;
   }>
 ): DocumentHomeConversion {
-  const baseCode = (baseCurrency || 'FJD').trim().toUpperCase();
+  const baseCode = (baseCurrency || PACK_CURRENCY).trim().toUpperCase();
   const docCode = (doc.currency || baseCode).trim().toUpperCase();
   const rawTotal = Number(doc.total) || 0;
   const isForeign = docCode !== baseCode;
@@ -578,7 +579,7 @@ export function receivedIncome(
   transactions: any[] = [],
   opts: { businessId?: string; baseCurrency?: string; customExchangeRates?: Record<string, number>; from?: string; to?: string } = {}
 ): ReceivedLine[] {
-  const base = (opts.baseCurrency || 'FJD').trim().toUpperCase();
+  const base = (opts.baseCurrency || PACK_CURRENCY).trim().toUpperCase();
   const day = (d?: string) => (d || '').slice(0, 10);
   const inRange = (d: string) => (!opts.from || d >= opts.from) && (!opts.to || d <= opts.to);
   const lines: ReceivedLine[] = [];
@@ -635,7 +636,7 @@ export function calculateBusinessFinancialStats(
   baseCurrency: string = 'FJD',
   customExchangeRates?: Record<string, number>
 ): BusinessFinancialStats {
-  const baseCode = (baseCurrency || 'FJD').trim().toUpperCase();
+  const baseCode = (baseCurrency || PACK_CURRENCY).trim().toUpperCase();
   let totalInvoiced = 0;
   let totalPending = 0;
   let totalQuotes = 0;
@@ -724,7 +725,7 @@ export function docHomeTotal(
   data: { userProfile: { defaultCurrency?: string }; businesses: Array<{ id: string; customExchangeRates?: Record<string, number> }>; transactions?: any[] },
   doc: Parameters<typeof getDocumentHomeValues>[0] & { businessId?: string }
 ): number {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   const rates = data.businesses?.find(b => b.id === doc.businessId)?.customExchangeRates;
   // A paid foreign invoice counts at what its Ledger lines hold: that is the money that reached the account.
   const fromLedger = ledgerHomeFor(data.transactions, doc, home);

@@ -7,6 +7,7 @@ import {
 import { CRMData } from '../types';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 interface DesktopHeaderProps {
   activeTab: 'dashboard' | 'directory' | 'billing' | 'clients' | 'services' | 'catalogue' | 'marketplace' | 'settings' | 'projects' | 'assistant' | 'bookings';
@@ -83,7 +84,7 @@ export default function DesktopHeader({
               {tabInfo.title}
             </h1>
             <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 font-mono">
-              {crmData.userProfile?.defaultCurrency || 'FJD'}
+              {crmData.userProfile?.defaultCurrency || PACK_CURRENCY}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 truncate hidden lg:block">

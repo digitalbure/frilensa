@@ -4,13 +4,14 @@ import type { CRMData } from '../types';
 import { OWNER_ENTRY_LABEL, makeOwnerEntry, ownerAccountOf, type OwnerEntryKind } from '../lib/expenseUse';
 import { appConfirm } from '../lib/appConfirm';
 import { trackAction } from '../lib/analytics';
+import { PACK_CURRENCY } from '../lib/countryPack';
 
 const money = (n: number, cur: string) => `${cur} ${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The owner's account: what the business owes the owner for money put in and costs the owner paid, less repayments. */
 export default function OwnerAccountCard({ data, onUpdateData }: { data: CRMData; onUpdateData: (d: CRMData) => void }) {
   const businessId = data.activeBusinessId || data.businesses[0]?.id || '';
-  const cur = data.userProfile.defaultCurrency || 'FJD';
+  const cur = data.userProfile.defaultCurrency || PACK_CURRENCY;
   const acct = useMemo(() => ownerAccountOf(data, businessId), [data, businessId]);
   const [kind, setKind] = useState<OwnerEntryKind | null>(null);
   const [amount, setAmount] = useState('');

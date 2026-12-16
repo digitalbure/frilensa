@@ -48,6 +48,7 @@ import TransferBusinessCard from './TransferBusinessCard';
 import ConciergeCard from './ConciergeCard';
 import { removeBusiness } from '../lib/removeBusiness';
 import { appConfirm, appPrompt } from '../lib/appConfirm';
+import { PACK_CURRENCY, PACK_VAT_RATE } from '../lib/countryPack';
 
 const CATEGORY_PRESETS: Record<string, { label: string; value: string; isPreset: boolean }[]> = {
   boutique: [
@@ -308,14 +309,14 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       setBizSocials(biz.socials || []);
       setShowAddSocial(false);
       setNewSocialHandle('');
-      setBizCurrency(biz.currency || 'FJD');
+      setBizCurrency(biz.currency || PACK_CURRENCY);
       setBizWorkingCurrencies(
         biz.workingCurrencies && biz.workingCurrencies.length > 0
           ? biz.workingCurrencies
           : ['FJD', 'AUD', 'NZD', 'USD', 'EUR']
       );
       setBizCustomExchangeRates(biz.customExchangeRates || {});
-      const firstAlt = (biz.workingCurrencies || ['AUD']).find(c => c !== (biz.currency || 'FJD')) || 'AUD';
+      const firstAlt = (biz.workingCurrencies || ['AUD']).find(c => c !== (biz.currency || PACK_CURRENCY)) || 'AUD';
       setEditingRateCode(firstAlt);
       const customRate = (biz.customExchangeRates || {})[firstAlt];
       const benchmarkRate = getCurrencyConfig(firstAlt).approxFjdMultiplier || 1.0;
@@ -789,7 +790,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
               <Percent className={`w-4 h-4 ${enableTax ? 'text-sky-600' : 'text-amber-600'}`} />
               <div>
                 <span className="text-xs font-bold text-slate-800 block">
-                  VAT ({vatRate ?? 12.5}%)
+                  VAT ({vatRate ?? PACK_VAT_RATE}%)
                 </span>
                 <span className="text-[10px] text-slate-500 block">
                   {enableTax ? 'VAT is added to your invoices' : 'VAT is off. Invoices show no VAT.'}
@@ -2572,7 +2573,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
           <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-2.5 text-[9.5px] text-emerald-850 space-y-1">
             <span className="font-extrabold text-[8px] uppercase tracking-wider block">Fiji:</span>
             <p className="leading-tight text-emerald-800">
-              Invoices include {data.userProfile.defaultVatRate ?? 12.5}% VAT and your TIN. Clients can pay by <strong>M-PAiSA</strong> or <strong>MyCash</strong> using the details you add above.
+              Invoices include {data.userProfile.defaultVatRate ?? PACK_VAT_RATE}% VAT and your TIN. Clients can pay by <strong>M-PAiSA</strong> or <strong>MyCash</strong> using the details you add above.
             </p>
           </div>
         )}
@@ -2595,7 +2596,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
         <div className="space-y-1">
           <h4 className="font-medium font-sans">Tax note</h4>
           <p className="text-[10px] leading-relaxed text-zinc-500">
-            The VAT rate is set to {data.userProfile.defaultVatRate ?? 12.5}%. Check your TIN and your clients' TINs are correct before you send tax invoices. FRCS sets the rules for what a tax invoice must show.
+            The VAT rate is set to {data.userProfile.defaultVatRate ?? PACK_VAT_RATE}%. Check your TIN and your clients' TINs are correct before you send tax invoices. FRCS sets the rules for what a tax invoice must show.
           </p>
         </div>
       </div>

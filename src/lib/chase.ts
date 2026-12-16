@@ -1,6 +1,7 @@
 import type { CRMData, CRMDocument } from '../types';
 import { balanceDue } from './reminders';
 import { documentPublicUrl } from './documentLinks';
+import { PACK_CURRENCY } from './countryPack';
 
 // "Who owes me" on the home screen: invoices sent and not yet paid, with one-tap WhatsApp and SMS
 // reminders. The message opens in the user's own WhatsApp or messages app; nothing is sent by Frilensa.
@@ -22,7 +23,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00
 
 /** Invoices the active business is owed, most overdue first. */
 export function owedInvoices(data: CRMData, today: string, businessId = data.activeBusinessId): OwedInvoice[] {
-  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const home = data.userProfile?.defaultCurrency || PACK_CURRENCY;
   return (data.documents || [])
     .filter(d => d?.type === 'invoice' && (d.status === 'sent' || d.status === 'partial') && (!businessId || d.businessId === businessId) && balanceDue(d) > 0)
     .map(d => {

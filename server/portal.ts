@@ -11,6 +11,7 @@ import {
   getAdminDb, requireUser, rateLimit, isEmail, sha256, randomToken, hashPin, verifyPin,
   signPortalSession, verifyPortalSession, type AuthedRequest, type PortalClaims
 } from "./security";
+import { PACK_CURRENCY } from "../src/lib/countryPack";
 
 // Server-only collection; Firestore rules deny all browser access.
 const ACCESS = "portal_access";
@@ -100,7 +101,7 @@ export async function updateClientDocument(
 }
 
 function money(d: any) {
-  return `${d.currency || "FJD"} $${Number(d.total || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${d.currency || PACK_CURRENCY} $${Number(d.total || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Express 4 does not catch rejected promises from async handlers; forward them to the error handler.

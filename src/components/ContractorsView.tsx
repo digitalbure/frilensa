@@ -12,6 +12,7 @@ import { usePlatformConfig } from '../lib/platformConfig';
 import { trackAction } from '../lib/analytics';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, orderedCurrencies } from '../lib/currencies';
 import { appConfirm, appAlert } from '../lib/appConfirm';
+import { PACK_VAT_RATE } from '../lib/countryPack';
 
 // Finance → Contractors: people a business pays for services, provisional tax (PT) withheld from them,
 // the monthly PT summary for FRCS, and certificates. Also the PT clients withheld from this business.
@@ -351,10 +352,10 @@ export default function ContractorsView({ data, onUpdateData, onSaveExpense }: P
       </div>
 
       {editing && <ContractorForm initial={editing} onCancel={() => setEditing(null)} onSave={saveContractor} />}
-      {paying && isNonResident(paying) && <NrPayForm data={data} contractor={paying} business={business} settings={settings} vatRate={config.defaultVatRate || 12.5} onCancel={() => setPaying(null)}
+      {paying && isNonResident(paying) && <NrPayForm data={data} contractor={paying} business={business} settings={settings} vatRate={config.defaultVatRate || PACK_VAT_RATE} onCancel={() => setPaying(null)}
         onSave={e => { onSaveExpense(e); trackAction(e.contractorPayment!.withheld > 0 ? 'contractor_paid_nrwht' : 'contractor_paid_nr'); setPaying(null); }} />}
       {markingPaid && <NrPaidForm onCancel={() => setMarkingPaid(null)} onSave={p => markNrPaid(markingPaid, p)} />}
-      {paying && !isNonResident(paying) && <PayForm data={data} contractor={paying} business={business} settings={settings} vatRate={config.defaultVatRate || 12.5} onCancel={() => setPaying(null)}
+      {paying && !isNonResident(paying) && <PayForm data={data} contractor={paying} business={business} settings={settings} vatRate={config.defaultVatRate || PACK_VAT_RATE} onCancel={() => setPaying(null)}
         onSave={e => { onSaveExpense(e); trackAction(e.contractorPayment!.withheld > 0 ? 'contractor_paid_pt' : 'contractor_paid'); setPaying(null); }} />}
       {remitting && <RemitForm owed={round2(Math.max(0, summary.withheld - summary.remitted))} month={month} onCancel={() => setRemitting(false)} onSave={recordRemittance} />}
     </div>

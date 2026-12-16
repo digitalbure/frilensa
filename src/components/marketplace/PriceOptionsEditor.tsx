@@ -2,6 +2,7 @@ import React from 'react';
 import { Layers, Plus, Split, Sparkles, Trash2, X } from 'lucide-react';
 import { SUPPORTED_CURRENCIES } from '../../lib/currencies';
 import { MAX_PARTS, MAX_PRICE_OPTIONS, type PriceOption } from '../../lib/rateConditions';
+import { PACK_CURRENCY } from '../../lib/countryPack';
 
 const uid = () => `o${Math.random().toString(36).slice(2, 8)}`;
 const EXAMPLE: PriceOption[] = [
@@ -76,7 +77,7 @@ export default function PriceOptionsEditor({ value, onChange, unit, dark = false
         );
       })}
       {value.length > 0 && value.length < MAX_PRICE_OPTIONS && (
-        <button type="button" onClick={() => onChange([...value, { id: uid(), label: '', description: '', amount: 0, currency: value[value.length - 1]?.currency || 'FJD' }])}
+        <button type="button" onClick={() => onChange([...value, { id: uid(), label: '', description: '', amount: 0, currency: value[value.length - 1]?.currency || PACK_CURRENCY }])}
           className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer ${dark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'}`}><Plus className="w-3.5 h-3.5" /> Add a rate</button>
       )}
     </div>
