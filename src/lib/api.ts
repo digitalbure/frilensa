@@ -476,6 +476,8 @@ export interface PendingChangeView {
   changes: { list: string; id: string; label: string; before: any; after: any }[];
   /** Rate card proposals: the rows as asked for, so the approve table can show them for editing. */
   warnings?: string[]; duplicateOf?: string | null;
+  /** The file an attach or payment proposal carries, so the card can show it. */
+  file?: { id: string; name: string; type: string; size: number } | null;
   services?: { name: string; category: string; rate: number; unit: string; description?: string; serviceId?: string }[];
 }
 export async function listPendingChanges(status = 'pending'): Promise<PendingChangeView[]> {

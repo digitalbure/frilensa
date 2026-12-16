@@ -19,6 +19,7 @@ import { withPaymentTotals, balanceDueOf, amountPaidOf } from "../src/lib/docume
 import { recordPayment } from "../src/lib/payments";
 import { accountBalances } from "../src/lib/journal";
 import { ownerAccountOf } from "../src/lib/expenseUse";
+import { ownFile, markAttached, parseUpload, storeFile, FileError, UNATTACHED_DAYS } from "./files";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
 
 // Operations behind the public API (/api/v1) and the MCP server (/mcp). Both call these, so they
@@ -115,6 +116,7 @@ function expenseView(e: ExpenseRecord, data?: CRMData) {
     billToClientId: e.billToClientId || null,
     billedOn: e.billedDocumentId ? data?.documents.find(d => d.id === e.billedDocumentId)?.documentNumber || e.billedDocumentId : null,
     hasReceipt: Boolean(e.receiptFile || e.receiptImage),
+    receiptFileId: e.receiptFile?.id || null,
     id: e.id, date: e.date, vendor: e.vendor, description: e.description || null, amount: e.amount,
     currency: e.currency || null, category: e.category, paymentMethod: e.paymentMethod || null,
     vatAmount: e.vatAmount || 0, vatClaimable: Boolean(e.isVatClaimable), businessId: e.businessId || null,
@@ -169,6 +171,7 @@ export const listClientsInput = {
 export const listExpensesInput = {
   from: date.optional(), to: date.optional(), category: text(100).optional(), businessId: id.optional(),
   unbilledForClientId: id.optional().describe("Only expenses marked to bill to this client that aren't on an invoice yet"),
+  missingReceipt: z.boolean().optional().describe("Only expenses with no receipt or photo attached (attach one with upload_file then propose_attach_file)"),
   limit
 };
 
@@ -263,7 +266,8 @@ export const addExpenseInput = {
   businessUsePercent: z.number().finite().min(0).max(100).optional().describe("Share for the business (e.g. 50 for a shared internet plan). The full amount stays on the expense; reports and VAT use the share. Default: the vendor's saved default, else 100"),
   businessId: id.optional(),
   projectId: id.optional(),
-  notes: text(1000).optional()
+  notes: text(1000).optional(),
+  receiptFileId: text(64).optional().describe("A file made with upload_file, to keep as this expense's receipt")
 };
 
 export const listTasksInput = {
@@ -361,6 +365,7 @@ export async function listExpenses(uid: string, input: unknown) {
     .filter(e => !q.category || e.category === q.category)
     .filter(e => !q.businessId || e.businessId === q.businessId)
     .filter(e => !q.unbilledForClientId || (e.billToClientId === q.unbilledForClientId && !e.billedDocumentId))
+    .filter(e => !q.missingReceipt || (!e.receiptFile && !e.receiptImage))
     .sort((a, b) => b.date.localeCompare(a.date))
     .map(e => expenseView(e, data));
   return { total: expenses.length, expenses: expenses.slice(0, q.limit) };
@@ -644,7 +649,9 @@ export async function createTask(uid: string, keyName: string, input: unknown) {
 
 export async function addExpense(uid: string, keyName: string, input: unknown) {
   const q = parse(addExpenseInput, input);
-  return updateWorkspace(uid, (raw, data) => {
+  const file = q.receiptFileId ? await ownFile(uid, q.receiptFileId) : null;
+  if (q.receiptFileId && !file) throw new ApiError(404, "That file was not found. Make it with upload_file first.");
+  const out = await updateWorkspace(uid, (raw, data) => {
     if (q.businessId && !data.businesses.some(b => b.id === q.businessId)) throw new ApiError(404, "Business not found.");
     if (q.projectId && !(data.projects || []).some(p => p.id === q.projectId)) throw new ApiError(404, "Project not found.");
     if (q.billToClientId && !data.clients.some(c => c.id === q.billToClientId)) throw new ApiError(404, "Client not found.");
@@ -666,6 +673,7 @@ export async function addExpense(uid: string, keyName: string, input: unknown) {
       billToClientId: q.billToClientId,
       ...(q.originalCurrency ? { originalCurrency: q.originalCurrency, originalAmount: round2(q.originalAmount!), exchangeRate: q.exchangeRate } : {}),
       ...(q.paidBy ? { paidBy: q.paidBy } : {}),
+      ...(file ? { receiptFile: { id: file.id, name: file.name, type: file.type, size: file.size } } : {}),
       createdAt: new Date().toISOString()
     };
     // The vendor's saved defaults fill in business use and payer when the call doesn't say.
@@ -682,6 +690,45 @@ export async function addExpense(uid: string, keyName: string, input: unknown) {
       result: { expense: expenseView(expense, data) }
     };
   });
+  if (file) await markAttached(uid, file.id, { kind: "expense", id: (out as any).expense.id });
+  return out;
+}
+
+export const uploadFileInput = {
+  name: text(120).min(1).describe("File name, e.g. taxi-receipt.jpg"),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"]),
+  data: z.string().min(4).max(11_500_000).describe("The file's bytes, base64 (no data: prefix). Up to 8 MB")
+};
+/** Keeps a receipt or photo for later (same types and limit as the app). It is not on any record until propose_attach_file is approved, and is removed after 14 days if never attached. */
+export async function uploadFile(uid: string, keyName: string, input: unknown) {
+  const q = parse(uploadFileInput, input);
+  try {
+    const saved = await storeFile(uid, parseUpload(q.name, q.mimeType, q.data), { via: keyName });
+    return {
+      fileId: saved.id, name: saved.name, mimeType: saved.type, size: saved.size, status: saved.status, duplicate: saved.duplicate,
+      note: saved.duplicate ? "This exact file was already uploaded: the existing id is returned." : `Stored, not attached to anything yet. Use propose_attach_file (or receiptFileId on add_expense / propose_payment); it is removed after ${UNATTACHED_DAYS} days if left unattached.`
+    };
+  } catch (err) {
+    if (err instanceof FileError) throw new ApiError(err.status, err.message);
+    throw err;
+  }
+}
+
+export const getFileInput = { fileId: text(64).min(10) };
+/** A file's name, type, size, status and what it is attached to. Never its contents. */
+export async function getFile(uid: string, input: unknown) {
+  const q = parse(getFileInput, input);
+  const f = await ownFile(uid, q.fileId);
+  if (!f) throw new ApiError(404, "That file was not found.");
+  const data = await load(uid);
+  const on: { kind: string; id: string; label: string }[] = [];
+  for (const e of data.expenses || []) if (e.receiptFile?.id === f.id) on.push({ kind: e.bill ? "bill" : "expense", id: e.id, label: `${e.vendor} ${e.date}` });
+  for (const d of data.documents || []) {
+    if ((d.paymentAttachments || []).some(a => a.fileId === f.id)) on.push({ kind: "payment", id: d.id, label: d.documentNumber });
+    if ((d.items || []).some(i => i.receiptFileId === f.id)) on.push({ kind: "document line", id: d.id, label: d.documentNumber });
+  }
+  for (const t of data.transactions || []) if ((t.paymentAttachments || []).some(a => a.fileId === f.id)) on.push({ kind: "ledger", id: t.id, label: `${t.description} ${t.date}` });
+  return { fileId: f.id, name: f.name, mimeType: f.type, size: f.size, status: on.length ? "attached" : f.status || "attached", uploadedAt: f.createdAt, uploadedVia: f.via || "the app", attachedTo: on, note: "File contents are never returned." };
 }
 
 

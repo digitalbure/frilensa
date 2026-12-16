@@ -23,14 +23,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment' | 'transfer';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment' | 'transfer' | 'attach_file';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment', 'transfer'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment', 'transfer', 'attach_file'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment', transfer: 'Move money between your accounts'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment', transfer: 'Move money between your accounts', attach_file: 'Attach a receipt or file'
 };
 
 /** Warnings the owner must see (and tick, for before_2026) before approving. */
@@ -308,6 +308,8 @@ function paymentRecord(data: CRMData, a: Args): ChangeResult {
   });
   if (r.error) return { data, error: r.error };
   let out = r.data;
+  const rf = fileOf(a);
+  if (rf) out = { ...out, documents: (out.documents || []).map(d => d.id === doc.id ? { ...d, paymentAttachments: [...(d.paymentAttachments || []), attachmentFor(rf, str(a.changeId, 24), 'Proof of payment')] } : d) };
   if (link && r.payment) { const l = linkPaymentToLedger(out, doc.id, r.payment.id, link); if (l.error) return { data, error: l.error }; out = l.data; }
   return { data: out, warnings, duplicateOf: dup || undefined, summary: `Record ${doc.currency || home} ${amount.toFixed(2)} paid on ${doc.documentNumber}` };
 }
@@ -352,6 +354,42 @@ function billPayment(data: CRMData, a: Args): ChangeResult {
   };
 }
 
+export interface AttachedFile { id: string; name: string; type: string; size: number }
+const fileOf = (a: Args): AttachedFile | null => {
+  const f = a.file as Partial<AttachedFile> | undefined;
+  return f && typeof f.id === 'string' && typeof f.name === 'string' ? { id: f.id, name: f.name, type: String(f.type || ''), size: Number(f.size) || 0 } : null;
+};
+const attachmentFor = (f: AttachedFile, changeId: string, caption: string) => ({ id: `att-${changeId || f.id.slice(0, 8)}`, name: f.name, type: f.type, size: f.size, dataUrl: '', fileId: f.id, uploadedAt: new Date().toISOString(), uploadedBy: 'Assistant', ...(caption ? { caption } : {}) });
+
+/** Attaches an uploaded file (looked up and checked by the server, passed in as `file`) to an expense, bill, invoice payment or Ledger line. Nothing is deleted: a replaced receipt stays in the record's history. */
+function attachFile(data: CRMData, a: Args): ChangeResult {
+  const file = fileOf(a);
+  if (!file) return { data, error: 'That file was not found. Make it with upload_file first.' };
+  const kind = str(a.targetKind, 20), id = str(a.targetId, 120), caption = str(a.caption, 120);
+  const now = new Date().toISOString();
+  const warnings = (d: string): ChangeWarning[] => (d || '').slice(0, 10) < '2026-01-01' ? ['before_2026'] : [];
+  if (kind === 'expense' || kind === 'bill') {
+    const e = (data.expenses || []).find(x => x.id === id);
+    if (!e || (kind === 'bill') !== Boolean(e.bill)) return { data, error: kind === 'bill' ? 'That bill was not found.' : 'That expense was not found (a supplier bill is targetKind "bill").' };
+    if (e.receiptFile?.id === file.id) return { data, error: 'That file is already this record\'s receipt.' };
+    const history = [...(e.editHistory || []), { at: now, by: 'attach_file', fields: ['receiptFile'], ...(e.receiptFile ? { replaced: e.receiptFile } : {}) }].slice(-20);
+    return { data: { ...data, expenses: (data.expenses || []).map(x => x.id === id ? { ...x, receiptFile: file, editHistory: history, updatedAt: now } as typeof x : x) }, warnings: warnings(e.date), summary: `${e.receiptFile ? 'Replace the receipt on' : 'Attach ' + file.name + ' to'} ${e.vendor}${e.bill ? "'s bill" : ''} (${e.date})` };
+  }
+  if (kind === 'payment') {
+    const d = find(data, id);
+    if (!d || (d.type !== 'invoice' && d.type !== 'receipt')) return { data, error: 'That invoice was not found. A payment file goes on the invoice it paid.' };
+    if ((d.paymentAttachments || []).some(x => x.fileId === file.id)) return { data, error: 'That file is already attached there.' };
+    return { data: { ...data, documents: (data.documents || []).map(x => x.id === d.id ? { ...x, paymentAttachments: [...(x.paymentAttachments || []), attachmentFor(file, str(a.changeId, 24), caption)], updatedAt: now } : x) }, warnings: warnings(d.issueDate), summary: `Attach ${file.name} as proof of payment on ${d.documentNumber}` };
+  }
+  if (kind === 'ledger') {
+    const t = (data.transactions || []).find(x => x.id === id);
+    if (!t) return { data, error: 'That Ledger line was not found.' };
+    if ((t.paymentAttachments || []).some(x => x.fileId === file.id)) return { data, error: 'That file is already attached there.' };
+    return { data: { ...data, transactions: (data.transactions || []).map(x => x.id === id ? { ...x, paymentAttachments: [...(x.paymentAttachments || []), attachmentFor(file, str(a.changeId, 24), caption)] } : x) }, warnings: warnings(t.date), summary: `Attach ${file.name} to the Ledger line "${t.description}"` };
+  }
+  return { data, error: 'targetKind must be expense, bill, payment or ledger.' };
+}
+
 /** Money moved between the owner's own accounts: two linked Ledger lines, no income, cost or VAT. */
 function transferChange(data: CRMData, a: Args): ChangeResult {
   const date = str(a.date, 10);
@@ -363,7 +401,7 @@ function transferChange(data: CRMData, a: Args): ChangeResult {
 
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment, transfer: transferChange
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment, transfer: transferChange, attach_file: attachFile
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }

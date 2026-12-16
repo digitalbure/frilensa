@@ -332,7 +332,8 @@ export function createPortalRouter() {
       .filter(d => d.status !== "draft")
       .map(d => {
         const { consultantId, consultantEmail, ...rest } = d;
-        return rest;
+        // Files an assistant attached to the books (fileId) are the owner's records, never part of what a client sees.
+        return Array.isArray(rest.paymentAttachments) ? { ...rest, paymentAttachments: rest.paymentAttachments.filter((a: any) => !a?.fileId) } : rest;
       });
 
     const msgSnap = await db.collection("support_messages")

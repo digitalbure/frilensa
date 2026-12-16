@@ -1,3 +1,4 @@
+import { purgeUnattachedFiles } from "./files";
 import crypto from "crypto";
 import { dailyWebhookSweep } from "./webhooks";
 import { dailyEngineSync } from "./bookingEngineCalendar";
@@ -238,7 +239,7 @@ export function createJobsRouter() {
     if (!process.env.JOBS_SECRET) return res.status(503).json({ error: "Scheduled jobs aren't configured (JOBS_SECRET is not set)." });
     if (!secretMatches(req.headers["x-job-secret"])) return res.status(401).json({ error: "Not allowed." });
     try {
-      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyEngineSync().catch(err => { console.error("[jobs] Calendar sync failed:", err?.message || err); return { calendarSyncError: true }; })), ...(await dailyBillingSweep()), ...(await purgeOldActivity()), ...(await runAnalyticsDaily().catch(err => { console.error("[jobs] Analytics rollup failed:", err?.message || err); return { analyticsError: true }; })), ...(await aiBudgetSweep().catch(err => { console.error("[jobs] AI budget check failed:", err?.message || err); return { aiBudgetError: true }; })), ...(await runAutoSuggest(currentBrandKit).catch(err => { console.error("[jobs] Auto-suggest failed:", err?.message || err); return { autoSuggestError: true }; })) };
+      const summary = { ...(await runDailyAutomation()), ...(await dailyWebhookSweep()), ...(await dailyEngineSync().catch(err => { console.error("[jobs] Calendar sync failed:", err?.message || err); return { calendarSyncError: true }; })), ...(await dailyBillingSweep()), ...(await purgeOldActivity()), ...(await purgeUnattachedFiles().catch(err => { console.error("[jobs] Unattached files cleanup failed:", err?.message || err); return { filesCleanupError: true }; })), ...(await runAnalyticsDaily().catch(err => { console.error("[jobs] Analytics rollup failed:", err?.message || err); return { analyticsError: true }; })), ...(await aiBudgetSweep().catch(err => { console.error("[jobs] AI budget check failed:", err?.message || err); return { aiBudgetError: true }; })), ...(await runAutoSuggest(currentBrandKit).catch(err => { console.error("[jobs] Auto-suggest failed:", err?.message || err); return { autoSuggestError: true }; })) };
       console.log("[jobs] Daily automation finished:", JSON.stringify(summary));
       res.json({ ok: true, ...summary });
     } catch (err: any) {

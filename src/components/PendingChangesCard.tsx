@@ -3,10 +3,33 @@ import { ClipboardCheck, ChevronDown } from 'lucide-react';
 import { listPendingChanges, decidePendingChange, type PendingChangeView } from '../lib/api';
 import { appConfirm } from '../lib/appConfirm';
 import { showToast } from '../lib/toast';
+import { openOwnFile } from '../lib/files';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const HIDE = ['editHistory', 'updatedAt', 'receiptImage', 'receiptFile', 'items', 'claimableAmount'];
 const SHOW = ['date', 'description', 'amount', 'category', 'vatAmount', 'accountId', 'status', 'amountPaid', 'balanceDue', 'reference', 'method', 'paidBy'];
+
+/** The file a proposal attaches: a thumbnail for a photo, an icon for a PDF, and a button to open it. */
+function FileChip({ file }: { file: NonNullable<PendingChangeView['file']> }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let url = '';
+    if (file.type.startsWith('image/') && file.type !== 'image/heic' && file.type !== 'image/heif') {
+      fetch(`/api/files/${encodeURIComponent(file.id)}`).then(r => r.ok ? r.blob() : null).then(b => { if (b) { url = URL.createObjectURL(b); setSrc(url); } }).catch(() => {});
+    }
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [file.id, file.type]);
+  return (
+    <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-1.5" data-testid="file-chip">
+      {src ? <img src={src} alt={file.name} className="w-12 h-12 rounded object-cover border border-slate-200" /> : <div className="w-12 h-12 rounded bg-white border border-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-500">{file.type === 'application/pdf' ? 'PDF' : 'FILE'}</div>}
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-bold text-slate-800 truncate" title={file.name}>{file.name}</p>
+        <p className="text-[10px] text-slate-500">{(file.size / 1024).toFixed(0)} KB · only you can see it</p>
+      </div>
+      <button type="button" onClick={() => openOwnFile(file.id).catch(err => showToast(err.message || 'The file could not be opened.'))} className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 cursor-pointer">Open</button>
+    </div>
+  );
+}
 
 const groupByCategory = (rows: { category: string }[]): [string, number[]][] => {
   const g: Record<string, number[]> = {};
@@ -83,6 +106,7 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
                     </label>
                   )}
                   {c.warnings?.includes('possible_duplicate') && <p data-testid="warn-duplicate" className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900">Possible duplicate of {c.duplicateOf || 'a record already saved'}. The assistant was told it is not; check before approving.</p>}
+                  {c.file && <FileChip file={c.file} />}
                   {c.effects.accounts?.map(a => <p key={a.id} className="text-[11px] text-slate-600 mt-0.5">{a.name}: {money(a.before)} → {money(a.after)}</p>)}
                   {c.effects.invoices.map(i => (
                     <p key={i.number} className="text-[11px] text-slate-600 mt-0.5">{i.number}: paid {money(i.paidBefore)} → {money(i.paidAfter)}, balance {money(i.balanceBefore)} → {money(i.balanceAfter)}</p>

@@ -778,11 +778,12 @@ export function generateDocumentPdf(
   }
 
   // Attached Records indicator if present
-  if (document.paymentAttachments && document.paymentAttachments.length > 0) {
+  const proofs = (document.paymentAttachments || []).filter(a => !a.fileId);
+  if (proofs.length > 0) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
-    const proofText = `Payment proof on file: ${document.paymentAttachments.length} (${document.paymentAttachments.map(a => a.name).slice(0, 3).join(', ')})`;
+    const proofText = `Payment proof on file: ${proofs.length} (${proofs.map(a => a.name).slice(0, 3).join(', ')})`;
     doc.text(proofText, margin, currentY);
     currentY += 4;
   }

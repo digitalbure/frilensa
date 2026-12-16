@@ -3,6 +3,7 @@ import { getAdminDb, requireUser, rateLimit, sha256, type AuthedRequest } from "
 import { readWorkspace, updateWorkspace, WorkspaceMissing } from "./workspace";
 import { planChange, briefDiffs, CHANGE_KINDS, KIND_LABEL, type ChangeKind, type Plan } from "../src/lib/pendingChanges";
 import { cleanLocks } from "../src/lib/periodLocks";
+import { ownFile, markAttached } from "./files";
 
 // Pending changes and the audit log (docs/MCP_BOOKKEEPING.md). Server-only collections:
 //   pending_changes/{uid}_{hash of the idempotency key}  what an assistant asked for, with before/after
@@ -33,6 +34,7 @@ export interface PendingChange {
 const view = (id: string, c: PendingChange) => ({
   id, kind: c.kind, label: KIND_LABEL[c.kind], summary: c.summary, reason: c.reason, status: c.status, createdBy: c.createdBy, createdAt: c.createdAt,
   expiresAt: c.expiresAt, decidedAt: c.decidedAt || null, decidedBy: c.decidedBy || null, failure: c.failure || null, effects: c.effects, changes: c.diffs, warnings: c.warnings || [], duplicateOf: c.duplicateOf || null,
+  file: (c.args as any)?.file ? { id: String((c.args as any).file.id), name: String((c.args as any).file.name), type: String((c.args as any).file.type), size: Number((c.args as any).file.size) || 0 } : null,
   ...(c.kind === "service_add" ? { services: (Array.isArray((c.args as any).services) ? (c.args as any).services : []).slice(0, 50) } : {})
 });
 
@@ -43,6 +45,27 @@ async function audit(uid: string, actor: Actor, entry: { action: string; pending
 }
 
 /** Works the change out on a copy of the books and keeps it as pending. A retry with the same idempotencyKey returns the same change. */
+/** For changes that carry a file: looks the file up (it must be this person's own) and passes its details to the plan. A `file` sent by the caller is never trusted. */
+async function withFile(uid: string, kind: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { file: _ignored, ...rest } = args || {};
+  const fileId = kind === "attach_file" ? rest.fileId : kind === "payment_record" ? rest.receiptFileId : undefined;
+  if (!fileId) {
+    if (kind === "attach_file") throw new ChangeError(400, "fileId is required (the id returned by upload_file).");
+    return rest;
+  }
+  const f = await ownFile(uid, fileId);
+  if (!f) throw new ChangeError(404, "That file was not found. Make it with upload_file first.");
+  return { ...rest, file: { id: f.id, name: f.name, type: f.type, size: f.size } };
+}
+
+/** Once approved, the file is kept (not removed with the unattached ones). */
+async function keepFile(uid: string, kind: string, args: Record<string, unknown>) {
+  const f = args.file as { id?: string } | undefined;
+  if (!f?.id) return;
+  const to = kind === "attach_file" ? { kind: String(args.targetKind), id: String(args.targetId) } : { kind: "payment", id: String(args.documentId) };
+  await markAttached(uid, f.id, to).catch(() => {});
+}
+
 export async function proposeChange(uid: string, actor: Actor, input: { kind: string; args: Record<string, unknown>; idempotencyKey: string; reason?: string }) {
   if (!CHANGE_KINDS.includes(input.kind as ChangeKind)) throw new ChangeError(400, "That kind of change is not supported.");
   const key = String(input.idempotencyKey || "").trim();
@@ -58,7 +81,8 @@ export async function proposeChange(uid: string, actor: Actor, input: { kind: st
   const ws = await readWorkspace(uid);
   if (!ws) throw new WorkspaceMissing();
   const kind = input.kind as ChangeKind;
-  const plan = planChange(ws.data, kind, { ...input.args, changeId: sha256(key).slice(0, 12) }, cleanLocks(ws.data.periodLocks));
+  const args = await withFile(uid, kind, input.args);
+  const plan = planChange(ws.data, kind, { ...args, changeId: sha256(key).slice(0, 12) }, cleanLocks(ws.data.periodLocks));
   if (!plan.ok) throw new ChangeError(400, plan.error || "That change can't be made.", plan.problems);
   // The same money tool twice in the waiting list: refused unless the owner has said it is not a duplicate.
   const dupKey = ["payment_record", "bill_payment", "transfer"].includes(kind) ? `${kind}|${String(input.args.documentId ?? input.args.billId ?? (input.args.fromAccountId ? `${input.args.fromAccountId}>${input.args.toAccountId}` : ""))}|${Math.round(Number(input.args.amount) * 100)}` : undefined;
@@ -69,7 +93,7 @@ export async function proposeChange(uid: string, actor: Actor, input: { kind: st
   }
   const now = new Date();
   const record: PendingChange = {
-    uid, kind, args: JSON.parse(JSON.stringify(input.args || {})), summary: plan.summary, reason: String(input.reason || "").slice(0, 500),
+    uid, kind, args: JSON.parse(JSON.stringify(args)), summary: plan.summary, reason: String(input.reason || "").slice(0, 500),
     diffs: briefDiffs(plan.diffs), effects: plan.effects, warnings: plan.warnings || [], ...(plan.duplicateOf ? { duplicateOf: plan.duplicateOf } : {}), ...(dupKey ? { dupKey } : {}), status: "pending", createdBy: actor, createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + EXPIRES_DAYS * 86400000).toISOString(), idempotencyKey: key
   };
@@ -119,8 +143,9 @@ export async function approveChange(uid: string, id: string, by: Actor, selectio
   if (!claimed) throw new ChangeError(409, "This change is already being approved.");
   try {
     const picked = c.kind === "service_add" ? cleanSelection(selection) : undefined;
+    const live = await withFile(uid, c.kind, c.args);
     const applied = await updateWorkspace<Plan>(uid, (_raw, data) => {
-      const plan = planChange(data, c.kind, { ...c.args, ...(picked ? { selection: picked } : {}), changeId: sha256(c.idempotencyKey).slice(0, 12) }, cleanLocks(data.periodLocks));
+      const plan = planChange(data, c.kind, { ...live, ...(picked ? { selection: picked } : {}), changeId: sha256(c.idempotencyKey).slice(0, 12) }, cleanLocks(data.periodLocks));
       if (!plan.ok || !plan.data) throw new ChangeError(409, plan.error || "The books have changed since this was asked for.", plan.problems);
       const set: Record<string, unknown> = {};
       const changedLists = new Set(plan.diffs.map(d => d.list));
@@ -128,6 +153,7 @@ export async function approveChange(uid: string, id: string, by: Actor, selectio
       const newDocuments = plan.diffs.filter(d => d.list === "documents" && d.after).map(d => d.after);
       return { set, newDocuments, result: plan };
     });
+    await keepFile(uid, c.kind, live);
     const now = new Date().toISOString();
     await ref.update({ status: "approved", decidedAt: now, decidedBy: by });
     await audit(uid, by, { action: "approved", pendingChangeId: id, summary: c.summary, diffs: briefDiffs(applied.diffs), via: c.createdBy });

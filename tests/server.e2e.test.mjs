@@ -1764,7 +1764,7 @@ try {
     const sent = await emailTo(A.email, /^\[Test\] Payment reported/);
     assert.match(sent.html, /role="presentation"/); assert.match(sent.html, /This is a test of Frilensa&#39;s branded emails/); assert.ok(!/class="/.test(sent.html));
     // A business logo, served from an issued document's link as a real image
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z/D/PwAHggL/iQ4eEwAAAABJRU5ErkJggg==';
     const T1 = 'logoTokenAAAAAAAAAAAAAAA', T2 = 'logoTokenBBBBBBBBBBBBBBB', T3 = 'logoTokenCCCCCCCCCCCCCCC';
     await put(`documents/${A.uid}_logo1`, { id: 'logo1', consultantId: A.uid, shareToken: T1, status: 'sent', type: 'invoice', businessLogoUrl: `data:image/png;base64,${png}` });
     await put(`documents/${A.uid}_logo2`, { id: 'logo2', consultantId: A.uid, shareToken: T2, status: 'draft', type: 'invoice', businessLogoUrl: `data:image/png;base64,${png}` });
@@ -3332,6 +3332,69 @@ try {
     assert.equal((await call({ date: '2026-11-06' })).body.result.isError, true, 'the same transfer again is refused as a duplicate');
     const led = JSON.parse((await mcp(bk.key, 'tools/call', { name: 'list_ledger', arguments: { accountId: 'xf-hfc' } })).body.result.content[0].text);
     assert.ok(led.lines.some(l => l.transferId), 'list_ledger shows the transfer id');
+  });
+  await check('file tools: upload_file, get_file, propose_attach_file, receiptFileId, missingReceipt', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-files', access: 'bookkeeping' }) }))).body;
+    const names = async k => (await mcp(k, 'tools/list')).body.result.tools.map(t => t.name);
+    const ro = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'ro-files', access: 'read' }) }))).body;
+    assert.ok(!(await names(ro.key)).includes('upload_file'), 'not offered to a read-only key');
+    await fetch(`${API}/api/keys/${ro.id}`, { method: 'DELETE', headers: auth(A) }); // keys are capped per person
+    assert.ok((await names(aliceKey)).includes('upload_file') && (await names(aliceKey)).includes('get_file'), 'offered with draft access');
+    assert.ok((await names(bk.key)).includes('propose_attach_file'));
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z/D/PwAHggL/iQ4eEwAAAABJRU5ErkJggg==';
+    const up = (args, key = aliceKey) => mcp(key, 'tools/call', { name: 'upload_file', arguments: { name: 'taxi.png', mimeType: 'image/png', data: png, ...args } });
+    assert.equal((await up({ mimeType: 'text/html' })).body.result.isError, true, 'a web page is refused');
+    assert.equal((await up({ data: '!!notbase64!!' })).body.result.isError, true, 'not base64 is refused');
+    const first = JSON.parse((await up({})).body.result.content[0].text);
+    assert.equal(first.status, 'unattached'); assert.equal(first.duplicate, false);
+    const again = JSON.parse((await up({ name: 'again.png' })).body.result.content[0].text);
+    assert.equal(again.fileId, first.fileId, 'the same file returns the same id'); assert.equal(again.duplicate, true);
+    const info = JSON.parse((await mcp(aliceKey, 'tools/call', { name: 'get_file', arguments: { fileId: first.fileId } })).body.result.content[0].text);
+    assert.equal(info.status, 'unattached'); assert.deepEqual(info.attachedTo, []); assert.ok(!('data' in info) && !('content' in info), 'never the contents');
+    assert.equal((await mcp(aliceKey, 'tools/call', { name: 'get_file', arguments: { fileId: 'nope-nope-nope-1' } })).body.result.isError, true);
+    // someone else's file can't be attached
+    const bobUp = JSON.parse((await mcp(bobKey, 'tools/call', { name: 'upload_file', arguments: { name: 'b.png', mimeType: 'image/png', data: png } })).body.result.content[0].text);
+    assert.equal(bobUp.fileId === first.fileId, false, 'each person has their own copy');
+    // an expense with no receipt
+    const ex = JSON.parse((await mcp(aliceKey, 'tools/call', { name: 'add_expense', arguments: { date: '2026-11-10', vendor: 'Taxi e2e files', amount: 12 } })).body.result.content[0].text).expense;
+    const missing = JSON.parse((await mcp(aliceKey, 'tools/call', { name: 'list_expenses', arguments: { missingReceipt: true, limit: 200 } })).body.result.content[0].text);
+    assert.ok(missing.expenses.some(e => e.id === ex.id), 'listed as missing a receipt');
+    const call = args => mcp(bk.key, 'tools/call', { name: 'propose_attach_file', arguments: { fileId: first.fileId, targetKind: 'expense', targetId: ex.id, idempotencyKey: 'attach-e2e-' + Math.random().toString(36).slice(2, 10), ...args } });
+    assert.equal((await call({ fileId: 'nope-nope-nope-1' })).body.result.isError, true, 'unknown file refused');
+    assert.equal((await call({ targetId: 'no-such' })).body.result.isError, true, 'unknown expense refused');
+    assert.equal((await call({ targetKind: 'bill' })).body.result.isError, true, 'an expense is not a bill');
+    const ok = await call({ idempotencyKey: 'attach-e2e-ok-0001' });
+    assert.notEqual(ok.body.result.isError, true, JSON.stringify(ok.body.result));
+    const out = JSON.parse(ok.body.result.content[0].text);
+    const before = ((await get(`consultants/${A.uid}`)).expenses || []).find(e => e.id === ex.id);
+    assert.ok(!before.receiptFile, 'nothing is attached before approval');
+    const pending = (await j(await fetch(`${API}/api/pending-changes?status=pending`, { headers: auth(A) }))).body.changes.find(c => c.id === out.id);
+    assert.equal(pending.file.id, first.fileId, 'the card carries the file');
+    assert.equal((await fetch(`${API}/api/pending-changes/${out.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const after = ((await get(`consultants/${A.uid}`)).expenses || []).find(e => e.id === ex.id);
+    assert.equal(after.receiptFile.id, first.fileId, 'the receipt is on the expense');
+    const attached = JSON.parse((await mcp(aliceKey, 'tools/call', { name: 'get_file', arguments: { fileId: first.fileId } })).body.result.content[0].text);
+    assert.equal(attached.status, 'attached'); assert.equal(attached.attachedTo[0].id, ex.id);
+    const noLonger = JSON.parse((await mcp(aliceKey, 'tools/call', { name: 'list_expenses', arguments: { missingReceipt: true, limit: 200 } })).body.result.content[0].text);
+    assert.ok(!noLonger.expenses.some(e => e.id === ex.id), 'no longer missing');
+    assert.equal((await call({})).body.result.isError, true, 'the same file again on the same expense is refused');
+    // replacing keeps the old one in the record's history
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').toString('base64');
+    const second = JSON.parse((await up({ name: 'receipt.pdf', mimeType: 'application/pdf', data: pdf })).body.result.content[0].text);
+    const rep = JSON.parse((await call({ fileId: second.fileId, idempotencyKey: 'attach-e2e-ok-0002' })).body.result.content[0].text);
+    assert.equal((await fetch(`${API}/api/pending-changes/${rep.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const replaced = ((await get(`consultants/${A.uid}`)).expenses || []).find(e => e.id === ex.id);
+    assert.equal(replaced.receiptFile.id, second.fileId);
+    assert.ok(replaced.editHistory.some(h => h.replaced && h.replaced.id === first.fileId), 'the old receipt stays in the history');
+    // add_expense takes a file directly, and the file is the person's own
+    const third = JSON.parse((await up({ name: 'other.png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNg+P8fAAQAAf/9bq4QAAAAAElFTkSuQmCC' })).body.result.content[0].text);
+    const withFile = await mcp(aliceKey, 'tools/call', { name: 'add_expense', arguments: { date: '2026-11-11', vendor: 'Taxi e2e direct', amount: 5, receiptFileId: third.fileId } });
+    assert.equal(JSON.parse(withFile.body.result.content[0].text).expense.hasReceipt, true);
+    assert.equal((await mcp(aliceKey, 'tools/call', { name: 'add_expense', arguments: { date: '2026-11-11', vendor: 'Taxi e2e theirs', amount: 5, receiptFileId: bobUp.fileId } })).body.result.isError, true, "someone else's file is refused");
+    // the owner's own download still works, another person's does not
+    assert.equal((await fetch(`${API}/api/files/${first.fileId}`, { headers: auth(A) })).status, 200);
+    assert.equal((await fetch(`${API}/api/files/${first.fileId}`, { headers: auth(B) })).status, 404);
+    await fetch(`${API}/api/keys/${bk.id}`, { method: 'DELETE', headers: auth(A) }); // keys are capped per person
   });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {

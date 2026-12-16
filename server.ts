@@ -12,7 +12,7 @@ import { createPortalRouter } from "./server/portal";
 import { createDirectoryRouter } from "./server/directory";
 import { createPublicDocumentsRouter } from "./server/publicDocuments";
 import { createJobsRouter, createAutomationRouter } from "./server/jobs";
-import { createApiKeysRouter } from "./server/apiKeys";
+import { createApiKeysRouter, requireApiKey } from "./server/apiKeys";
 import { createPendingChangesRouter } from "./server/pendingChanges";
 import { createApiV1Router } from "./server/apiV1";
 import { createGearRouter } from "./server/gearSync";
@@ -311,7 +311,11 @@ async function startServer() {
   app.use("/api/concierge", moduleGate("concierge"), express.json({ limit: "16kb" }), createConciergeRouter());
   app.use("/api/admin/concierge", express.json({ limit: "16kb" }), createAdminConciergeRouter());
   app.use("/api/transfers", express.json({ limit: "4kb" }), createTransferRouter());
-  app.use("/mcp", express.json({ limit: "200kb" }), createMcpRouter());
+  // A file upload (upload_file, up to 8 MB as base64) needs a bigger body; those are read only after the key is checked.
+  const mcpJson = express.json({ limit: "200kb" }), mcpBigJson = express.json({ limit: "12mb" });
+  app.use("/mcp", (req, res, next) => Number(req.headers["content-length"] || 0) > 200 * 1024
+    ? requireApiKey("draft")(req as any, res, (err?: any) => err ? next(err) : mcpBigJson(req, res, next))
+    : mcpJson(req, res, next), createMcpRouter());
   // OAuth sign-in for MCP clients such as claude.ai (discovery, registration, tokens), and the
   // consent page's approve call. The consent page itself (/oauth/authorize) is part of the web app.
   app.use(["/oauth", "/.well-known"], express.json({ limit: "20kb" }), express.urlencoded({ extended: false, limit: "20kb" }));

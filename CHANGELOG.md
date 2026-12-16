@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.87.0] - 2026-12-15
+
+### Added
+- Assistants can now send you a receipt or photo to keep: `upload_file` takes a JPG, PNG, WebP, HEIC or PDF up to 8 MB, the same rules as uploading in the app. It stays private to you, is not on any record yet, and is removed after 14 days if nobody attaches it (at most 50 can wait at once). Sending the same file again gives back the same one.
+- `propose_attach_file` asks to put an uploaded file on an expense or supplier bill (as its receipt), on an invoice as proof of payment, or on a Ledger line. You see the file on the approval card (a thumbnail for photos) and nothing is attached until you press Approve. Replacing an expense's receipt keeps the old one in its history; nothing is deleted. `add_expense` and `propose_payment` can also take `receiptFileId`.
+- `get_file` tells an assistant a file's name, type, size, whether it is attached and where, never its contents; `list_expenses` can show only expenses with no receipt (`missingReceipt`).
+- Files attached this way open from the payment proof list with your sign-in. They never appear on a client's document, the client portal, the shared link or the PDF.
+
 ## [4.86.0] - 2026-12-15
 
 ### Added

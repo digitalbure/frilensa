@@ -95,5 +95,5 @@ Test on a test business, never SLEDIEN's real data.
 
 
 
-## Round 6 progress (4.85.0; `propose_transfer` added in 4.86.0)
-Done: items 66, 67, 70 (payments and bills), 72 (transfers, 4.86.0), 73, 77, 78 (approveUrl, 2025 tick, phone-ready card). Item 68 is `propose_other_income` (4.83.0). Not done: 69, 71, 74 to 76, 79 and the duplicate check for expenses (see docs/MCP_BOOKKEEPING.md).
+## Round 6 progress (4.85.0; `propose_transfer` added in 4.86.0, file tools in 4.87.0)
+Done: items 66, 67, 70 (payments and bills), 72 (transfers, 4.86.0), 73, 74 to 76 (file tools, 4.87.0), 77, 78 (approveUrl, 2025 tick, phone-ready card). Item 68 is `propose_other_income` (4.83.0). Not done: 69, 71, 79 and the duplicate check for expenses (see docs/MCP_BOOKKEEPING.md).
