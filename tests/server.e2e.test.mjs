@@ -3447,8 +3447,21 @@ try {
     const dry = await j(await pay(payKey.key, 'd1', { ...body, dryRun: true }));
     assert.equal(dry.status, 200); assert.equal(dry.body.dryRun, true); assert.equal(dry.body.document.status, 'partial');
     assert.equal((await j(await fetch(`${API}/api/v1/documents/d1`, { headers: keyAuth(payKey.key) }))).body.document.amountPaid, 0, 'a dry run saves nothing');
-    const first = await j(await pay(payKey.key, 'd1', body));
+    // Same checks as a waiting change: 2025, an unknown account, a locked period, a duplicate
+    assert.equal((await pay(payKey.key, 'd1', { ...body, date: '2025-12-01' })).status, 400, '2025 is filed: refused');
+    assert.equal((await pay(payKey.key, 'd1', { ...body, accountId: 'nope' })).status, 400, 'an unknown account is refused');
+    assert.equal((await pay(payKey.key, 'd1', { ...body, linkTransactionId: 'nope' })).status, 400, 'an unknown Ledger line is refused');
+    const wsL = await get(`consultants/${A.uid}`);
+    await put(`consultants/${A.uid}`, { ...wsL, periodLocks: { '*': '2026-12-01' } });
+    try { assert.equal((await pay(payKey.key, 'd1', body)).status, 409, 'a locked period is refused'); }
+    finally { const w3 = await get(`consultants/${A.uid}`); const { periodLocks, ...rest3 } = w3; await put(`consultants/${A.uid}`, rest3); }
+    const first = await j(await pay(payKey.key, 'd1', { ...body, accountId: 'xf-bsp' }));
     assert.equal(first.status, 200); assert.equal(first.body.recorded, true);
+    assert.equal(((await get(`consultants/${A.uid}`)).transactions || []).find(t => t.documentId === 'd1')?.accountId, 'xf-bsp', 'the money went into the chosen account');
+    const dupe = await j(await pay(payKey.key, 'd1', { ...body, idempotencyKey: 'idem-key-0002' }));
+    assert.equal(dupe.status, 409, 'a likely duplicate is refused and named'); assert.match(dupe.body.error || '', /duplicate/i);
+    const auditDocs = (await (await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/audit_log?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })).json()).documents || [];
+    assert.ok(auditDocs.some(d => d.fields?.action?.stringValue === 'payment_recorded' && d.fields?.uid?.stringValue === A.uid), 'the payment is in the audit log');
     assert.equal(first.body.document.status, 'partial'); assert.equal(first.body.document.amountPaid, 50); assert.equal(first.body.document.balanceDue, 62.5);
     const again = await j(await pay(payKey.key, 'd1', body));
     assert.equal(again.body.duplicate, true, 'the same idempotency key records nothing new');

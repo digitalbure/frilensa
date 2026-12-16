@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.90.0] - 2026-12-15
+
+### Changed
+- Recording a payment from a connected assistant or script (a personal key you gave payment access) now follows the same rules as the app. You can say which money account it went into, give the home-currency amount that arrived for a foreign-currency invoice, or link a bank line already in the Ledger instead of adding a second one. A payment that looks like one already recorded is refused and named, a payment dated in a locked period or in 2025 is refused, and every payment recorded this way is added to your audit log. Existing calls without the new fields work as before, except foreign-currency invoices now need the amount received.
+
 ## [4.89.0] - 2026-12-15
 
 ### Added

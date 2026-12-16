@@ -20,7 +20,10 @@ import { recordPayment } from "../src/lib/payments";
 import { accountBalances } from "../src/lib/journal";
 import { ownerAccountOf } from "../src/lib/expenseUse";
 import { buildAssistantExpense, type AssistantExpenseInput } from "../src/lib/expenseAdd";
-import { proposeChange, actorOf, ChangeError } from "./pendingChanges";
+import { proposeChange, actorOf, ChangeError, audit } from "./pendingChanges";
+import { paymentDuplicate } from "../src/lib/pendingChanges";
+import { linkPaymentToLedger } from "../src/lib/ledgerGaps";
+import { changeProblems, cleanLocks } from "../src/lib/periodLocks";
 import { ownFile, markAttached, parseUpload, storeFile, FileError, UNATTACHED_DAYS } from "./files";
 import { applyVendorDefault, withBusinessUse, claimableOf, businessUseOf, paidByOf } from "../src/lib/expenseUse";
 
@@ -246,6 +249,10 @@ export const recordPaymentInput = {
   method: text(60).min(1).describe("e.g. Bank Transfer, Cash, M-PAiSA"),
   reference: text(200).optional().describe("Bank or transaction reference"),
   notes: text(500).optional(),
+  accountId: text(80).optional().describe("Money account the payment went into (see list_accounts). Default: the account for the payment method, or the main account"),
+  fjdReceived: z.number().finite().positive().max(1_000_000_000).optional().describe("Foreign-currency invoices only (required for them): how much home currency reached the account. The difference goes to bank fees and exchange differences"),
+  linkTransactionId: text(120).optional().describe("Link an existing Ledger line (for example from a bank import) instead of adding a new one"),
+  confirmDuplicate: z.boolean().optional().describe("Send true only after the owner says a payment that looks like a duplicate is not one"),
   idempotencyKey: text(100).min(8).optional().describe("Send the same key to retry safely: a second call with it returns the payment already recorded"),
   dryRun: z.boolean().optional().describe("Check the payment and show the result without saving anything")
 };
@@ -724,9 +731,11 @@ export async function getFile(uid: string, input: unknown) {
  * only, never more than the balance, own ledger entry and own receipt (not emailed or shared by this call).
  * `idempotencyKey` makes a retry return the payment already recorded; `dryRun` saves nothing.
  */
-export async function recordInvoicePayment(uid: string, keyName: string, input: unknown) {
+export async function recordInvoicePayment(uid: string, keyName: string, input: unknown, key?: { id: string; name: string }) {
   const q = parse(recordPaymentInput, input);
-  return updateWorkspace<Record<string, unknown>>(uid, (raw, data) => {
+  let auditLine = "";
+  const out = await updateWorkspace<Record<string, unknown>>(uid, (raw, data) => {
+    auditLine = "";
     const doc = data.documents.find(d => d.id === q.documentId || d.documentNumber === q.documentId);
     if (!doc) throw new ApiError(404, "Document not found.");
     if (doc.type !== "invoice") throw new ApiError(400, "Only an invoice can be paid. Convert a quote to an invoice first.");
@@ -737,8 +746,21 @@ export async function recordInvoicePayment(uid: string, keyName: string, input: 
         return { set: {}, result: { recorded: false, duplicate: true, payment: paymentView(prev), document: documentView(doc, data, todayIn()), note: "This idempotencyKey was already used: nothing new was recorded." } };
       }
     }
+    const home = homeCurrency(data);
+    const foreign = (doc.currency || home) !== home;
+    if (foreign && q.fjdReceived === undefined) throw new ApiError(400, `This invoice is in ${doc.currency}. Say how much ${home} reached the account (fjdReceived); the difference goes to bank fees and exchange differences.`);
+    const account = q.accountId ? (data.bankAccounts || []).find(a => a.id === q.accountId) : undefined;
+    if (q.accountId && !account) throw new ApiError(400, "accountId must be one of your money accounts (see list_accounts).");
+    if (q.linkTransactionId && !(data.transactions || []).some(t => t.id === q.linkTransactionId)) throw new ApiError(400, "That Ledger line was not found.");
+    const date = q.date || todayIn();
+    // 2025 is filed with FRCS: a key never records into it (the app asks the owner for an extra tick; a key can't).
+    if (date < "2026-01-01") throw new ApiError(400, "That date is in 2025, which is filed with FRCS. Ask for it as a waiting change (propose_payment) so the owner can approve it.");
+    const dup = paymentDuplicate(data, doc, q.amount, date, q.reference || "");
+    if (dup && q.confirmDuplicate !== true) throw new ApiError(409, `This looks like a duplicate of ${dup}. If it is not, send it again with confirmDuplicate: true.`);
     const result = recordPayment(data, doc.id, {
-      amount: q.amount, date: q.date, method: q.method, reference: q.reference, notes: q.notes, makeReceipt: true
+      amount: q.amount, date: q.date, method: q.method, reference: q.reference, notes: q.notes, makeReceipt: true,
+      ...(account ? { accountId: account.id } : {}), ...(q.linkTransactionId ? { autoLogTransaction: false } : {}),
+      ...(foreign ? { paidAmountHome: q.fjdReceived, netReceivedHome: q.fjdReceived, exchangeRate: q.fjdReceived! / q.amount } : {})
     });
     if (result.error || !result.payment) throw new ApiError(400, result.error || "Couldn't record the payment.");
     const paymentId = result.payment.id;
@@ -746,8 +768,15 @@ export async function recordInvoicePayment(uid: string, keyName: string, input: 
     const documents = result.data.documents.map(d => d.id === doc.id
       ? { ...d, payments: (d.payments || []).map(p => p.id === paymentId ? { ...p, viaApi: stamp } : p) }
       : d);
-    const next: CRMData = { ...result.data, documents };
-    const updated = documents.find(d => d.id === doc.id)!;
+    let next: CRMData = { ...result.data, documents };
+    if (q.linkTransactionId) {
+      const l = linkPaymentToLedger(next, doc.id, paymentId, q.linkTransactionId);
+      if (l.error) throw new ApiError(400, l.error);
+      next = l.data;
+    }
+    const lockProblems = changeProblems(cleanLocks(data.periodLocks), data, next);
+    if (lockProblems.length) throw new ApiError(409, lockProblems[0]);
+    const updated = next.documents.find(d => d.id === doc.id)!;
     const payment = (updated.payments || []).find(p => p.id === paymentId)!;
     const view = {
       recorded: !q.dryRun, dryRun: Boolean(q.dryRun), payment: paymentView(payment), document: documentView(updated, next, todayIn()),
@@ -755,8 +784,9 @@ export async function recordInvoicePayment(uid: string, keyName: string, input: 
       note: q.dryRun ? "Dry run: nothing was saved." : "Payment recorded. No email was sent to the client."
     };
     if (q.dryRun) return { set: {}, result: view };
+    auditLine = `Recorded ${updated.currency || homeCurrency(data)} ${q.amount.toFixed(2)} paid on ${doc.documentNumber}${dup ? " (confirmed not a duplicate)" : ""}`;
     return {
-      newDocuments: [updated, ...(result.receipt ? [documents.find(d => d.id === result.receipt!.id) || result.receipt] : [])],
+      newDocuments: [updated, ...(result.receipt ? [next.documents.find(d => d.id === result.receipt!.id) || result.receipt] : [])],
       set: {
         documents: next.documents, transactions: next.transactions,
         activityLogs: [activity("payment_received", "Payment recorded", `${doc.documentNumber}: ${updated.currency || homeCurrency(data)} ${q.amount.toFixed(2)} (${q.method})`, keyName,
@@ -765,6 +795,8 @@ export async function recordInvoicePayment(uid: string, keyName: string, input: 
       result: view
     };
   });
+  if (auditLine) await audit(uid, key ? actorOf(key) : { kind: "key", id: keyName.slice(0, 20), name: keyName }, { action: "payment_recorded", summary: auditLine }).catch(() => {});
+  return out;
 }
 
 function paymentView(p: { id: string; date: string; amount: number; method?: string; reference?: string; receiptId?: string }) {

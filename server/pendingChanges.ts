@@ -40,7 +40,7 @@ const view = (id: string, c: PendingChange) => ({
   ...(c.kind === "service_add" ? { services: (Array.isArray((c.args as any).services) ? (c.args as any).services : []).slice(0, 50) } : {})
 });
 
-async function audit(uid: string, actor: Actor, entry: { action: string; pendingChangeId?: string; summary: string; diffs?: ReturnType<typeof briefDiffs>; via?: Actor }) {
+export async function audit(uid: string, actor: Actor, entry: { action: string; pendingChangeId?: string; summary: string; diffs?: ReturnType<typeof briefDiffs>; via?: Actor }) {
   await getAdminDb().collection(AUDIT).add({
     uid, at: new Date().toISOString(), actor, ...entry, diffs: (entry.diffs || []).slice(0, 50)
   });

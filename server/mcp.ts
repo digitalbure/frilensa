@@ -311,7 +311,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
       title: "Record a payment received on an invoice",
       description: "Records money the user has already received against a sent invoice: amount (this payment only, not more than balanceDue), date, method, reference. Part payments make the invoice 'partial' until paid in full; each payment gets its own ledger entry and its own receipt, and nothing is emailed to the client. Quotes can't be paid. Send idempotencyKey so a retry doesn't record it twice, and dryRun to check the result first. Only record a payment the user has confirmed was received.",
       inputSchema: api.recordPaymentInput, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-    }, args => run(() => api.recordInvoicePayment(uid, key.name, args)));
+    }, args => run(() => api.recordInvoicePayment(uid, key.name, args, key)));
   }
 
   return server;
