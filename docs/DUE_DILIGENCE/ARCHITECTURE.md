@@ -58,3 +58,8 @@ Held: account email and name, a business's own clients and records, support mess
 ## Environments and tests
 
 Production is one Cloud Run service plus Firestore/Storage in the Firebase project. There is no staging environment; the local emulators (`npm run test:e2e`, `test:rules`, `test:load`) stand in for it. Before every deploy, `scripts/deploy.sh` exports the database to a backup bucket.
+
+
+## Bookkeeping assistants (pending changes, audit log, period locks)
+
+Server-only collections `pending_changes` (what an assistant asked for, with before/after; expires after 14 days) and `audit_log` (who, which key, when, before/after). Both are removed in account deletion and kept out of the data export. Period locks are a head field (`periodLocks`) enforced by `firestore.rules` for transactions, expenses and documents, and by the app and server for the rest. No new outside service, secret or dependency. See `docs/MCP_BOOKKEEPING.md`.
