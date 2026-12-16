@@ -1155,7 +1155,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <form onSubmit={handleSubmit} autoComplete="off" data-lpignore="true" className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelClass}>Name *</label>
