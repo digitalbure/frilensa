@@ -960,8 +960,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       const catalogItem = data.services.find(s => s.id === id);
       if (catalogItem) {
         setCustomItemName(catalogItem.name);
-        setItemRate(rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? 12.5));
-        setItemConditionNote(currencyNote(catalogItem, docCurrency));
+        const exRate = rateExVat(catalogItem.rate, catalogItem.priceIncludesVat, data.userProfile.defaultVatRate ?? 12.5);
+        // The stored rate is in the item's own currency ("Rate is in"). On a document in another currency it is converted at the document's rate, and said so.
+        if (catalogItem.currency && docCurrency && catalogItem.currency.toUpperCase() !== docCurrency.toUpperCase()) {
+          const conv = Math.round(convertCurrency(exRate, catalogItem.currency, docCurrency).convertedAmount * 100) / 100;
+          setItemRate(conv);
+          setItemConditionNote(`This rate is ${catalogItem.currency} ${exRate.toFixed(2)}, converted to about ${docCurrency} ${conv.toFixed(2)}. Check the rate.`);
+        } else {
+          setItemRate(exRate);
+          setItemConditionNote(currencyNote(catalogItem, docCurrency));
+        }
         // Items with rates by condition start on the first condition they have a rate for.
         const first = docBusinessConditions.find(c => catalogItem.conditionRates?.some(r => r.conditionId === c.id));
         if (first) applyCatalogCondition(catalogItem.id, first.id);

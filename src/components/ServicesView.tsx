@@ -132,6 +132,9 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
   const currencyConfig = getCurrencyConfig(data.userProfile.defaultCurrency || 'FJD');
   const sym = currencyConfig.symbol;
   const money = (n: number) => `${sym} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // An item priced in another currency ("Rate is in") shows that currency, never the home one.
+  const symOf = (srv: { currency?: string }) => (srv.currency && srv.currency !== currencyConfig.code ? `${srv.currency} ` : sym);
+  const moneyOf = (srv: { currency?: string }, n: number) => `${symOf(srv).trim()} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const baseCurrency = data.userProfile.defaultCurrency || 'FJD';
   const conditionsOf = (bizId?: string) => (data.businesses.find(b => b.id === bizId) || activeBusiness)?.rateConditions || [];
   const activeConditions = conditionsOf(activeBusiness?.id);
@@ -833,17 +836,17 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                         <div className="flex items-center gap-1 flex-wrap mt-2.5 pt-2 border-t border-slate-100 text-[10px]">
                           {srv.rushRate && (
                             <span className="bg-slate-50 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded font-mono">
-                              Rush {sym}{srv.rushRate.toFixed(2)}
+                              Rush {symOf(srv)}{srv.rushRate.toFixed(2)}
                             </span>
                           )}
                           {srv.weekendRate && (
                             <span className="bg-slate-50 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded font-mono">
-                              Weekend {sym}{srv.weekendRate.toFixed(2)}
+                              Weekend {symOf(srv)}{srv.weekendRate.toFixed(2)}
                             </span>
                           )}
                           {srv.retainerRate && (
                             <span className="bg-slate-50 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded font-mono">
-                              Retainer {sym}{srv.retainerRate.toFixed(2)}
+                              Retainer {symOf(srv)}{srv.retainerRate.toFixed(2)}
                             </span>
                           )}
                         </div>
@@ -853,7 +856,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                     <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-baseline gap-1">
-                          <span className="text-base font-bold text-slate-900 font-mono">{money(srv.rate)}</span>
+                          <span className="text-base font-bold text-slate-900 font-mono">{moneyOf(srv, srv.rate)}</span>
                           <span className="text-[11px] text-slate-400">/ {srv.unit}</span>
                         </div>
 
@@ -914,10 +917,10 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                            {money(srv.rate)} <span className="text-[11px] font-normal text-slate-400">/ {srv.unit}</span>
+                            {moneyOf(srv, srv.rate)} <span className="text-[11px] font-normal text-slate-400">/ {srv.unit}</span>
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
-                            {srv.costPrice ? money(srv.costPrice) : '—'}
+                            {srv.costPrice ? moneyOf(srv, srv.costPrice) : '—'}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
                             {margin !== null ? `${margin.toFixed(1)}%` : '—'}
@@ -996,7 +999,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                         <div className="text-[11px] text-slate-400">per {srv.unit}</div>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                        {money(srv.rate)}
+                        {moneyOf(srv, srv.rate)}
                       </td>
                       {[srv.rushRate, srv.weekendRate, srv.retainerRate].map((tier, i) => (
                         <td key={i} className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
@@ -1059,7 +1062,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                           {hasCost ? money(cost) : '—'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                          {money(srv.rate)}
+                          {moneyOf(srv, srv.rate)}
                         </td>
                         <td className={`py-2.5 px-3 text-right font-mono whitespace-nowrap ${hasCost ? (profit >= 0 ? 'text-emerald-700' : 'text-red-600') : 'text-slate-400'}`}>
                           {hasCost ? `${profit >= 0 ? '+' : '-'}${money(Math.abs(profit))}` : '—'}
@@ -1315,7 +1318,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className={labelClass}>Rate ({currencyConfig.code})</label>
+                      <label className={labelClass}>Rate ({rateCurrency || currencyConfig.code})</label>
                       <input
                         type="number"
                         min={0}
@@ -1633,7 +1636,7 @@ export default function ServicesView({ data, onUpdateData }: ServicesViewProps) 
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
                             <span className="text-xs font-bold text-slate-900">{service.name}</span>
                             <span className="text-xs font-semibold font-mono text-slate-900 shrink-0">
-                              {money(service.rate)} / {service.unit}
+                              {moneyOf(service, service.rate)} / {service.unit}
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{service.description}</p>

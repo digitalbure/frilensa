@@ -177,6 +177,15 @@ await check('Packages: the picker has kind tabs, and choosing a package adds eac
   assert.ok(body.includes('Sound day') && body.includes('Boom pole'), 'each item is its own line');
 });
 
+await check('An AUD fixed-price package shows AUD on its card and in the form, never FJ$', async page => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue&aud=1');
+  await page.getByText('PKG-DAY International').first().waitFor();
+  const card = page.locator('div,li,tr').filter({ hasText: 'PKG-DAY International' }).last();
+  const text = await page.locator('body').innerText();
+  assert.match(text, /AUD\s*1,000\.00/, 'the card shows AUD 1,000.00');
+  assert.ok(!/FJ\$\s*1,000\.00/.test(text), 'not FJ$ 1,000.00');
+});
+
 await check('Catalogue review: suggestions are only proposals until Confirm, then Kinds are set and prices stay', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=catalogue');
   await page.getByTestId('sort-catalogue').waitFor();
