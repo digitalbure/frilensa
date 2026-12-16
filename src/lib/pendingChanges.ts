@@ -7,6 +7,9 @@ import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
 import { declineQuote, extendQuote, effectiveStatus } from './quoteStatus';
 import { applyRecordEdits, type RecordEdit } from './recordEdits';
+import { applyDeposit } from './depositSplit';
+import { payBill, billOwing, billTransactions } from './bills';
+import { accountBalances } from './journal';
 import { addOtherIncome } from './otherIncome';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
@@ -19,17 +22,19 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment'
 };
 
-export interface ChangeResult { data: CRMData; error?: string; summary?: string }
+/** Warnings the owner must see (and tick, for before_2026) before approving. */
+export type ChangeWarning = 'before_2026' | 'possible_duplicate';
+export interface ChangeResult { data: CRMData; error?: string; summary?: string; warnings?: ChangeWarning[]; /** What the change would duplicate, shown side by side when confirmDuplicate was sent. */ duplicateOf?: string }
 type Args = Record<string, any>;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -257,9 +262,96 @@ function recordsEdit(data: CRMData, a: Args): ChangeResult {
   return { data: r.data, summary: parts.charAt(0).toUpperCase() + parts.slice(1) };
 }
 
+const MONEY_DAYS = 60;
+const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) / 86_400_000;
+const find = (data: CRMData, key: string) => (data.documents || []).find(d => d.id === key || d.documentNumber === key);
+
+/** Money tools share one duplicate rule: same party and amount, and the same reference or a date within 60 days. Names the record it matches. */
+function paymentDuplicate(data: CRMData, doc: { id: string; documentNumber: string }, amount: number, date: string, reference: string): string | null {
+  for (const t of data.transactions || []) {
+    if ((t.documentId || '').split(',').map(x => x.trim()).includes(doc.id) && r2(t.amount) === r2(amount) && ((reference && t.referenceNumber === reference) || dayDiff(t.date, date) <= MONEY_DAYS))
+      return `${doc.documentNumber}, ${amount.toFixed(2)}, ${t.date}`;
+  }
+  const d = (data.documents || []).find(x => x.id === doc.id);
+  for (const p of d?.payments || []) if (r2(p.amount) === r2(amount) && ((reference && p.reference === reference) || dayDiff(p.date, date) <= MONEY_DAYS)) return `${doc.documentNumber}, ${amount.toFixed(2)}, ${p.date}`;
+  return null;
+}
+
+/** A payment received on a sent invoice, with the same function the app uses. */
+function paymentRecord(data: CRMData, a: Args): ChangeResult {
+  const doc = find(data, str(a.documentId, 120));
+  if (!doc) return { data, error: 'That invoice was not found.' };
+  if (doc.type !== 'invoice') return { data, error: 'Only an invoice can be paid. A quote, receipt or credit note takes no payment.' };
+  if (doc.status === 'draft') return { data, error: 'A draft invoice can\'t be paid. Send it first.' };
+  const amount = r2(Number(a.amount)), date = str(a.date, 10);
+  if (!Number.isFinite(amount) || amount <= 0) return { data, error: 'The amount must be more than zero.' };
+  if (!DATE.test(date)) return { data, error: 'Date must be YYYY-MM-DD.' };
+  const account = (data.bankAccounts || []).find(x => x.id === str(a.accountId, 80));
+  if (!account) return { data, error: 'accountId is required and must be one of your money accounts (see list_accounts).' };
+  const home = data.userProfile?.defaultCurrency || 'FJD';
+  const foreign = (doc.currency || home) !== home;
+  const fjd = a.fjdReceived === undefined ? undefined : r2(Number(a.fjdReceived));
+  if (foreign && (fjd === undefined || !Number.isFinite(fjd) || fjd <= 0)) return { data, error: `This invoice is in ${doc.currency}. Say how much ${home} reached the account (fjdReceived); the difference goes to bank fees and exchange differences.` };
+  const link = str(a.linkTransactionId, 120);
+  if (link && !(data.transactions || []).some(t => t.id === link)) return { data, error: 'That Ledger line was not found.' };
+  const warnings: ChangeWarning[] = date < '2026-01-01' ? ['before_2026'] : [];
+  const dup = paymentDuplicate(data, doc, amount, date, str(a.reference, 120));
+  if (dup && a.confirmDuplicate !== true) return { data, error: `This looks like a duplicate of ${dup}. If the owner says it is not, send it again with confirmDuplicate: true.` };
+  if (dup) warnings.push('possible_duplicate');
+  const r = recordPayment(data, doc.id, {
+    amount, date, method: str(a.method, 60) || 'Bank Transfer', reference: str(a.reference, 120) || undefined, notes: str(a.notes, 500) || undefined, accountId: account.id,
+    autoLogTransaction: !link, makeReceipt: a.makeReceipt !== false,
+    ...(foreign ? { paidAmountHome: fjd, netReceivedHome: fjd, exchangeRate: fjd! / amount } : {})
+  });
+  if (r.error) return { data, error: r.error };
+  let out = r.data;
+  if (link && r.payment) { const l = linkPaymentToLedger(out, doc.id, r.payment.id, link); if (l.error) return { data, error: l.error }; out = l.data; }
+  return { data: out, warnings, duplicateOf: dup || undefined, summary: `Record ${doc.currency || home} ${amount.toFixed(2)} paid on ${doc.documentNumber}` };
+}
+
+/** One deposit paying several invoices (the app's "One deposit, several invoices"). */
+function paymentDeposit(data: CRMData, a: Args): ChangeResult {
+  const items = (Array.isArray(a.items) ? a.items : []).map((x: any) => ({ documentId: find(data, str(x?.documentId, 120))?.id || '', amount: Number(x?.amount) }));
+  const date = str(a.date, 10);
+  const account = (data.bankAccounts || []).find(x => x.id === str(a.accountId, 80));
+  if (!account) return { data, error: 'accountId is required and must be one of your money accounts.' };
+  const warnings: ChangeWarning[] = date < '2026-01-01' && DATE.test(date) ? ['before_2026'] : [];
+  for (const it of items) {
+    const d = (data.documents || []).find(x => x.id === it.documentId);
+    const dup = d && paymentDuplicate(data, d, r2(it.amount), date, str(a.reference, 120));
+    if (dup && a.confirmDuplicate !== true) return { data, error: `${d!.documentNumber} looks like a duplicate of ${dup}. If the owner says it is not, send it again with confirmDuplicate: true.` };
+  }
+  const r = applyDeposit(data, { receivedHome: Number(a.receivedHome), date, method: str(a.method, 60) || 'Bank Transfer', reference: str(a.reference, 120) || undefined, accountId: account.id, items });
+  if (r.error) return { data, error: r.error };
+  return { data: r.data, warnings, summary: `Record one deposit paying ${r.plan.parts.length} invoices` };
+}
+
+/** A payment already made on a supplier bill (nothing is paid out by Frilensa). */
+function billPayment(data: CRMData, a: Args): ChangeResult {
+  const e = (data.expenses || []).find(x => x.id === str(a.billId, 120));
+  if (!e || !e.bill) return { data, error: 'That bill was not found.' };
+  const amount = r2(Number(a.amount)), date = str(a.date, 10);
+  if (!DATE.test(date)) return { data, error: 'Date must be YYYY-MM-DD.' };
+  const account = (data.bankAccounts || []).find(x => x.id === str(a.accountId, 80));
+  if (!account) return { data, error: 'accountId is required and must be one of your money accounts.' };
+  const bill = e as typeof e & { bill: NonNullable<typeof e.bill> };
+  const dup = bill.bill.payments.find(p => r2(p.amount) === amount && (dayDiff(p.date, date) <= MONEY_DAYS || (!!a.reference && p.reference === a.reference)));
+  if (dup && a.confirmDuplicate !== true) return { data, error: `This looks like a duplicate of ${bill.vendor}, ${amount.toFixed(2)}, ${dup.date}. If the owner says it is not, send it again with confirmDuplicate: true.` };
+  const paid = payBill(bill, { date, amount, method: str(a.method, 60) || 'Bank Transfer', accountId: account.id, reference: str(a.reference, 120) || undefined });
+  if (typeof paid === 'string') return { data, error: paid };
+  // Stable payment id so approving twice can't add it twice.
+  const fixed = { ...paid, bill: { ...paid.bill, payments: paid.bill.payments.map((p, i, all) => i === all.length - 1 ? { ...p, id: `p-${str(a.changeId, 24) || p.id}` } : p) } };
+  const others = (data.transactions || []).filter(t => t.expenseId !== e.id && !t.id.startsWith(`${e.id}-pay-`));
+  return {
+    data: { ...data, expenses: (data.expenses || []).map(x => x.id === e.id ? fixed : x), transactions: [...billTransactions(fixed as any), ...others] },
+    warnings: [...(date < '2026-01-01' ? ['before_2026' as const] : []), ...(dup ? ['possible_duplicate' as const] : [])],
+    summary: `Record ${amount.toFixed(2)} paid on ${bill.vendor}'s bill (owing ${billOwing(bill).toFixed(2)} → ${billOwing(fixed as any).toFixed(2)})`
+  };
+}
+
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -269,12 +361,22 @@ export interface ChangeEffects {
   /** Invoices whose amount paid or balance moves. */
   invoices: { number: string; paidBefore: number; paidAfter: number; balanceBefore: number; balanceAfter: number }[];
   recordsChanged: number;
+  /** Money accounts that move: balance before and after (new payment tools). */
+  accounts?: { id: string; name: string; before: number; after: number }[];
   /** For "paid by" changes: the owner's account moves; money in, expenses and VAT must not. */
   figures?: { before: PaidByFigures; after: PaidByFigures };
 }
-export interface Plan { ok: boolean; error?: string; problems: string[]; summary: string; diffs: RecordDiff[]; effects: ChangeEffects; data?: CRMData }
+export interface Plan { ok: boolean; error?: string; problems: string[]; summary: string; diffs: RecordDiff[]; effects: ChangeEffects; data?: CRMData; warnings?: ChangeWarning[]; duplicateOf?: string }
 
 const net = (d: CRMData) => r2((d.transactions || []).reduce((s, t) => s + (Number(t.amount) || 0), 0));
+
+const MONEY_KINDS: ChangeKind[] = ['payment_record', 'payment_deposit', 'bill_payment', 'income_add'];
+/** Money accounts whose balance moves, before and after. */
+function accountDeltas(before: CRMData, after: CRMData) {
+  const a = accountBalances(before), b = accountBalances(after);
+  const was = new Map(a.accounts.map(x => [x.account.id, x.balance]));
+  return b.accounts.map(x => ({ id: x.account.id, name: x.account.name, before: r2(was.get(x.account.id) ?? 0), after: r2(x.balance) })).filter(x => x.before !== x.after);
+}
 
 /** Works a change out on a copy of the books. Nothing is saved. */
 export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: PeriodLocks): Plan {
@@ -305,8 +407,8 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
     if (pb !== pa || d.before.status !== d.after.status) invoices.push({ number: d.label, paidBefore: pb, paidAfter: pa, balanceBefore: Number(d.before.balanceDue ?? d.before.total) || 0, balanceAfter: Number(d.after.balanceDue ?? d.after.total) || 0 });
   }
   return {
-    ok: problems.length === 0, problems, error: problems[0], summary: out.summary || KIND_LABEL[kind], diffs,
-    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(kind === 'expense_paid_by' || kind === 'records_edit' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
+    ok: problems.length === 0, problems, error: problems[0], summary: out.summary || KIND_LABEL[kind], diffs, warnings: out.warnings, duplicateOf: out.duplicateOf,
+    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(MONEY_KINDS.includes(kind) ? { accounts: accountDeltas(data, after) } : {}), ...(kind === 'expense_paid_by' || kind === 'records_edit' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
   };
 }
 

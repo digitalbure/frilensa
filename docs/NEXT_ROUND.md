@@ -93,3 +93,7 @@ Test on a test business, never SLEDIEN's real data.
 - [x] Simple mode plain words on Settings/reports and currency list order (4.74.0).
 - [ ] Still open in Phase 3: assistant items 59-61 against a test business, Bookable link and hire dates on rental lines.
 
+
+
+## Round 6 progress (4.85.0)
+Done: items 66, 67, 70 (payments and bills), 73, 77, 78 (approveUrl, 2025 tick, phone-ready card). Item 68 is `propose_other_income` (4.83.0). Not done: 69, 71, 72, 74 to 76, 79 and the duplicate check for expenses (see docs/MCP_BOOKKEEPING.md).

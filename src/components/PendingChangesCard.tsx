@@ -26,17 +26,24 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
     const e = edits[c.id]?.[index] || {};
     return { index, ...(e.name ? { name: e.name } : {}), ...(e.unit ? { unit: e.unit } : {}), ...(e.rate !== undefined && e.rate !== '' && Number.isFinite(Number(e.rate)) ? { rate: Number(e.rate) } : {}) };
   });
+  // 2025 is filed with FRCS: a change dated then needs its own tick before Approve works.
+  const [ack, setAck] = useState<Record<string, boolean>>({});
   const load = () => listPendingChanges('pending').then(r => setItems(Array.isArray(r) ? r : [])).catch(() => setItems([]));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // approveUrl from an assistant: /?tab=dashboard&pending=<id> opens that change.
+    try { const id = new URLSearchParams(location.search).get('pending'); if (id) { setOpen(id); setTimeout(() => document.getElementById(`pending-${id}`)?.scrollIntoView({ block: 'center' }), 400); } } catch { /* ignore */ }
+  }, []);
   if (!items.length) return null;
 
   const decide = async (c: PendingChangeView, decision: 'approve' | 'reject') => {
     const sel = c.kind === 'service_add' && c.services ? selectionFor(c) : undefined;
     if (sel && decision === 'approve' && !sel.length) { showToast('Tick at least one item, or decline the request.'); return; }
     if (decision === 'approve' && !(await appConfirm(sel ? `Add ${sel.length} of ${c.services!.length} item${c.services!.length === 1 ? '' : 's'} to your rate card?` : `${c.summary}. ${c.effects.recordsChanged} record${c.effects.recordsChanged === 1 ? '' : 's'} will change. Approve it?`, { confirmLabel: 'Approve', danger: false, title: 'Approve this change' }))) return;
+    if (decision === 'approve' && c.warnings?.includes('before_2026') && !ack[c.id]) { showToast("Tick the box to confirm this date in 2025, which you've filed with FRCS."); return; }
     setBusy(c.id);
     try {
-      await decidePendingChange(c.id, decision, decision === 'approve' ? sel : undefined);
+      await decidePendingChange(c.id, decision, decision === 'approve' ? sel : undefined, decision === 'approve' && ack[c.id]);
       showToast(decision === 'approve' ? 'Change approved and saved.' : 'Change rejected.');
       if (decision === 'approve') await onApproved?.();
     } catch (err: any) {
@@ -55,7 +62,7 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
           const isOpen = open === c.id;
           const moved = c.effects.ledgerNet.after - c.effects.ledgerNet.before;
           return (
-            <li key={c.id} className="rounded-xl border border-slate-200 p-3">
+            <li key={c.id} id={`pending-${c.id}`} className="rounded-xl border border-slate-200 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900">{c.summary}</p>
@@ -69,6 +76,14 @@ export default function PendingChangesCard({ onApproved }: { onApproved?: () => 
                       {([['Owner\'s account', 'ownerBalance'], ['Money in', 'moneyIn'], ['Expenses', 'expenses'], ['VAT claimed', 'vatClaimed']] as const).map(([label, k]) => `${label} ${money((c.effects as any).figures.before[k])} → ${money((c.effects as any).figures.after[k])}`).join(' · ')}
                     </p>
                   )}
+                  {c.warnings?.includes('before_2026') && (
+                    <label data-testid="warn-2025" className="mt-1.5 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] font-semibold text-red-800 cursor-pointer">
+                      <input type="checkbox" checked={!!ack[c.id]} onChange={e => setAck(p => ({ ...p, [c.id]: e.target.checked }))} className="mt-0.5" />
+                      This date is in 2025, which you've filed with FRCS. Tick to approve it anyway.
+                    </label>
+                  )}
+                  {c.warnings?.includes('possible_duplicate') && <p data-testid="warn-duplicate" className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900">Possible duplicate of {c.duplicateOf || 'a record already saved'}. The assistant was told it is not; check before approving.</p>}
+                  {c.effects.accounts?.map(a => <p key={a.id} className="text-[11px] text-slate-600 mt-0.5">{a.name}: {money(a.before)} → {money(a.after)}</p>)}
                   {c.effects.invoices.map(i => (
                     <p key={i.number} className="text-[11px] text-slate-600 mt-0.5">{i.number}: paid {money(i.paidBefore)} → {money(i.paidAfter)}, balance {money(i.balanceBefore)} → {money(i.balanceAfter)}</p>
                   ))}

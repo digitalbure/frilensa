@@ -66,6 +66,13 @@ No tool sends email or messages, pays out money, or files with FRCS. `record_inv
 | 96-98 | `propose_services` | bookkeeping | adds up to 50 rate card items; refuses a name already in the same category (names the existing item, offers an edit with `serviceId` + `expectedRate`); the approve screen is a table grouped by category where rows can be unticked and prices changed |
 | 100-102 | `propose_other_income` | bookkeeping | records reimbursements and other income (not sales): a Ledger entry per line, no VAT, off the VAT return sales, listed on the receipt; duplicates and 2025 refused |
 | 103-106 | `propose_edits` | bookkeeping | batch of up to 200 edits or deletes (expenses, clients, draft quotes/invoices); each field carries `expected` and `value`; stale values, 2025, filed VAT periods, locked periods, sent/paid/void documents and linked expenses refused; approve screen shows before/after per field and the batch totals; history kept on each record |
+| 66 | `propose_payment` | bookkeeping | payment on a sent invoice into `accountId`; `fjdReceived` for foreign invoices; `linkTransactionId`; receipt saved, never sent; duplicates and overpayments refused |
+| 67 | `propose_deposit` | bookkeeping | one deposit paying 2+ invoices at the bank's actual rate (the app's "One deposit, several invoices") |
+| 73 | `propose_bill_payment` | bookkeeping | a payment already made on a supplier bill; balance before and after |
+| 77 | `list_accounts`, `list_ledger`, `get_owner_account` | read | accounts and balances, Ledger lines with filters, the owner's account; each names the business |
+| 78 | `approveUrl` | all propose tools | opens the pending change on Home |
+
+Not built yet (round 6): `propose_transfer` (needs transfers kept out of money in and every report), `upload_file` and `propose_attach_file`, the "Expenses added by assistants" approval setting on `add_expense`, `createdVia` on created records, and the `record_invoice_payment` account, home-currency and lock checks (items 69, 71, 72, 74 to 76, 79).
 | 45 | `get_books_health` | read | each finding with the tool call that would fix it |
 
 ## Order of work
