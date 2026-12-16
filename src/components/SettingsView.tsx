@@ -2368,7 +2368,7 @@ export default function SettingsView({ data, onUpdateData, onSignOut, onOpenAdmi
       { id: 'api', label: 'API and AI assistants', icon: KeyRound, group: 'Connections', description: 'API keys and connected apps such as Claude and Packer Tools', keywords: 'api key mcp claude oauth connected apps packer tools',
         hidden: !modules.api?.enabled, render: () => (
 <>
-<ModuleGuard id="api"><ApiKeysCard /></ModuleGuard>
+<ModuleGuard id="api"><ApiKeysCard assistantExpenses={data.userProfile.assistantExpenses || 'direct'} onAssistantExpensesChange={v => onUpdateData({ ...data, userProfile: { ...data.userProfile, assistantExpenses: v } })} /></ModuleGuard>
 </>
       ) },
       { id: 'concierge', label: 'Concierge (done for you)', icon: ConciergeBell, group: 'Account', description: 'Ask the Frilensa team to do bookkeeping, invoicing, VAT, payroll or setup for you', keywords: 'concierge done for you help bookkeeping catch up vat payroll setup service quote',

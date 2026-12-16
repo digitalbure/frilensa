@@ -12,6 +12,7 @@ import { payBill, billOwing, billTransactions } from './bills';
 import { accountBalances } from './journal';
 import { addOtherIncome } from './otherIncome';
 import { addTransfer } from './accountTransfers';
+import { buildAssistantExpense } from './expenseAdd';
 import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from './paidByMe';
 
 // Pending changes: an assistant (an API key or an OAuth connection) never changes the books itself. It asks
@@ -23,14 +24,14 @@ import { paidByReview, markPaidByOwner, paidByFigures, type PaidByFigures } from
 export type ChangeKind =
   | 'ledger_edit' | 'ledger_reversal' | 'owner_entry'
   | 'payment_link' | 'payment_edit' | 'payment_void' | 'payment_split'
-  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment' | 'transfer' | 'attach_file';
+  | 'statement_match' | 'statement_import' | 'expense_paid_by' | 'quote_status' | 'service_add' | 'income_add' | 'records_edit' | 'payment_record' | 'payment_deposit' | 'bill_payment' | 'transfer' | 'attach_file' | 'expense_add';
 
-export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment', 'transfer', 'attach_file'];
+export const CHANGE_KINDS: ChangeKind[] = ['ledger_edit', 'ledger_reversal', 'owner_entry', 'payment_link', 'payment_edit', 'payment_void', 'payment_split', 'statement_match', 'statement_import', 'expense_paid_by', 'quote_status', 'service_add', 'income_add', 'records_edit', 'payment_record', 'payment_deposit', 'bill_payment', 'transfer', 'attach_file', 'expense_add'];
 
 export const KIND_LABEL: Record<ChangeKind, string> = {
   ledger_edit: 'Change a Ledger line', ledger_reversal: 'Reverse a Ledger line', owner_entry: "Owner's account entry",
   payment_link: 'Link a payment to the Ledger', payment_edit: 'Change a payment', payment_void: 'Void a payment',
-  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment', transfer: 'Move money between your accounts', attach_file: 'Attach a receipt or file'
+  payment_split: 'Split a payment', statement_match: 'Match a bank line', statement_import: 'Add lines from a bank statement', expense_paid_by: 'Mark expenses as paid by the owner', quote_status: 'Change a quote\'s status', service_add: 'Add items to your rate card', income_add: 'Record other income', records_edit: 'Edit records', payment_record: 'Record a payment received', payment_deposit: 'Record one deposit for several invoices', bill_payment: 'Record a bill payment', transfer: 'Move money between your accounts', attach_file: 'Attach a receipt or file', expense_add: 'Add an expense'
 };
 
 /** Warnings the owner must see (and tick, for before_2026) before approving. */
@@ -390,6 +391,18 @@ function attachFile(data: CRMData, a: Args): ChangeResult {
   return { data, error: 'targetKind must be expense, bill, payment or ledger.' };
 }
 
+/** An expense an assistant added while the owner has asked to approve them first: the same record `add_expense` would have saved. */
+function expenseAdd(data: CRMData, a: Args): ChangeResult {
+  const { file: _f, changeId, ...fields } = a as Args & { file?: unknown };
+  const id = `exp-${str(changeId, 24) || Date.now().toString(36)}`;
+  if ((data.expenses || []).some(e => e.id === id)) return { data, error: 'That expense has already been added.' };
+  const file = fileOf(a);
+  const built = buildAssistantExpense(data, fields as any, { id, createdAt: new Date().toISOString(), ...(file ? { receiptFile: file } : {}) });
+  if ('error' in built) return { data, error: built.error };
+  const e = built.expense;
+  return { data: { ...data, expenses: [e, ...(data.expenses || [])] }, warnings: e.date < '2026-01-01' ? ['before_2026'] : [], summary: `Add expense: ${e.vendor}, ${e.currency} ${e.amount.toFixed(2)} on ${e.date}` };
+}
+
 /** Money moved between the owner's own accounts: two linked Ledger lines, no income, cost or VAT. */
 function transferChange(data: CRMData, a: Args): ChangeResult {
   const date = str(a.date, 10);
@@ -401,7 +414,7 @@ function transferChange(data: CRMData, a: Args): ChangeResult {
 
 const HANDLERS: Record<ChangeKind, (d: CRMData, a: Args) => ChangeResult> = {
   ledger_edit: ledgerEdit, ledger_reversal: ledgerReversal, owner_entry: ownerEntry, payment_link: paymentLink, payment_edit: paymentEdit,
-  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment, transfer: transferChange, attach_file: attachFile
+  payment_void: paymentVoid, payment_split: paymentSplit, statement_match: statementMatch, statement_import: statementImport, expense_paid_by: expensePaidBy, quote_status: quoteStatus, service_add: serviceAdd, income_add: incomeAdd, records_edit: recordsEdit, payment_record: paymentRecord, payment_deposit: paymentDeposit, bill_payment: billPayment, transfer: transferChange, attach_file: attachFile, expense_add: expenseAdd
 };
 
 export interface RecordDiff { list: string; id: string; label: string; before: any | null; after: any | null }
@@ -464,5 +477,6 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
 
 /** Trims the records kept with a pending change (long lists, big fields). */
 const BIG_FIELDS = ['paymentLog', 'paymentAttachments', 'receiptImage'];
-const brief = (r: any) => { if (!r) return r; const o = { ...r }; for (const k of BIG_FIELDS) delete o[k]; return o; };
+// JSON round trip: Firestore refuses `undefined` fields, which a freshly built record can carry.
+const brief = (r: any) => { if (!r) return r; const o = JSON.parse(JSON.stringify(r)); for (const k of BIG_FIELDS) delete o[k]; return o; };
 export const briefDiffs = (diffs: RecordDiff[]) => diffs.slice(0, 50).map(d => ({ ...d, before: brief(d.before), after: brief(d.after) }));

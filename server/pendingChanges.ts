@@ -48,7 +48,7 @@ async function audit(uid: string, actor: Actor, entry: { action: string; pending
 /** For changes that carry a file: looks the file up (it must be this person's own) and passes its details to the plan. A `file` sent by the caller is never trusted. */
 async function withFile(uid: string, kind: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { file: _ignored, ...rest } = args || {};
-  const fileId = kind === "attach_file" ? rest.fileId : kind === "payment_record" ? rest.receiptFileId : undefined;
+  const fileId = kind === "attach_file" ? rest.fileId : kind === "payment_record" || kind === "expense_add" ? rest.receiptFileId : undefined;
   if (!fileId) {
     if (kind === "attach_file") throw new ChangeError(400, "fileId is required (the id returned by upload_file).");
     return rest;
@@ -59,10 +59,10 @@ async function withFile(uid: string, kind: string, args: Record<string, unknown>
 }
 
 /** Once approved, the file is kept (not removed with the unattached ones). */
-async function keepFile(uid: string, kind: string, args: Record<string, unknown>) {
+async function keepFile(uid: string, kind: string, args: Record<string, unknown>, changeId = "") {
   const f = args.file as { id?: string } | undefined;
   if (!f?.id) return;
-  const to = kind === "attach_file" ? { kind: String(args.targetKind), id: String(args.targetId) } : { kind: "payment", id: String(args.documentId) };
+  const to = kind === "attach_file" ? { kind: String(args.targetKind), id: String(args.targetId) } : kind === "expense_add" ? { kind: "expense", id: `exp-${changeId.slice(0, 12)}` } : { kind: "payment", id: String(args.documentId) };
   await markAttached(uid, f.id, to).catch(() => {});
 }
 
@@ -153,7 +153,7 @@ export async function approveChange(uid: string, id: string, by: Actor, selectio
       const newDocuments = plan.diffs.filter(d => d.list === "documents" && d.after).map(d => d.after);
       return { set, newDocuments, result: plan };
     });
-    await keepFile(uid, c.kind, live);
+    await keepFile(uid, c.kind, live, sha256(c.idempotencyKey).slice(0, 12));
     const now = new Date().toISOString();
     await ref.update({ status: "approved", decidedAt: now, decidedBy: by });
     await audit(uid, by, { action: "approved", pendingChangeId: id, summary: c.summary, diffs: briefDiffs(applied.diffs), via: c.createdBy });

@@ -62,7 +62,7 @@ Tools:
 | `create_client` | drafts | Add a client |
 | `create_draft_document` | drafts | Draft quote or invoice for an existing client; on invoices, `expenseIds` adds reimbursable expenses as lines |
 | `create_task` | drafts | Add a to-do task to a project |
-| `add_expense` | drafts | Record an expense; `billToClientId` marks it reimbursable by that client; `receiptFileId` keeps a file from `upload_file` as its receipt |
+| `add_expense` | drafts | Record an expense (if the owner has switched on "Ask me before an assistant adds an expense" in Settings, it returns `pendingApproval: true` with an `approveUrl` and is added only when the owner approves it); `billToClientId` marks it reimbursable by that client; `receiptFileId` keeps a file from `upload_file` as its receipt |
 | `upload_file` | drafts | Keep a receipt, photo or PDF (`name`, `mimeType`, base64 `data`; JPG, PNG, WebP, HEIC or PDF, up to 8 MB, the same checks as the app). Returns `fileId`, status `unattached`; the same file again returns the same id; removed after 14 days if never attached. Never shown to clients |
 | `get_file` | read | A file's name, type, size, status and what it is attached to. Never its contents |
 | `record_invoice_payment` | payments | Record money already received on a sent invoice: `documentId` (id or number), `amount` (this payment only, not above `balanceDue`), `date?`, `method`, `reference?`, `notes?`, `idempotencyKey?`, `dryRun?`. Part payments make the invoice `partial`; each payment gets its own ledger entry and receipt. Nothing is emailed to the client |
