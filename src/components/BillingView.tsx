@@ -5,7 +5,7 @@ import { templateToDraft, templateFromQuote } from '../lib/quoteTemplates';
 import { groupLines, filterCatalogue, KINDS, kindOf, recentFirst, recentItemIds } from '../lib/catalogue';
 import React, { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { markOwnUndo } from '../lib/moneyUndo';
-import { effectiveStatus, declineQuote } from '../lib/quoteStatus';
+import { effectiveStatus, declineQuote, extendQuote } from '../lib/quoteStatus';
 import { takePendingDialog } from '../lib/returnTo';
 import { trackAction } from '../lib/analytics';
 import { allowFeature } from '../lib/billingClient';
@@ -49,7 +49,7 @@ import { vatCodeChangeRefusal } from '../lib/vatFilings';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertCurrency, orderedCurrencies } from '../lib/currencies';
 import { priceFor, partsLabel } from '../lib/rateConditions';
 import { documentDefaults, paymentTermsDays } from '../lib/documentTerms';
-import { depositFor } from '../lib/bookings';
+import { depositFor as depositRuleFor } from '../lib/bookings';
 import { tradingAsLine } from '../lib/businessName';
 import DocAdjustmentRows from './DocAdjustmentRows';
 import { showToast } from '../lib/toast';
@@ -83,7 +83,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // Navigation & Filtering
   const [billingSubTab, setBillingSubTab] = useState<'documents' | 'retainers'>('documents');
   const [filterType, setFilterType] = useState<'all' | 'quote' | 'invoice' | 'receipt' | 'credit_note'>('all');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'cancelled'>('all');
+  const [extendTo, setExtendTo] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'cancelled' | 'expired'>(() => { try { const v = sessionStorage.getItem('frilensa.billingFilter'); if (v === 'expired') { sessionStorage.removeItem('frilensa.billingFilter'); return 'expired'; } } catch { /* ignore */ } return 'all'; });
   const [searchQuery, setSearchQuery] = useState('');
   const [openStatusMenuDocId, setOpenStatusMenuDocId] = useState<string | null>(null);
 
@@ -496,7 +497,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   // A deposit invoice for a quote, from the business's (or services') deposit rules.
   const depositAmount = (quote: CRMDocument) => {
     const business = data.businesses.find(b => b.id === quote.businessId) || activeBusiness;
-    return quote.type === 'quote' ? depositFor(business?.booking, quote.items) : null;
+    return quote.type === 'quote' ? depositRuleFor(business?.booking, quote.items) : null;
   };
   const handleCreateDepositInvoice = (quote: CRMDocument) => {
     const deposit = depositAmount(quote);
@@ -1588,6 +1589,8 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Compute Status & Overdue Metrics
   const todayStr = new Date().toISOString().split('T')[0];
+  // Quotes expire on the business's own calendar day (Fiji), worked out when shown and never stored.
+  const quoteToday = todayIn();
 
   const documentStatusCounts = useMemo(() => {
     const bizDocs = data.documents.filter(d => d.businessId === data.activeBusinessId);
@@ -1597,8 +1600,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     let paid = 0;
     let overdue = 0;
     let overdueSum = 0;
+    let expired = 0;
 
     bizDocs.forEach(d => {
+      if (effectiveStatus(d, quoteToday) === 'expired') expired++;
       const isOd = d.type === 'invoice' && d.status !== 'paid' && d.status !== 'cancelled' && !!d.dueDate && d.dueDate < todayStr;
       if (isOd) {
         overdue++;
@@ -1617,9 +1622,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
       partial,
       paid,
       overdue,
-      overdueSum
+      overdueSum,
+      expired
     };
-  }, [data.documents, data.activeBusinessId, todayStr]);
+  }, [data.documents, data.activeBusinessId, todayStr, quoteToday]);
 
   // Quick One-Click Status Cycler (Draft -> Sent -> Partial -> Paid -> Draft)
   const handleCycleInvoiceStatus = (doc: CRMDocument) => {
@@ -1645,8 +1651,10 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
     if (filterStatus !== 'all') {
       if (filterStatus === 'overdue') {
         if (!isOverdue) return false;
+      } else if (filterStatus === 'expired') {
+        if (effectiveStatus(doc, quoteToday) !== 'expired') return false;
       } else if (filterStatus === 'sent') {
-        if (doc.status !== 'sent') return false;
+        if (effectiveStatus(doc, quoteToday) !== 'sent') return false;
       } else if (filterStatus === 'partial') {
         if (doc.status !== 'partial') return false;
       } else if (filterStatus === 'draft') {
@@ -1833,13 +1841,14 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
             </div>
 
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
-              {(['all', 'draft', 'sent', 'partial', 'paid', 'overdue'] as const).map((status) => {
+              {(['all', 'draft', 'sent', 'partial', 'paid', 'overdue', 'expired'] as const).filter(st => st !== 'expired' || documentStatusCounts.expired > 0 || filterStatus === 'expired').map((status) => {
                 const count =
                   status === 'draft' ? documentStatusCounts.drafts :
                   status === 'sent' ? documentStatusCounts.sent :
                   status === 'partial' ? documentStatusCounts.partial :
                   status === 'paid' ? documentStatusCounts.paid :
                   status === 'overdue' ? documentStatusCounts.overdue :
+                  status === 'expired' ? documentStatusCounts.expired :
                   documentStatusCounts.total;
                 const active = filterStatus === status;
                 return (
@@ -1902,7 +1911,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 const client = data.clients.find(c => c.id === doc.clientId);
                 const todayStr = new Date().toISOString().split('T')[0];
                 const isOverdue = doc.type === 'invoice' && doc.status !== 'paid' && doc.status !== 'cancelled' && !!doc.dueDate && doc.dueDate < todayStr;
-                const displayStatus: StatusKey = isOverdue ? 'overdue' : (effectiveStatus(doc, todayStr) as StatusKey);
+                const displayStatus: StatusKey = isOverdue ? 'overdue' : (effectiveStatus(doc, quoteToday) as StatusKey);
                 const cur = doc.currency || data.userProfile.defaultCurrency || 'FJD';
                 const isStatusMenuOpen = openStatusMenuDocId === doc.id;
                 const paidSoFar = doc.partiallyPaidAmount || 0;
@@ -3404,10 +3413,21 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                         selectedDoc.status === 'declined' ? 'bg-red-100 text-red-800' :
                         'bg-slate-200 text-slate-700'
                       }`}>
-                        {selectedDoc.status === 'partial' ? 'Partially paid' : effectiveStatus(selectedDoc, new Date().toISOString().slice(0, 10))}
+                        {selectedDoc.status === 'partial' ? 'Partially paid' : effectiveStatus(selectedDoc, quoteToday)}
                       </span>
                     </div>
 
+                    {selectedDoc.type === 'quote' && effectiveStatus(selectedDoc, quoteToday) === 'expired' && (
+                      <div data-testid="expired-actions" className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                        <p className="text-xs text-slate-700">This quote passed its valid-until date ({selectedDoc.dueDate?.slice(0, 10)}). Nothing is sent to the client for any of these.</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input type="date" data-testid="extend-date" min={quoteToday} value={extendTo} onChange={e => setExtendTo(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-xs" aria-label="New valid-until date" />
+                          <button type="button" data-testid="extend-quote" disabled={!extendTo || extendTo < quoteToday} onClick={() => { const u = extendQuote(selectedDoc, extendTo); onUpdateData({ ...data, documents: data.documents.map(d => d.id === u.id ? u : d) }); setSelectedDoc(u); setExtendTo(''); }} className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-40 cursor-pointer">Extend valid-until</button>
+                          <button type="button" data-testid="decline-expired" onClick={() => handleDirectStatusChange(selectedDoc, 'declined')} className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">Mark declined</button>
+                          <button type="button" data-testid="cancel-expired" onClick={() => handleDirectStatusChange(selectedDoc, 'cancelled')} className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">Cancel quote</button>
+                        </div>
+                      </div>
+                    )}
                     {selectedDoc.type === 'quote' && selectedDoc.status === 'declined' && (
                       <p data-testid="decline-reason" className="text-xs text-slate-600">Declined{selectedDoc.declinedAt ? ` on ${selectedDoc.declinedAt.slice(0, 10)}` : ''}{selectedDoc.declineReason ? `: ${selectedDoc.declineReason}` : '.'}</p>
                     )}

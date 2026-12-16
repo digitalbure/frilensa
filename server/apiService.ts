@@ -1,3 +1,4 @@
+import { effectiveStatus } from "../src/lib/quoteStatus";
 import { serverFeatureProblem, serverLimitDetails } from "./billing";
 import { usageOf } from "../src/lib/billing";
 import crypto from "crypto";
@@ -70,6 +71,7 @@ export function documentView(d: CRMDocument, data: CRMData, today: string) {
     type: d.type,
     number: d.documentNumber,
     status: d.status,
+    ...(d.type === "quote" ? { expired: effectiveStatus(d, today) === "expired", validUntil: d.dueDate ? d.dueDate.slice(0, 10) : null } : {}),
     clientId: d.clientId,
     clientName: data.clients.find(c => c.id === d.clientId)?.name || null,
     businessId: d.businessId,
@@ -148,7 +150,7 @@ export const listDocumentsInput = {
   type: z.enum(["invoice", "quote", "receipt", "credit_note"]).optional().describe("Document type"),
   sourceApp: z.string().trim().max(60).optional().describe("Only documents created by this app (source.app)"),
   sourceReference: z.string().trim().max(120).optional().describe("Only documents with this source.reference"),
-  status: z.enum(["draft", "sent", "partial", "paid", "cancelled", "accepted", "declined"]).optional(),
+  status: z.enum(["draft", "sent", "partial", "paid", "cancelled", "accepted", "declined", "expired"]).optional().describe("'expired' is worked out for quotes still marked sent whose valid-until date has passed (Fiji time); it is never stored"),
   clientId: id.optional(),
   businessId: id.optional(),
   overdue: z.boolean().optional().describe("Only unpaid invoices past their due date"),
@@ -328,7 +330,7 @@ export async function listDocuments(uid: string, input: unknown) {
   const today = todayIn();
   const documents = data.documents
     .filter(d => !q.type || d.type === q.type)
-    .filter(d => !q.status || d.status === q.status)
+    .filter(d => !q.status || (q.status === "expired" ? effectiveStatus(d, today) === "expired" : d.status === q.status))
     .filter(d => !q.clientId || d.clientId === q.clientId)
     .filter(d => !q.businessId || d.businessId === q.businessId)
     .filter(d => !q.sourceApp || d.source?.app === q.sourceApp)

@@ -3229,6 +3229,18 @@ try {
     const r = await call({ expenseIds: ['no-such-expense'] });
     assert.equal(r.body.result.isError, true, 'an unknown expense is refused, nothing is created');
   });
+  await check('quote expiry: expired status filter, propose_quote_status offered only with bookkeeping, refuses invoices', async () => {
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-quote', access: 'bookkeeping' }) }))).body;
+    const names = k => mcp(k, 'tools/list').then(r => r.body.result.tools.map(t => t.name));
+    assert.ok((await names(bk.key)).includes('propose_quote_status'), 'offered with bookkeeping access');
+    assert.ok(!(await names(aliceKey)).includes('propose_quote_status'), 'not offered to a draft key');
+    const list = await j(await fetch(`${API}/api/v1/documents?status=expired`, { headers: keyAuth(aliceKey) }));
+    assert.equal(list.status, 200, 'status=expired is accepted');
+    assert.ok(Array.isArray(list.body.documents));
+    const call = args => mcp(bk.key, 'tools/call', { name: 'propose_quote_status', arguments: { idempotencyKey: 'quote-status-e2e-' + Math.random().toString(36).slice(2, 10), ...args } });
+    assert.equal((await call({ documentId: 'd1', status: 'declined' })).body.result.isError, true, 'an invoice is refused');
+    assert.equal((await call({ documentId: 'no-such-quote', status: 'cancelled' })).body.result.isError, true, 'an unknown quote is refused');
+  });
   // Last on purpose: it records payments on Alice's seeded invoice d1, which earlier checks expect to be unpaid.
   await check('record a payment: only with payments access, part payments, idempotent, dry run, never emails', async () => {
     const mk = async access => (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: `pay-${access}`, access }) }))).body;

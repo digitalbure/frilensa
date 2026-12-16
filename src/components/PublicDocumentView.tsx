@@ -1,3 +1,5 @@
+import { effectiveStatus } from '../lib/quoteStatus';
+import { todayIn } from '../lib/retainers';
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Download, FileText, AlertCircle, LogIn } from 'lucide-react';
 import DeclineQuoteButton from './DeclineQuoteButton';
@@ -244,7 +246,10 @@ export default function PublicDocumentView({ token, onOpenClientSignIn }: Public
 
         {/* Actions */}
         <div className="flex flex-wrap gap-2">
-          {d.type === 'quote' && d.status === 'sent' && (
+          {d.type === 'quote' && effectiveStatus(d as any, todayIn()) === 'expired' && (
+            <p data-testid="quote-expired" className="text-xs font-semibold text-slate-600">This quote has expired, please contact us.</p>
+          )}
+          {d.type === 'quote' && d.status === 'sent' && effectiveStatus(d as any, todayIn()) !== 'expired' && (
             <button type="button" disabled={busy} onClick={handleAccept}
               className="px-4 py-2.5 rounded-xl text-white text-xs font-bold disabled:opacity-50 cursor-pointer" style={{ backgroundColor: brand }}>
               <CheckCircle2 className="w-4 h-4 inline -mt-0.5 mr-1" /> Accept quote
