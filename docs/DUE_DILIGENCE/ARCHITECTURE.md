@@ -63,3 +63,5 @@ Production is one Cloud Run service plus Firestore/Storage in the Firebase proje
 ## Bookkeeping assistants (pending changes, audit log, period locks)
 
 Server-only collections `pending_changes` (what an assistant asked for, with before/after; expires after 14 days) and `audit_log` (who, which key, when, before/after). Both are removed in account deletion and kept out of the data export. Period locks are a head field (`periodLocks`) enforced by `firestore.rules` for transactions, expenses and documents, and by the app and server for the rest. No new outside service, secret or dependency. See `docs/MCP_BOOKKEEPING.md`.
+
+Budgets (4.92.0): `budgets` is a head field on `consultants/{uid}` (category, period, amount, optional business), compared with expenses by `src/lib/budgets.ts` and shown on Home (`BudgetsCard`). No new collection, outside service, secret or dependency; it is removed with the workspace on account deletion and included in the data export.

@@ -30,6 +30,7 @@ import ProjectCurrencyDisplay from './ProjectCurrencyDisplay';
 import RecentActivityLog from './RecentActivityLog';
 import { widgetVisible } from '../lib/focusProfile';
 import FirstWeekCard from './FirstWeekCard';
+import BudgetsCard from './BudgetsCard';
 import MultiCurrencyBreakdownModal from './MultiCurrencyBreakdownModal';
 import { resolveProjectCurrency, calculateBusinessFinancialStats, getDocumentHomeValues, getCurrencyConfig } from '../lib/currencies';
 import { VENTURE_MODELS, ALL_VENTURE_TYPES, getVentureConfig } from '../lib/ventureModels';
@@ -49,7 +50,7 @@ interface DashboardViewProps {
 export default function DashboardView({ data, onUpdateData, onNavigateToTab, onManualCloudSync, onQuickCreate }: DashboardViewProps) {
   const [isSyncing, setIsSyncing] = useState(false);
   const simple = useSimple();
-  const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget) && !(simple && ['takings', 'projects', 'directory'].includes(widget));
+  const show = (widget: string) => widgetVisible(data.userProfile?.focus, widget) && !(simple && ['takings', 'projects', 'directory', 'budgets'].includes(widget));
   const [syncSuccess, setSyncSuccess] = useState(false);
 
   const handleManualSync = async () => {
@@ -525,6 +526,9 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
 
       {/* Cash and card sales without an invoice */}
       {show('takings') && <TakingsCard data={data} onUpdateData={onUpdateData} />}
+
+      {/* Budgets per expense category, against what has been spent */}
+      {show('budgets') && <BudgetsCard data={data} today={periodState.today} onUpdateData={onUpdateData} />}
 
       {/* Global Universal Search Bar (Invoices, Clients, Projects) */}
       <div ref={searchContainerRef} className="relative z-30">

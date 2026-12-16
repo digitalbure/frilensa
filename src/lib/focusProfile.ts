@@ -58,7 +58,7 @@ export const FEATURES: FocusFeature[] = [
   { id: 'invoices', label: 'Invoices and quotes', hint: 'Billing, payments and who owes me', tabs: ['billing'], widgets: ['inbox', 'whoOwes', 'metrics', 'quickActions'] },
   { id: 'clients', label: 'Clients', hint: 'Contacts, notes and statements', tabs: ['clients'], widgets: [] },
   { id: 'services', label: 'Services and rates', hint: 'My price list, rate card and booking page', tabs: ['catalogue'], widgets: [] },
-  { id: 'finance', label: 'Money and tax', hint: 'Expenses, bills, VAT, payroll and reports', tabs: ['services'], widgets: ['takings', 'metrics'] },
+  { id: 'finance', label: 'Money and tax', hint: 'Expenses, bills, VAT, payroll and reports', tabs: ['services'], widgets: ['takings', 'metrics', 'budgets'] },
   { id: 'projects', label: 'Projects and tasks', hint: 'Jobs, tasks and deadlines', tabs: ['projects'], widgets: ['projects'] },
   { id: 'bookings', label: 'Bookings calendar', hint: 'Equipment, vehicles, rides, stays and venues people book', tabs: ['bookings'], widgets: [] },
   { id: 'marketplace', label: 'Marketplace', hint: 'List things for hire or sale', tabs: ['marketplace'], widgets: [] },

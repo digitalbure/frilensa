@@ -21,6 +21,7 @@ import ToastHost from '../../src/components/ToastHost';
 import AccountsView from '../../src/components/AccountsView';
 import ServicesView from '../../src/components/ServicesView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
+import BudgetsCard from '../../src/components/BudgetsCard';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
@@ -72,6 +73,17 @@ if (scene === 'books-health') {
       return null;
     }
     return <BillingView data={d} onUpdateData={set} selectedDocId="rx" onClearSelectedDocId={() => {}} />;
+  }}</Stateful>);
+} else if (scene === 'budgets') {
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.expenses = [{ id: 'e1', vendor: 'Vodafone', category: 'Internet & Utilities', amount: 90, date: '2026-12-03', businessId: 'b1' }];
+      set(b);
+      return null;
+    }
+    return <BudgetsCard data={d} today="2026-12-14" onUpdateData={set} />;
   }}</Stateful>);
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
