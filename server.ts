@@ -322,12 +322,11 @@ async function startServer() {
   app.use(createOAuthRouter());
   app.use("/api/oauth", express.json({ limit: "10kb" }), createOAuthAppRouter());
 
-  app.use(express.json({ limit: '25mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
-
-  // Every other API route belongs to a signed-in consultant.
+  // Every other API route belongs to a signed-in consultant. Sign-in and the rate limit come first, so the large
+  // body parsers below only ever read a body for someone who is signed in.
   app.use(["/api/bookkeeping", "/api/projects", "/api/ai", "/api/email"], requireUser);
   app.use(["/api/bookkeeping", "/api/projects", "/api/ai"], rateLimit({ name: "ai", max: 30, windowMs: 60_000 }));
+  app.use(["/api/bookkeeping", "/api/projects", "/api/ai", "/api/email"], express.json({ limit: '25mb' }), express.urlencoded({ extended: true, limit: '25mb' }));
   app.use(["/api/email/send-document", "/api/email/test", "/api/ai/email-transcript"], rateLimit({ name: "email", max: 40, windowMs: 60 * 60_000 }));
 
   // API health check
