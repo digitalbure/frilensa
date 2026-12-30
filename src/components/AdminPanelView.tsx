@@ -532,6 +532,19 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-3 text-xs font-mono text-slate-100 mt-1 focus:outline-none focus:border-sky-500"
                       />
                     </div>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold text-slate-300 uppercase">Assistant and API calls per month</label>
+                        <span className="text-[9px] text-slate-400">(-1 for unlimited, 0 for none)</span>
+                      </div>
+                      <input
+                        type="number"
+                        value={currentPlanConfig.limits.maxApiCallsPerMonth}
+                        onChange={(e) => handleUpdatePlanLimit(selectedPlanTab, 'maxApiCallsPerMonth', Number(e.target.value))}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-3 text-xs font-mono text-slate-100 mt-1 focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -681,6 +694,21 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                         className={`transition-colors p-1 ${currentPlanConfig.features.allowExportPdf ? 'text-emerald-400' : 'text-slate-600'}`}
                       >
                         {currentPlanConfig.features.allowExportPdf ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
+                      </button>
+                    </div>
+
+                    {/* Toggle: drafts and changes through the API and assistants */}
+                    <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold text-slate-200 block">Assistant and API writes</span>
+                        <span className="text-[9px] text-slate-500">Off means read-only through the API and assistants (MCP). Applies only once paid plans are on.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePlanFeature(selectedPlanTab, 'allowApiWrites')}
+                        className={`transition-colors p-1 ${currentPlanConfig.features.allowApiWrites ? 'text-emerald-400' : 'text-slate-600'}`}
+                      >
+                        {currentPlanConfig.features.allowApiWrites ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
                       </button>
                     </div>
 

@@ -186,6 +186,38 @@ export async function serverFeatureProblem(uid: string, feature: FeatureKey) {
   return featureProblem(plans, await planFor(uid), feature);
 }
 
+/**
+ * What the user's plan allows through the API and assistants (MCP). Until paid plans are switched on
+ * (`billing.enabled`) nothing is limited. A plan without `allowApiWrites` is read-only there, and
+ * `maxApiCalls` (-1 = unlimited, 0 = none) caps the calls in a month.
+ */
+export async function apiAccessFor(uid: string) {
+  const { billing, plans } = await settings();
+  if (!billing.enabled) return { enforced: false as const, writes: true, maxApiCalls: -1, planName: "", writeProblem: null as string | null };
+  const plan = await planFor(uid);
+  const p = plans[plan];
+  const max = Number(p?.limits?.maxApiCallsPerMonth);
+  return {
+    enforced: true as const,
+    writes: !!p?.features?.allowApiWrites,
+    maxApiCalls: Number.isFinite(max) ? max : -1,
+    planName: String(p?.name || plan),
+    writeProblem: featureProblem(plans, plan, "allowApiWrites")
+  };
+}
+
+/** Counts one API or assistant call this month (on the person's `ai_usage` row), or refuses it when the allowance is used up. */
+export async function countApiCall(uid: string, max: number): Promise<{ ok: boolean; used: number }> {
+  const db = getAdminDb();
+  const ref = db.collection(AI_USAGE).doc(`${uid}_${month()}`);
+  return db.runTransaction(async tx => {
+    const used = Number((await tx.get(ref)).data()?.apiCalls) || 0;
+    if (used >= max) return { ok: false, used };
+    tx.set(ref, { uid, month: month(), apiCalls: used + 1 }, { merge: true });
+    return { ok: true, used: used + 1 };
+  });
+}
+
 // ---------- PayPal (Frilensa's own account) ----------
 
 const ppEnv = () => process.env.FRILENSA_PAYPAL_ENV === "sandbox" ? "sandbox" : "live";

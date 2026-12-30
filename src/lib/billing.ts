@@ -188,7 +188,8 @@ export const FEATURE_NAMES: Record<FeatureKey, string> = {
   allowBankReconciliation: 'Bank statement import',
   allowCustomTaxRules: 'Your own taxes and fees',
   allowDirectSupportChat: 'Support chat',
-  allowExportPdf: 'PDF downloads'
+  allowExportPdf: 'PDF downloads',
+  allowApiWrites: 'Drafts and changes through the API and assistants'
 };
 
 /** Which plans include a feature, cheapest first. */

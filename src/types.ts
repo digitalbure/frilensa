@@ -46,6 +46,7 @@ export interface PlanLimits {
   maxBusinesses: number; // e.g. 1 for Free, 3 for Pro, 10 for Premium
   maxProjects: number; // -1 for unlimited
   maxAiScansPerMonth: number; // e.g. 5 for Free, 50 for Pro, 200 for Premium
+  maxApiCallsPerMonth: number; // API and assistant (MCP) calls a month; -1 for unlimited
 }
 
 export interface PlanFeatures {
@@ -58,6 +59,8 @@ export interface PlanFeatures {
   allowCustomTaxRules: boolean;
   allowDirectSupportChat: boolean;
   allowExportPdf: boolean;
+  /** Drafts, proposed changes and recorded payments through the API and assistants; without it a plan is read-only there. */
+  allowApiWrites: boolean;
 }
 
 export interface PlanFeatureConfig {

@@ -87,7 +87,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         maxServices: 5,
         maxBusinesses: 1,
         maxProjects: 2,
-        maxAiScansPerMonth: 5
+        maxAiScansPerMonth: 5,
+        maxApiCallsPerMonth: 100
       },
       features: {
         allowAiReceiptOcr: true,
@@ -98,7 +99,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowBankReconciliation: true,
         allowCustomTaxRules: false,
         allowDirectSupportChat: true,
-        allowExportPdf: true
+        allowExportPdf: true,
+        allowApiWrites: false
       }
     },
     pro: {
@@ -113,7 +115,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         maxServices: 30,
         maxBusinesses: 3,
         maxProjects: 20,
-        maxAiScansPerMonth: 50
+        maxAiScansPerMonth: 50,
+        maxApiCallsPerMonth: -1
       },
       features: {
         allowAiReceiptOcr: true,
@@ -124,7 +127,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowBankReconciliation: true,
         allowCustomTaxRules: true,
         allowDirectSupportChat: true,
-        allowExportPdf: true
+        allowExportPdf: true,
+        allowApiWrites: true
       }
     },
     premium: {
@@ -139,7 +143,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         maxServices: -1,
         maxBusinesses: 10,
         maxProjects: -1,
-        maxAiScansPerMonth: 200
+        maxAiScansPerMonth: 200,
+        maxApiCallsPerMonth: -1
       },
       features: {
         allowAiReceiptOcr: true,
@@ -150,7 +155,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowBankReconciliation: true,
         allowCustomTaxRules: true,
         allowDirectSupportChat: true,
-        allowExportPdf: true
+        allowExportPdf: true,
+        allowApiWrites: true
       }
     }
   }

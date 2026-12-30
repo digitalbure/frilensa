@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Copy, Trash2, Check } from 'lucide-react';
 import { listApiKeys, createApiKey, revokeApiKey, listOAuthConnections, removeOAuthConnection, type ApiKeyInfo, type OAuthConnection } from '../lib/api';
 import { appConfirm } from '../lib/appConfirm';
+import { useBilling, loadBilling, featureProblem, openUpgrade } from '../lib/billingClient';
+import { publishedPlatformConfig } from '../lib/platformConfig';
+import { DEFAULT_PLATFORM_CONFIG } from '../lib/platformConfigShared';
 
 /** Settings card: personal API keys for the Frilensa API and MCP server (AI assistants). */
 export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantExpensesChange }: { assistantExpenses?: 'direct' | 'approval'; onAssistantExpensesChange?: (v: 'direct' | 'approval') => void } = {}) {
@@ -21,7 +24,14 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
     listApiKeys().then(setKeys).catch(err => setError(err.message));
     listOAuthConnections().then(setConnections).catch(() => setConnections([]));
   };
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); loadBilling(); }, []);
+
+  // Once paid plans are on, a plan without API writes can only read through keys and assistants (the server enforces it).
+  const billingState = useBilling();
+  const plans = (publishedPlatformConfig() || DEFAULT_PLATFORM_CONFIG).plans;
+  const readOnlyPlan = !!billingState?.billing.enabled && !!featureProblem(plans, billingState.plan, 'allowApiWrites');
+  const monthlyCalls = readOnlyPlan ? plans[billingState!.plan]?.limits.maxApiCallsPerMonth : -1;
+  useEffect(() => { if (readOnlyPlan) setAccess('read'); }, [readOnlyPlan]);
 
   const copy = async (text: string, label: string) => {
     try {
@@ -86,6 +96,13 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
         </div>
       </div>
 
+      {readOnlyPlan && (
+        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-snug" data-testid="api-readonly-note">
+          Your plan can read your data through keys and assistants{monthlyCalls >= 0 ? `, up to ${monthlyCalls} calls a month` : ''}. Drafts, proposed changes and recorded payments need a paid plan.{' '}
+          <button type="button" className="font-bold underline" onClick={() => openUpgrade('Drafts and changes through the API and assistants need a paid plan.')}>See plans</button>
+        </div>
+      )}
+
       {onAssistantExpensesChange && (
         <label className="flex items-start gap-2 text-xs text-zinc-700 cursor-pointer" data-testid="assistant-expenses">
           <input type="checkbox" className="mt-0.5" checked={assistantExpenses === 'approval'} onChange={e => onAssistantExpensesChange(e.target.checked ? 'approval' : 'direct')} />
@@ -120,11 +137,11 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
           onChange={e => setAccess(e.target.value as 'draft' | 'read' | 'bookkeeping' | 'payments' | 'full')}
           className="bg-white border border-zinc-200 rounded-lg py-1.5 px-2 text-xs text-zinc-800"
         >
-          <option value="draft">Read and create drafts</option>
+          <option value="draft" disabled={readOnlyPlan}>Read and create drafts</option>
           <option value="read">Read only</option>
-          <option value="bookkeeping">Read, drafts and propose changes to the books</option>
-          <option value="payments">Read, drafts and record payments</option>
-          <option value="full">Everything above</option>
+          <option value="bookkeeping" disabled={readOnlyPlan}>Read, drafts and propose changes to the books</option>
+          <option value="payments" disabled={readOnlyPlan}>Read, drafts and record payments</option>
+          <option value="full" disabled={readOnlyPlan}>Everything above</option>
         </select>
         <button type="button" onClick={handleCreate} disabled={busy} className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold text-xs disabled:opacity-60 cursor-pointer">
           {busy ? 'Creating…' : 'Create key'}
