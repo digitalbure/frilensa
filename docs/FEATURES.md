@@ -30,6 +30,7 @@ Status as of v3.7.0 (October 2026). Each feature is marked by whether it actuall
 - ✅ "View online" links, share links and PDF QR codes open a public page for that one document (`/?doc=…`): view, download the PDF, accept a quote or report a payment. *(3.1.0)*
 - ✅ Retainers and recurring invoices: auto-generate retainers are invoiced every morning on their due date; optionally emailed to the client. *(3.4.0)*
 - ✅ Overdue reminders (3, 10 and 21 days after the due date), switched on in Settings. *(3.4.0)*
+- ✅ Send a reminder by hand (Home → Who owes you, or an open invoice → Remind): email from Frilensa, WhatsApp, SMS, share or copy; one emailed reminder a day per invoice. *(4.94.0)*
 
 ### Clients (CRM)
 - ✅ Client directory (table/grid), TIN, currency, contacts, subscriptions, outstanding-balance filter.

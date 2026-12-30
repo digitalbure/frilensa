@@ -766,6 +766,32 @@ try {
     assert.equal(emails.filter(e => e.to === 'payer@client.fj').length, before);
     assert.equal((await get(`consultants/${B.uid}`)).documents.length, 3);
   });
+  const sendReminderTo = (who, documentId) => fetch(`${API}/api/automation/send-reminder`, { method: 'POST', headers: auth(who), body: JSON.stringify({ documentId }) });
+  await check('send reminder by hand: needs sign-in, an invoice of your own, and respects the daily cooldown', async () => {
+    assert.equal((await fetch(`${API}/api/automation/send-reminder`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+    assert.equal((await sendReminderTo(B, '')).status, 400);
+    const other = await j(await sendReminderTo(A, 'late2'));
+    assert.equal(other.status, 409); assert.match(other.body.error, /not found/, "Alice can't send a reminder for Bob's invoice");
+    const tooSoon = await j(await sendReminderTo(B, 'late1'));
+    assert.equal(tooSoon.status, 409); assert.match(tooSoon.body.error, /less than 24 hours/, 'the daily job just reminded this one');
+  });
+  await check('send reminder by hand: emails the client, records it, and then waits a day', async () => {
+    const ws = await get(`consultants/${B.uid}`);
+    const late2 = ws.documents.find(d => d.id === 'late2');
+    late2.remindersSent = late2.remindersSent.map(r => ({ ...r, sentAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }));
+    await put(`consultants/${B.uid}`, ws);
+    const before = emails.filter(e => e.to === 'payer@client.fj').length;
+    const r = await j(await sendReminderTo(B, 'late2'));
+    assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.to, 'payer@client.fj'); assert.equal(r.body.level, 2);
+    await emailTo('payer@client.fj', /Second reminder: invoice INV-2026-2002/);
+    await new Promise(x => setTimeout(x, 300));
+    assert.equal(emails.filter(e => e.to === 'payer@client.fj').length, before + 1, 'exactly one email went out');
+    const after = (await get(`consultants/${B.uid}`)).documents.find(d => d.id === 'late2');
+    assert.equal(after.remindersSent.length, 2); assert.equal(after.remindersSent[1].by, 'owner'); assert.equal(after.remindersSent[1].level, 2);
+    const again = await j(await sendReminderTo(B, 'late2'));
+    assert.equal(again.status, 409); assert.match(again.body.error, /less than 24 hours/);
+    assert.equal(emails.filter(e => e.to === 'payer@client.fj').length, before + 1, 'the refused one sent nothing');
+  });
   await check('automation status needs sign-in and shows the last run', async () => {
     assert.equal((await fetch(`${API}/api/automation/status`)).status, 401);
     const r = await j(await fetch(`${API}/api/automation/status`, { headers: auth(B) }));

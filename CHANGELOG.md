@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.94.0] - 2026-12-30
+
+### Added
+- Send a reminder yourself, any time an invoice is overdue. On Home (Who owes you) and on an open invoice there is now a Remind button. It shows the message ready to go and lets you send it by email from Frilensa, open it in WhatsApp or SMS, share it through any app on your phone, or copy it. Nothing is sent unless you press a button; the email goes only to the client on that invoice, uses the same friendly, firm or final wording as the automatic reminders, and is recorded on the invoice so the automatic reminders don't repeat it. An invoice gets at most one emailed reminder a day, however it was sent.
+
 ## [4.93.2] - 2026-12-30
 
 ### Changed

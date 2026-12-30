@@ -18,7 +18,7 @@ import {
   Trash2, X, Share2, Printer, CheckCircle2, RefreshCw, Layers, Sparkles, AlertCircle,
   Waves, Briefcase, Building2, ShieldCheck, Clock, ChevronDown, ChevronUp, Play, Pause,
   TrendingUp, Send, Copy, FileCheck, Sliders, CalendarClock, ArrowUpRight, Globe, QrCode, ExternalLink, Zap,
-  Ban, AlertTriangle, Edit3, MessageSquare, ToggleLeft, ToggleRight, RotateCcw, Calculator, Download, Mail, Paperclip
+  Ban, AlertTriangle, Edit3, MessageSquare, ToggleLeft, ToggleRight, RotateCcw, Calculator, Download, Mail, Paperclip, Bell
 } from 'lucide-react';
 import { CRMData, CRMDocument, Client, ProductService, DocumentItem, Business, RecurringInvoice, TaxConfig, FeeConfig, AppliedChargeItem, PlanTier, Transaction, PaymentAttachment } from '../types';
 import DateInput from './DateInput';
@@ -43,6 +43,8 @@ import InvoicePaymentsModal from './InvoicePaymentsModal';
 import ExchangeRateCalculatorModal from './ExchangeRateCalculatorModal';
 import PdfExportModal from './PdfExportModal';
 import EmailDocumentModal from './EmailDocumentModal';
+import ReminderModal from './ReminderModal';
+import { owedInvoices } from '../lib/chase';
 import PaymentAttachmentWidget from './PaymentAttachmentWidget';
 import { downloadDocumentPdf, numberLabel } from '../lib/pdfGenerator';
 import { docVatCode, conditionVatCode, isVatCode, suggestCode, docCodeChangeEntries, LOCAL_SALE_HINT, VAT_CODE_LABEL, VAT_CODE_HINT, MISSED_LABEL, MISSED_HINT, markVatMissed, type VatCode } from '../lib/vatCodes';
@@ -214,6 +216,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
   const [managePaymentsId, setManagePaymentsId] = useState<string | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<CRMDocument | null>(null);
   const [emailModalDoc, setEmailModalDoc] = useState<CRMDocument | null>(null);
+  const [reminderDocId, setReminderDocId] = useState<string | null>(null);
   const [showFxCalculator, setShowFxCalculator] = useState<boolean>(false);
 
   const activeBusiness = data.businesses.find(b => b.id === data.activeBusinessId) || data.businesses[0];
@@ -3253,6 +3256,16 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                     <Mail className="w-3.5 h-3.5" />
                     <span>Email</span>
                   </button>
+                  {selectedDoc.type === 'invoice' && (selectedDoc.status === 'sent' || selectedDoc.status === 'partial') && (
+                    <button
+                      onClick={() => setReminderDocId(selectedDoc.id)}
+                      title="Send a reminder"
+                      className="flex items-center gap-1 border border-slate-300 bg-white text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-95"
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>Remind</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => handleOpenPdfModal(selectedDoc)}
                     title="Download PDF"
@@ -4323,6 +4336,12 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
           onOpenEmailModal={() => setEmailModalDoc(pdfModalDoc)}
         />
       )}
+
+      {reminderDocId && (() => {
+        const o = owedInvoices(data, new Date().toISOString().slice(0, 10), null as any).find(x => x.doc.id === reminderDocId);
+        return o ? <ReminderModal owed={o} client={data.clients.find(c => c.id === o.doc.clientId)} businessName={data.businesses.find(b => b.id === o.doc.businessId)?.name || activeBusiness?.name || 'us'} onClose={() => setReminderDocId(null)}
+          onReminderSent={doc => { onUpdateData({ ...data, documents: data.documents.map(d => d.id === doc.id ? doc : d) }); if (selectedDoc?.id === doc.id) setSelectedDoc(doc); }} /> : null;
+      })()}
 
       {/* Transactional Email Dispatch Modal */}
       {emailModalDoc && (

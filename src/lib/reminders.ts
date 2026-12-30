@@ -71,6 +71,33 @@ export function planReminders(data: CRMData, today: string): PlannedReminder[] {
   return plans;
 }
 
+/** A reminder is not sent again within this many hours, however it was triggered (automatic or by hand). */
+export const REMINDER_COOLDOWN_HOURS = 24;
+
+/**
+ * One reminder the owner asked for by hand on one invoice. Unlike the daily job it can go to a client who already got the
+ * stage's reminder (after the cooldown), but never for an invoice that is not overdue, is paid, or has no valid client email.
+ * The stage is the one the invoice has reached (the gentle one at first), so the tone matches the automatic reminders.
+ */
+export function planManualReminder(data: CRMData, documentId: string, now: Date): { plan: PlannedReminder } | { error: string } {
+  const doc = (data.documents || []).find(d => d.id === documentId);
+  if (!doc || doc.type !== 'invoice') return { error: 'Invoice not found.' };
+  if (doc.status !== 'sent' && doc.status !== 'partial') return { error: 'Only a sent invoice with money still owed can get a reminder.' };
+  const today = now.toISOString().slice(0, 10);
+  const daysOverdue = doc.dueDate ? daysBetween(doc.dueDate.slice(0, 10), today) : 0;
+  if (daysOverdue < 1) return { error: 'This invoice is not overdue yet.' };
+  const balance = balanceDue(doc);
+  if (balance <= 0) return { error: 'Nothing is owed on this invoice.' };
+  const client = data.clients.find(c => c.id === doc.clientId);
+  if (!client?.email || !EMAIL_RE.test(client.email.trim())) return { error: 'Add a valid email address to this client first. You can still send the reminder by WhatsApp or SMS.' };
+  const last = [...(doc.remindersSent || [])].sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0];
+  if (last && now.getTime() - Date.parse(last.sentAt) < REMINDER_COOLDOWN_HOURS * 3_600_000) {
+    return { error: `A reminder already went to ${last.to} less than ${REMINDER_COOLDOWN_HOURS} hours ago. Try again tomorrow.` };
+  }
+  const stage = [...REMINDER_STAGES].reverse().find(s => daysOverdue >= s.daysOverdue) || REMINDER_STAGES[0];
+  return { plan: { document: doc, client, business: data.businesses.find(b => b.id === doc.businessId), stage, daysOverdue, balance } };
+}
+
 function money(currency: string, value: number) {
   return `${currency} $${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

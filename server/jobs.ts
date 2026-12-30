@@ -15,9 +15,9 @@ import express, { type Response } from "express";
 import { getAdminDb, isEmail, requireUser, rateLimit, type AuthedRequest } from "./security";
 import { sendDocumentEmail, sendgridConfigured } from "./documentEmail";
 import { appUrl, businessEmailBrand, render } from "./notify";
-import { sendEmail, emailConfigured, emailFrom, emailFromName } from "../src/lib/transactionalEmailServer";
+import { sendEmail, emailConfigured, emailFrom, emailFromName, explainEmailError } from "../src/lib/transactionalEmailServer";
 import { runDueRetainers, todayIn } from "../src/lib/retainers";
-import { planReminders, reminderMessage, type PlannedReminder } from "../src/lib/reminders";
+import { planManualReminder, planReminders, reminderMessage, type PlannedReminder } from "../src/lib/reminders";
 import { toData, loadWorkspace, writeWorkspace, readWorkspace } from "./workspace";
 import { buildFlatDocumentRow, flatDocumentId, sanitizeForFirestore } from "../src/lib/flatDocuments";
 import type { CRMData, CRMDocument } from "../src/types";
@@ -77,7 +77,7 @@ async function generateRetainerInvoices(uid: string, today: string) {
 }
 
 /** Applies small per-document changes (email history, reminders sent) to the workspace and flat copies. */
-async function patchDocuments(uid: string, patches: Map<string, (doc: any) => Record<string, any>>) {
+export async function patchDocuments(uid: string, patches: Map<string, (doc: any) => Record<string, any>>) {
   if (patches.size === 0) return;
   const db = getAdminDb();
   await db.runTransaction(async tx => {
@@ -104,7 +104,7 @@ async function patchDocuments(uid: string, patches: Map<string, (doc: any) => Re
   });
 }
 
-async function sendReminder(plan: PlannedReminder, consultantEmail: string, ccMe: boolean) {
+export async function sendReminder(plan: PlannedReminder, consultantEmail: string, ccMe: boolean) {
   if (!emailConfigured()) return { success: false, error: "Email isn't set up on the server." };
   const msg = reminderMessage(plan);
   const business = plan.business;
@@ -286,6 +286,34 @@ export function createAutomationRouter() {
     try {
       const result = await runAutomationFor(req.user!.uid, "manual");
       res.json({ lastRun: result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /api/automation/send-reminder { documentId }: the owner's own "Send reminder" press on one overdue invoice. It works from the
+  // stored workspace (never from what the browser sends), emails only the client on that invoice, records the reminder like the
+  // automatic ones (so the daily job doesn't send the same stage again) and refuses a second one within the cooldown.
+  router.post("/send-reminder", rateLimit({ name: "send-reminder", max: 30, windowMs: 60 * 60_000 }), async (req: AuthedRequest, res, next) => {
+    try {
+      const uid = req.user!.uid;
+      const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.slice(0, 200) : "";
+      if (!documentId) return res.status(400).json({ error: "Choose an invoice." });
+      if (!(await moduleSettings()).documentEmails.enabled) return res.status(503).json({ error: "Emailing is switched off by Frilensa right now. Use WhatsApp or SMS instead.", moduleOff: true });
+      if (!emailConfigured()) return res.status(503).json({ error: "Email delivery isn't set up yet. Use WhatsApp or SMS instead." });
+      const ws = await readWorkspace(uid);
+      if (!ws) return res.status(404).json({ error: "No workspace found." });
+      const data = toData(ws.raw);
+      const planned = planManualReminder(data, documentId, new Date());
+      if ("error" in planned) return res.status(409).json({ error: planned.error });
+      const { plan } = planned;
+      const consultantEmail = ws.raw.consultantEmail || data.userProfile.email || "";
+      const sent = await sendReminder(plan, consultantEmail, Boolean(data.userProfile.automation?.ccMeOnReminders));
+      if (!sent.success) return res.status(502).json({ error: `Couldn't send the email. ${explainEmailError(sent.error, emailFrom("invoices@frilensa.com"))}` });
+      const to = plan.client.email.trim();
+      const sentAt = new Date().toISOString();
+      await patchDocuments(uid, new Map([[plan.document.id, (d: any) => ({ remindersSent: [...(d.remindersSent || []), { level: plan.stage.level, sentAt, to, by: "owner" }] })]]));
+      res.json({ ok: true, to, level: plan.stage.level, sentAt, subject: reminderMessage(plan).subject });
     } catch (err) {
       next(err);
     }

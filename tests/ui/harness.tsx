@@ -22,6 +22,7 @@ import AccountsView from '../../src/components/AccountsView';
 import ServicesView from '../../src/components/ServicesView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import BudgetsCard from '../../src/components/BudgetsCard';
+import WhoOwesCard from '../../src/components/WhoOwesCard';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
@@ -84,6 +85,18 @@ if (scene === 'books-health') {
       return null;
     }
     return <BudgetsCard data={d} today="2026-12-14" onUpdateData={set} />;
+  }}</Stateful>);
+} else if (scene === 'reminder') {
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.clients = [{ id: 'c1', name: 'Big Pictures', email: 'pay@bigpictures.example', phone: '9991234' }];
+      b.documents = [{ id: 'o1', type: 'invoice', status: 'sent', businessId: 'b1', clientId: 'c1', documentNumber: 'INV-OWED', issueDate: '2026-11-01', dueDate: '2026-11-20', currency: 'FJD', items: [], subtotal: 500, vatAmount: 0, total: 500 }];
+      set(b);
+      return null;
+    }
+    return <WhoOwesCard data={d} onUpdateData={set} />;
   }}</Stateful>);
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
