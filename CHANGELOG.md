@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.95.2] - 2026-12-30
+
+### Fixed
+- Behind-the-scenes safety updates; nothing changes in how you use Frilensa.
+
+### Security
+- Updated outside software to the latest compatible fixes (this clears four known weaknesses, including one in the web-socket library).
+- The server now checks you are signed in before it reads large uploads on the assistant, bookkeeping, project and email routes, so an anonymous visitor can no longer make it read a 25 MB request.
+
 ## [4.95.0] - 2026-12-30
 
 ### Added
