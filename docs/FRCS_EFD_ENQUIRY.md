@@ -27,8 +27,16 @@ I have read the VMS Frequently Asked Questions on your website. I would be grate
 7. What is the process, cost and typical timeline for a software developer to be accredited, and how do we register for the accreditation sandbox and receive the technical specification?
 8. Does accreditation apply to a web application that sends invoice data to an SDC service, as opposed to a POS device?
 
-**D. Confirming the basics**
-9. Please confirm the current standard VAT rate in Fiji and the effective date of any change.
+**D. Checking receipts our users receive from suppliers**
+Many of our users are small businesses that claim input VAT on purchases. Receipts from VMS-connected shops carry a QR code that opens the verification page at vms.frcs.org.fj ("Invoice is verified"). We would like to help users check a supplier's receipt and keep the proof with the expense, and we want to do it in a way FRCS is comfortable with.
+10. Is the QR verification link intended for use by the public and by software? We understand its content to be the fiscal proof fields (the SDC and requester identifiers, the two counters, the total amount, the SDC time and the signature) and that the seller's TIN, name, address and the invoice items are shown only on the verification page. Please correct us if that is wrong.
+11. May a business's software read those proof fields from the QR on the user's own device, for example to flag the same fiscal invoice being entered twice and to compare the total and date with what the user typed? We would not alter or resend anything.
+12. Is there an official, documented way for accredited or registered software to look up an invoice from its verification link or its fiscal number (an API, with terms of use and rate limits), so that we can show the seller's TIN and the VAT on the invoice? If not, please tell us whether you would prefer that we do not fetch the verification page automatically, in which case we will only store the link for the user to open.
+13. Is there a public certificate or documented method for checking the signature in the QR, so that software can tell a genuine fiscal invoice from a made-up one?
+14. Is the seller's TIN on the verification page public information that a buyer's software may store with the expense?
+
+**E. Confirming the basics**
+15. Please confirm the current standard VAT rate in Fiji and the effective date of any change.
 
 Until we hear from you, we are telling Frilensa users in the listed industries to check with FRCS or their accountant, and that invoices created in Frilensa are not fiscal invoices.
 
