@@ -523,7 +523,7 @@ export default function DashboardView({ data, onUpdateData, onNavigateToTab, onM
       {show('inbox') && <InboxPanel data={data} onUpdateData={onUpdateData} onNavigateToTab={onNavigateToTab} />}
 
       {/* Who owes you, with WhatsApp and SMS reminders */}
-      {show('whoOwes') && <WhoOwesCard data={data} onOpenInvoice={docId => onNavigateToTab?.('billing', docId)} />}
+      {show('whoOwes') && <WhoOwesCard data={data} onUpdateData={onUpdateData} onOpenInvoice={docId => onNavigateToTab?.('billing', docId)} />}
 
       {/* Cash and card sales without an invoice */}
       {show('takings') && <TakingsCard data={data} onUpdateData={onUpdateData} />}

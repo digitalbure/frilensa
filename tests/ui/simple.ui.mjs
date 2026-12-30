@@ -148,6 +148,23 @@ await check('Budgets: set one for a category, see spent against it, a warning ne
   d = await page.evaluate(() => window.__data);
   assert.equal(d.budgets.length, 0); assert.equal(d.expenses.length, 1);
 });
+await check('Remind: WhatsApp, SMS and copy are ready with the message; email only sends when pressed and is recorded', async page => {
+  await page.route('**/api/automation/send-reminder', r => r.fulfill({ json: { ok: true, to: 'pay@bigpictures.example', level: 2, sentAt: '2026-12-30T10:00:00.000Z', subject: 'Second reminder' } }));
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=reminder');
+  await page.getByRole('button', { name: 'Send reminder for INV-OWED' }).click();
+  const modal = page.getByTestId('reminder-modal');
+  await modal.waitFor();
+  const text = await modal.locator('textarea').inputValue();
+  assert.match(text, /INV-OWED/); assert.match(text, /500\.00/);
+  const wa = await modal.getByRole('link', { name: 'WhatsApp' }).getAttribute('href');
+  assert.ok(wa.startsWith('https://wa.me/6799991234?text='), wa);
+  assert.ok((await modal.getByRole('link', { name: 'SMS' }).getAttribute('href')).startsWith('sms:+6799991234'));
+  assert.equal(await page.evaluate(() => window.__data.documents[0].remindersSent), undefined, 'nothing recorded before pressing Email');
+  await modal.getByRole('button', { name: /Email a reminder to pay@bigpictures.example/ }).click();
+  await modal.getByText('Reminder emailed to pay@bigpictures.example.').waitFor();
+  const d = await page.evaluate(() => window.__data.documents[0].remindersSent);
+  assert.equal(d.length, 1); assert.equal(d[0].by, 'owner'); assert.equal(d[0].level, 2);
+});
 await check('A client can decline a quote: the reason is optional and nothing happens until the second press', async page => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=decline');
   await page.getByTestId('decline-quote').click();

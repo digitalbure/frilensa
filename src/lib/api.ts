@@ -285,6 +285,11 @@ export async function runAutomationNow(): Promise<AutomationRun> {
   return (await readJson(await fetch('/api/automation/run-now', { method: 'POST' }))).lastRun;
 }
 
+/** The owner's own "Send reminder" press: emails the client on one overdue invoice. */
+export async function sendInvoiceReminder(documentId: string): Promise<{ ok: true; to: string; level: number; sentAt: string; subject: string }> {
+  return readJson(await fetch('/api/automation/send-reminder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId }) }));
+}
+
 // ---------- API keys (public API and MCP server) ----------
 
 export interface ApiKeyInfo {

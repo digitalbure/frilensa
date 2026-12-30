@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { HandCoins, MessageCircle, MessageSquareText } from 'lucide-react';
-import type { CRMData } from '../types';
+import { Bell, HandCoins, MessageCircle, MessageSquareText } from 'lucide-react';
+import type { CRMData, CRMDocument } from '../types';
+import ReminderModal from './ReminderModal';
 import { chaseMessage, owedInvoices, phoneDigits, smsLink, whatsappLink } from '../lib/chase';
 import { trackAction } from '../lib/analytics';
 
@@ -9,8 +10,9 @@ import { trackAction } from '../lib/analytics';
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function WhoOwesCard({ data, onOpenInvoice }: { data: CRMData; onOpenInvoice?: (docId: string) => void }) {
+export default function WhoOwesCard({ data, onOpenInvoice, onUpdateData }: { data: CRMData; onOpenInvoice?: (docId: string) => void; onUpdateData?: (d: CRMData) => void }) {
   const [showAll, setShowAll] = useState(false);
+  const [remindId, setRemindId] = useState<string | null>(null);
   const now = today();
   const owed = useMemo(() => owedInvoices(data, now), [data, now]);
   if (!owed.length) return null;
@@ -47,6 +49,8 @@ export default function WhoOwesCard({ data, onOpenInvoice }: { data: CRMData; on
                 <a href={smsLink(phone, text)} onClick={() => trackAction('chase_sms')}
                   aria-label={`SMS reminder to ${o.clientName}`} title={phone ? `SMS ${o.clientName}` : 'SMS (choose who to send it to)'}
                   className="text-[11px] font-bold border border-slate-300 text-slate-700 rounded-lg px-2 py-1 flex items-center gap-1"><MessageSquareText className="w-3 h-3" /> SMS</a>
+                <button type="button" onClick={() => setRemindId(o.doc.id)} aria-label={`Send reminder for ${o.doc.documentNumber}`}
+                  className="text-[11px] font-bold border border-slate-300 text-slate-700 rounded-lg px-2 py-1 flex items-center gap-1"><Bell className="w-3 h-3" /> Remind</button>
               </div>
             </div>
           );
@@ -54,6 +58,11 @@ export default function WhoOwesCard({ data, onOpenInvoice }: { data: CRMData; on
       </div>
       {owed.length > 4 && <button type="button" onClick={() => setShowAll(!showAll)} className="text-[11px] font-bold text-sky-700">{showAll ? 'Show fewer' : `Show all ${owed.length}`}</button>}
       {owed.some(o => !phoneDigits(o.phone)) && <p className="text-[10px] text-slate-400">Add a phone number to a client to send the reminder straight to them.</p>}
+      {remindId && (() => {
+        const o = owed.find(x => x.doc.id === remindId);
+        return o ? <ReminderModal owed={o} client={data.clients.find(c => c.id === o.doc.clientId)} businessName={businessName} onClose={() => setRemindId(null)}
+          onReminderSent={(doc: CRMDocument) => onUpdateData?.({ ...data, documents: data.documents.map(d => d.id === doc.id ? doc : d) })} /> : null;
+      })()}
     </section>
   );
 }

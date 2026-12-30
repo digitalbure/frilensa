@@ -634,7 +634,7 @@ export interface CRMDocument {
   isDeposit?: boolean; // A deposit invoice for that quote (the final invoice subtracts it)
   receiptId?: string; // On a paid invoice: the receipt issued for it
   paymentLog?: PaymentAuditEntry[]; // edits and removals of its payments, oldest first
-  remindersSent?: { level: 1 | 2 | 3; sentAt: string; to: string }[]; // Overdue reminders already emailed
+  remindersSent?: { level: 1 | 2 | 3; sentAt: string; to: string; by?: 'owner' }[]; // Overdue reminders already emailed
   updatedAt?: string; // Last edit timestamp
   // Random token for the public "view online" link (/?doc=<token>); see lib/documentLinks.ts
   shareToken?: string;
