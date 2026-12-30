@@ -14,6 +14,19 @@ assert.equal(EXPENSE_CATEGORIES.length, 14); assert.equal(EXPENSE_CATEGORIES[0],
 assert.equal(PAYMENT_METHODS.length, 10); assert.equal(PAYMENT_METHODS[0].value, 'Vodafone M-PAiSA'); assert.ok(PAYMENT_METHODS.some(m => m.value === 'Digicel MyCash'));
 assert.equal(EXPENSE_CATEGORIES, FIJI_PACK.expenseCategories, 'forms and the pack share one list');
 
+// The rules moved into the pack answer exactly as before
+import { computeVatReturn, vatPeriod } from "../src/lib/vatReturn";
+import { annualTax, payeFor, DEFAULT_PAYROLL, employerFnpfRate, cleanPayroll } from "../src/lib/payroll";
+assert.equal(FIJI_PACK.payroll.annualTax(60_000), 5_600, 'tax on 60,000: 18% of 20,000 (3,600) + 20% of 10,000 (2,000)');
+assert.equal(annualTax(60_000), 5_600); assert.equal(annualTax(20_000), 0); assert.equal(annualTax(60_000, 'non_resident'), 12_000);
+assert.equal(DEFAULT_PAYROLL, FIJI_PACK.payroll.defaults); assert.equal(DEFAULT_PAYROLL.fnpfEmployee, 8); assert.equal(DEFAULT_PAYROLL.secondaryRate, 20);
+assert.equal(employerFnpfRate(DEFAULT_PAYROLL, '2026-06-01'), 10); assert.equal(employerFnpfRate(DEFAULT_PAYROLL, '2026-09-01'), 8);
+assert.deepEqual(cleanPayroll(null), DEFAULT_PAYROLL);
+assert.equal(payeFor({ taxCode: 'S', residency: 'resident', frequency: 'monthly', payDate: '2026-12-15', normalPay: 1000, extraPay: 0 }, { normal: 0, extra: 0, paye: 0 }), 200, 'code S is a flat 20%');
+assert.deepEqual(vatPeriod('this_quarter', '2026-12-14'), { from: '2026-10-01', to: '2026-12-31' });
+assert.deepEqual(FIJI_PACK.tax.period('last_year', '2026-12-14'), { from: '2025-01-01', to: '2025-12-31' });
+assert.equal(computeVatReturn({ documents: [], expenses: [], transactions: [], clients: [], businesses: [], userProfile: { defaultCurrency: 'FJD' } } as any, { from: '2026-01-01', to: '2026-12-31' }).netVat, 0);
+
 // Choosing a pack
 assert.equal(packFor('fj'), FIJI_PACK); assert.equal(packFor('WS'), FIJI_PACK, 'no Samoa pack yet: Fiji'); assert.equal(packFor(undefined), FIJI_PACK); assert.equal(activePack(), FIJI_PACK);
 for (const [code, p] of Object.entries(COUNTRY_PACKS)) {
@@ -25,7 +38,7 @@ for (const [code, p] of Object.entries(COUNTRY_PACKS)) {
 const bad: string[] = [];
 const walk = (dir: string) => { for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
   const p = path.join(dir, f.name);
-  if (f.isDirectory()) { if (!['node_modules', 'help', 'data'].includes(f.name)) walk(p); continue; }
+  if (f.isDirectory()) { if (!['node_modules', 'help', 'data', 'packs'].includes(f.name)) walk(p); continue; }
   if (!/\.(ts|tsx)$/.test(f.name) || f.name === 'countryPack.ts') continue;
   const s = fs.readFileSync(p, 'utf8');
   if (/(\|\||\?\?) ?['"]FJD['"]|(\|\||\?\?) 12\.5(?!\d)|['"]Pacific\/Fiji['"]/.test(s)) bad.push(p);

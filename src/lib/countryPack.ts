@@ -1,3 +1,6 @@
+import { computeVatReturn as fijiComputeVatReturn, vatPeriod as fijiVatPeriod } from './packs/fiji/vatReturn';
+import { FIJI_PAYROLL_DEFAULTS, cleanFijiPayroll, fijiEmployerFnpfRate, fijiAnnualTax, fijiPaye, FIJI_RESIDENT_BANDS, FIJI_NON_RESIDENT_BANDS, type PayrollSettings, type PayeInput } from './packs/fiji/payroll';
+
 // Country packs: everything that is true because the business is in one country (money, tax, the tax office, payment
 // methods, payroll schemes, the calendar) lives in one pack, so another Pacific version is a new pack, not a search
 // through the code. Frilensa ships one pack, Fiji, and every place that used to say "FJD", "12.5", "Pacific/Fiji" or
@@ -21,10 +24,20 @@ export interface CountryPack {
     authorityName: string;
     idLabel: string;            // what a business's tax number is called
     documentTitle: string;      // wording on a tax invoice
+    computeReturn: typeof fijiComputeVatReturn; // the tax return's figures for a period (Fiji: the VAT return)
+    period: typeof fijiVatPeriod;               // the usual return periods (month, quarter, half, year)
   };
   paymentMethods: readonly PaymentMethodChoice[];
   expenseCategories: readonly string[];
-  payroll: { pension: string; incomeTax: string }; // names of the pension fund and income tax withheld from pay
+  payroll: {
+    pension: string; incomeTax: string;           // names of the pension fund and income tax withheld from pay
+    defaults: PayrollSettings;                    // pension and secondary-income rates a new platform config starts with
+    clean: (raw: unknown) => PayrollSettings;     // cleans rates an admin saved
+    employerPensionRate: (s: PayrollSettings, payDate: string) => number;
+    annualTax: (income: number, residency?: 'resident' | 'non_resident') => number;
+    incomeTaxBands: { resident: { upTo: number; rate: number }[]; nonResident: { upTo: number; rate: number }[] };
+    paye: (p: PayeInput, ytd: { normal: number; extra: number; paye: number }, settings: PayrollSettings) => number; // income tax withheld from one pay
+  };
   yearStart: { month: number; day: number };       // the tax year's first day (1 Jan = month 1, day 1)
 }
 
@@ -48,10 +61,15 @@ const FIJI_PAYMENT_METHODS: readonly PaymentMethodChoice[] = [
 
 export const FIJI_PACK: CountryPack = {
   code: 'FJ', name: 'Fiji', currency: 'FJD', currencyName: 'Fijian dollar', timeZone: 'Pacific/Fiji', phoneCode: '679',
-  tax: { name: 'VAT', defaultRate: 12.5, authority: 'FRCS', authorityName: 'Fiji Revenue and Customs Service', idLabel: 'TIN', documentTitle: 'Tax Invoice' },
+  tax: { name: 'VAT', defaultRate: 12.5, authority: 'FRCS', authorityName: 'Fiji Revenue and Customs Service', idLabel: 'TIN', documentTitle: 'Tax Invoice',
+    // Wrapped, not referenced directly, so the pack can load before the modules the VAT return uses finish loading.
+    computeReturn: (data, opts) => fijiComputeVatReturn(data, opts), period: (kind, today) => fijiVatPeriod(kind, today) },
   paymentMethods: FIJI_PAYMENT_METHODS,
   expenseCategories: FIJI_CATEGORIES,
-  payroll: { pension: 'FNPF', incomeTax: 'PAYE' },
+  payroll: {
+    pension: 'FNPF', incomeTax: 'PAYE', defaults: FIJI_PAYROLL_DEFAULTS, clean: raw => cleanFijiPayroll(raw), employerPensionRate: (s, d) => fijiEmployerFnpfRate(s, d),
+    annualTax: (i, r) => fijiAnnualTax(i, r), incomeTaxBands: { resident: FIJI_RESIDENT_BANDS, nonResident: FIJI_NON_RESIDENT_BANDS }, paye: (p, y, s) => fijiPaye(p, y, s)
+  },
   yearStart: { month: 1, day: 1 }
 };
 
