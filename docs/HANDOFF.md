@@ -1,6 +1,9 @@
-# Handoff: country pack, step 15 (PR #30, v4.93.1)
+# Handoff: country pack, steps 15 and 16 (v4.93.1 merged, v4.93.2 this PR)
 
 Written from the code on branch `claude/step15-pack-tax-rules` (base `main` at 4.93.0). Anything I could not confirm is marked "unverified".
+
+## Step 16 (this PR, v4.93.2): withholding tax
+Fiji's provisional tax, non-resident tax, treaty table, certificate-of-exemption check, due date and the platform settings moved to `src/lib/packs/fiji/withholding.ts`, behind `withholding` in `countryPack.ts`. `src/lib/withholding.ts` keeps records, yearly totals and summaries and re-exports the rules. Every non-comment line of the moved code exists in the old file (checked by script, after renaming). Unit tests and build pass. The 13 Dec export has no contractors, contractor payments or client-withheld tax, so the figures snapshot does NOT exercise this step: only `tests/withholding.test.ts` and new pack assertions do (unverified on real contractor data).
 
 ## Goal
 Make Frilensa able to run for another country later without forking the app. Step 14 (4.93.0) moved currency, VAT rate, time zone, categories and payment-method words into `src/lib/countryPack.ts`. Step 15 (this PR) moves Fiji's VAT return and pay rules (PAYE, FNPF) behind the same pack. The aim for this step is zero change to any figure.
@@ -31,7 +34,7 @@ Make Frilensa able to run for another country later without forking the app. Ste
 
 ## What is left, in order
 1. Wait for CI on PR #30, then the owner reviews and merges (I was told not to merge).
-2. Move the withholding-tax formulas (`src/lib/withholding.ts`, contractors and non-resident rates) behind the pack.
+2. (Done in step 16.)
 3. Move Fiji wording in screens, emails and PDFs (FRCS, TIN, "Tax Invoice", PAYE, FNPF text) into the pack.
 4. Add a second, fake pack in tests to prove nothing else still assumes Fiji (including the import-time snapshots above).
 5. Only then: any real second country, which needs its own tax law research and review, not code changes alone.

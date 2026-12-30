@@ -27,6 +27,16 @@ assert.deepEqual(vatPeriod('this_quarter', '2026-12-14'), { from: '2026-10-01', 
 assert.deepEqual(FIJI_PACK.tax.period('last_year', '2026-12-14'), { from: '2025-01-01', to: '2025-12-31' });
 assert.equal(computeVatReturn({ documents: [], expenses: [], transactions: [], clients: [], businesses: [], userProfile: { defaultCurrency: 'FJD' } } as any, { from: '2026-01-01', to: '2026-12-31' }).netVat, 0);
 
+// Withholding rules reached through the pack
+import { ptFor, nrwhtFor, ptDueDate, coeValid, countryName, DEFAULT_WITHHOLDING, TAX_TREATIES } from "../src/lib/withholding";
+assert.equal(DEFAULT_WITHHOLDING, FIJI_PACK.withholding.defaults); assert.deepEqual(DEFAULT_WITHHOLDING, { rate: 5, threshold: 1000, nonResidentRate: 15 });
+assert.equal(TAX_TREATIES, FIJI_PACK.withholding.treaties); assert.equal(TAX_TREATIES.MY.enterprise, 15); assert.equal(TAX_TREATIES.AU.enterprise, null);
+assert.equal(ptDueDate("2026-12"), "2027-01-31"); assert.equal(coeValid({ coeNumber: "C1", coeExpiry: "2026-06-30" }, "2026-07-01"), false);
+assert.equal(countryName({ country: "IN", countryName: "" }), "India");
+const wc: any = { id: "c", name: "A", residency: "resident", writtenAgreement: true, expectedYearly: 5000, vatRegistered: false };
+assert.equal(ptFor(wc, { date: "2026-05-01", gross: 1000, vat: 0 }, { base: 0, notWithheldBase: 0 }).withheld, 50, "5% provisional tax");
+assert.equal(nrwhtFor({ ...wc, residency: "non_resident", country: "OTHER" }, { invoice: 1000, method: "net_off" }).tax, 150, "15% non-resident tax");
+
 // Choosing a pack
 assert.equal(packFor('fj'), FIJI_PACK); assert.equal(packFor('WS'), FIJI_PACK, 'no Samoa pack yet: Fiji'); assert.equal(packFor(undefined), FIJI_PACK); assert.equal(activePack(), FIJI_PACK);
 for (const [code, p] of Object.entries(COUNTRY_PACKS)) {
