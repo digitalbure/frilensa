@@ -157,7 +157,7 @@ export function landingHtml(brand: AppBranding, vatRate: number, openPersona?: s
 
   <article class="chapter reveal">
     <div class="ch-text"><span class="num">01</span><h3>From sent to paid, without the chasing.</h3>
-      <p>Send it as a link or an email, in your own branding. Clients can pay by PayPal right on the invoice. Bank, M-PAiSA and MyCash payments are reported to you to confirm. Late ones get a polite reminder in your name.</p></div>
+      <p>Send it as a link or an email, in your own branding. Clients can pay by PayPal right on the invoice. Bank, M-PAiSA and MyCash payments are reported to you to confirm. Late ones get a polite reminder in your name, and you can press Remind any time and send it by email, WhatsApp or text from your own phone.</p></div>
     <div class="ch-art"><ul class="status">
       <li class="done"><span></span>Sent<em>Tue 9:02am</em></li><li class="done"><span></span>Client pays with PayPal<em>Tue 9:44am</em></li><li class="done"><span></span>Invoice marked paid<em>Tue 9:44am</em></li><li class="done"><span></span>Sales and VAT updated<em>Tue 9:44am</em></li></ul></div>
   </article>
@@ -185,7 +185,7 @@ export function landingHtml(brand: AppBranding, vatRate: number, openPersona?: s
 
   <div class="also reveal">
     <p class="kicker">Also in the box</p>
-    <ul><li>Payroll with PAYE and FNPF</li><li>Suppliers and bills</li><li>Bank, cash and M-PAiSA accounts</li><li>Client portal and statements</li><li>Projects and tasks</li><li>Hire and sales marketplace</li><li>Directory listing</li><li>An assistant that knows your books</li><li>An API and connection for AI assistants</li></ul>
+    <ul><li>Payroll with PAYE and FNPF</li><li>Suppliers and bills</li><li>Bank, cash and M-PAiSA accounts</li><li>Client portal and statements</li><li>Projects and tasks</li><li>Hire and sales marketplace</li><li>Directory listing</li><li>An assistant that knows your books</li><li>Budgets by expense category</li><li>Connect Claude or another AI assistant: it can read your books and draft, and anything that changes them waits for your approval</li></ul>
   </div>
 </section>
 
