@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.93.2] - 2026-12-30
+
+### Changed
+- Behind the scenes, Fiji's rules for tax withheld from contractor payments (provisional tax and non-resident withholding tax, with the treaty rates and certificates of exemption) now sit in Fiji's country pack. Nothing changes for you: every amount withheld, summary and certificate is exactly what it was.
+
 ## [4.93.1] - 2026-12-30
 
 ### Changed
