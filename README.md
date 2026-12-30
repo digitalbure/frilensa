@@ -100,4 +100,4 @@ Semantic versioning: major = needs operator or user action or breaks data or int
 
 ---
 
-Frilensa is developed by **Vibrant**, the trading name of the development unit of **SLEDIEN**. Handover and review material is in [`docs/DUE_DILIGENCE/`](docs/DUE_DILIGENCE/README.md).
+Frilensa is the property of **Street Level Digital Engagement Pte Ltd**, developed by its internal app development studio, **Digital Bure**. Author: Jone Nakasamai, with assistance from Claude (Anthropic) as an AI coding assistant. All rights reserved: see [`LICENSE`](LICENSE). Handover and review material is in [`docs/DUE_DILIGENCE/`](docs/DUE_DILIGENCE/README.md).

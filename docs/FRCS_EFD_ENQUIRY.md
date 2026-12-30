@@ -9,7 +9,7 @@ Draft for the owner to review and send. Fill in the square brackets. Send the co
 
 Dear VMS team,
 
-I am writing for [SLEDIEN, trading as Vibrant, TIN ____], the developer of Frilensa (frilensa.com), an invoicing and bookkeeping web application for freelancers and small businesses in Fiji. Users create quotes, invoices, receipts and credit notes, calculate VAT, and prepare VAT return figures. Frilensa does not take card payments for its users' sales and has no point-of-sale or till.
+I am writing for [Street Level Digital Engagement Pte Ltd, TIN ____], the developer of Frilensa (frilensa.com), an invoicing and bookkeeping web application for freelancers and small businesses in Fiji. Users create quotes, invoices, receipts and credit notes, calculate VAT, and prepare VAT return figures. Frilensa does not take card payments for its users' sales and has no point-of-sale or till.
 
 I have read the VMS Frequently Asked Questions on your website. I would be grateful for your guidance on the following.
 
@@ -36,5 +36,5 @@ Thank you for your help.
 
 Kind regards,
 [Name]
-[Position], [SLEDIEN, trading as Vibrant]
+[Position], [Street Level Digital Engagement Pte Ltd]
 [Phone] · [Email]

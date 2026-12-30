@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.94.1] - 2026-12-30
+
+### Changed
+- Frilensa is now licensed as proprietary software (all rights reserved) and is recorded as the property of Street Level Digital Engagement Pte Ltd, developed by its app development studio Digital Bure. Nothing changes in how the app works.
+
 ## [4.94.0] - 2026-12-30
 
 ### Added
