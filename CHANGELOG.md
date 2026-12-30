@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.95.0] - 2026-12-30
+
+### Added
+- Assistant (MCP) and API access now follows your plan once paid plans are on. Free plans can read their data through keys and assistants, with a small monthly allowance (100 calls to start), and paid plans can also create drafts, propose changes and record payments with no cap. Admins can change both in Admin → Plans (new "Assistant and API writes" switch and "Assistant and API calls per month" limit). A key you made earlier keeps reading on Free but its write actions ask you to upgrade. Syncing gear from your other apps is not affected. Nothing changes until paid plans are switched on.
+
 ## [4.94.1] - 2026-12-30
 
 ### Changed

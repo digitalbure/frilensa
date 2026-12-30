@@ -98,12 +98,21 @@ last 1 hour; refresh tokens 30 days and rotate on every use. Using a refresh tok
 connection, in case it was stolen. Codes last 10 minutes and work once. All codes and tokens are
 stored only as hashes. OAuth access tokens work on `/mcp` and `/api/v1` with the same limits as keys.
 
+## Plans and access (once paid plans are on)
+
+Until an admin switches paid plans on (`billing.enabled`), keys and connections work as described here on every plan. After that, each plan has two settings in Admin → Plans: **Assistant and API writes** (`allowApiWrites`) and **Assistant and API calls per month** (`maxApiCallsPerMonth`, -1 unlimited, 0 none). By default Free is read-only with 100 calls a month, and Pro and Premium write with no cap.
+
+- A plan without writes drops every write scope from its keys and connections at request time, so a key or connection made earlier keeps reading but its draft, bookkeeping and payments routes answer **402** (`upgrade: true`), and `/mcp` lists only the read tools. New keys on such a plan can only be read-only (asking for more is a 402).
+- Calls over the monthly allowance answer **429** (`upgrade: true`). Every `/api/v1` request counts; on `/mcp` only a tool call counts (not the handshake or the tool list), and a refused write doesn't. The count is `apiCalls` on the person's `ai_usage/{uid}_{YYYY-MM}` row, kept in step with the plan's month (Fiji time). Paid plans with no cap write nothing.
+- Gear sync (`/api/v1/gear`) is open on every plan: it is an integration from the user's other apps, not assistant use.
+- The plan is read from the server's `subscriptions` record, never the workspace copy.
+
 ## REST API
 
 All responses are JSON. Errors are `{ "error": "message" }` with status 400 (bad input), 401 (missing or
 revoked key), 402 (the account's plan limit is reached: creating a client or an invoice beyond the plan's
-clients or invoices a month, once paid plans are on), 403 (read-only key), 404 (not found),
-409 (conflict) or 429 (rate limit).
+clients or invoices a month, or a write from a plan without API writes, once paid plans are on), 403 (read-only key), 404 (not found),
+409 (conflict) or 429 (rate limit, or the plan's monthly API calls used up).
 
 A plan-limit 402 also says which limit and what upgrading changes, so an app can show its own message:
 

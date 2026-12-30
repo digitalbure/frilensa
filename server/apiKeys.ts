@@ -3,6 +3,8 @@ import crypto from "crypto";
 import express, { type NextFunction, type Response } from "express";
 import { getAdminDb, requireUser, rateLimit, sha256, type AuthedRequest } from "./security";
 import { verifyAccessToken, publicOrigin } from "./oauth";
+import { apiAccessFor, countApiCall } from "./billing";
+import { countsAsApiCall, isGearSync } from "../src/lib/apiPlan";
 
 // Personal API keys for the public API and MCP server. Server-only collection (Firestore rules
 // deny browser access). Keys are stored as a SHA-256 hash; the key itself is shown once.
@@ -33,6 +35,36 @@ function newKey() {
 
 const lastUseWrites = new Map<string, number>();
 
+/**
+ * Applies the plan to a signed-in key or connection (once paid plans are on): a plan without API writes
+ * can only read (write scopes are dropped, and a write route answers 402), and a monthly allowance caps
+ * the calls (429). Gear sync (`/api/v1/gear`) is exempt. Returns false after answering.
+ */
+async function applyPlan(req: ApiRequest, res: Response, scope: ApiScope, k: { id: string; uid: string; name: string; scopes: ApiScope[] }) {
+  // Gear sync from the user's other apps (Packer Tools) is an integration, not assistant use: it stays open on every plan.
+  if (isGearSync(req.originalUrl)) { req.apiKey = k; return true; }
+  const access = await apiAccessFor(k.uid);
+  let scopes = k.scopes;
+  if (access.enforced && !access.writes) {
+    scopes = scopes.filter(s => s === "read");
+    if (scope !== "read") {
+      res.status(402).json({ error: `${access.writeProblem || "Drafts and changes through the API and assistants need a paid plan."} Your ${access.planName} plan can still read your data here.`, upgrade: true });
+      return false;
+    }
+  }
+  if (access.enforced && access.maxApiCalls >= 0 && countsAsApiCall(req)) {
+    const r = access.maxApiCalls === 0 ? { ok: false, used: 0 } : await countApiCall(k.uid, access.maxApiCalls);
+    if (!r.ok) {
+      res.status(429).json({ error: access.maxApiCalls === 0
+        ? `The ${access.planName} plan doesn't include API or assistant access. Upgrade to use it.`
+        : `The ${access.planName} plan includes ${access.maxApiCalls} API and assistant calls a month, and you've used them all. Upgrade for more, or wait for next month.`, upgrade: true });
+      return false;
+    }
+  }
+  req.apiKey = { ...k, scopes };
+  return true;
+}
+
 /** Requires `Authorization: Bearer frk_…` and the given scope. */
 export function requireApiKey(scope: ApiScope = "read") {
   return async (req: ApiRequest, res: Response, next: NextFunction) => {
@@ -47,7 +79,7 @@ export function requireApiKey(scope: ApiScope = "read") {
           return res.status(401).json({ error: "This sign-in has expired or was removed. Connect Frilensa again." });
         }
         if (!token.scopes.includes(scope)) return res.status(403).json({ error: "This connection is read-only." });
-        req.apiKey = token;
+        if (!(await applyPlan(req, res, scope, token))) return;
         return next();
       } catch (err) {
         return next(err);
@@ -68,7 +100,7 @@ export function requireApiKey(scope: ApiScope = "read") {
           : scope === "bookkeeping" ? "This API key can't propose changes to your books. Create a key with bookkeeping access in Settings → API keys."
           : "This API key is read-only. Create a key with draft access in Settings → API keys." });
       }
-      req.apiKey = { id, uid: key.uid, name: key.name, scopes: key.scopes };
+      if (!(await applyPlan(req, res, scope, { id, uid: key.uid, name: key.name, scopes: key.scopes }))) return;
       // Record use at most once a minute per key.
       const now = Date.now();
       if ((lastUseWrites.get(id) || 0) < now - 60_000) {
@@ -114,6 +146,11 @@ export function createApiKeysRouter() {
       const access = req.body?.access;
       const scopes: ApiScope[] = access === "read" ? ["read"] : access === "payments" ? ["read", "draft", "payments"]
         : access === "bookkeeping" ? ["read", "draft", "bookkeeping"] : access === "full" ? ["read", "draft", "bookkeeping", "payments"] : ["read", "draft"];
+      const plan = await apiAccessFor(req.user!.uid);
+      if (plan.enforced && !plan.writes && scopes.some(s => s !== "read")) {
+        if (access === undefined) scopes.splice(0, scopes.length, "read");
+        else return res.status(402).json({ error: `${plan.writeProblem || "Drafts and changes through the API need a paid plan."} Choose "Read only" for a key on the ${plan.planName} plan.`, upgrade: true });
+      }
       const db = getAdminDb();
       const existing = await db.collection(KEYS).where("uid", "==", req.user!.uid).get();
       const apiModule = (await moduleSettings()).api;

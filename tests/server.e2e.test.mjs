@@ -2620,7 +2620,7 @@ try {
     const adm = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/billing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const cfg = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
     // The Free plan without the client portal, to check features follow the plan.
-    const plansNoPortal = { ...cfg.plans, free: { ...cfg.plans.free, features: { ...cfg.plans.free.features, allowClientPortal: false } } };
+    const plansNoPortal = { ...cfg.plans, free: { ...cfg.plans.free, features: { ...cfg.plans.free.features, allowClientPortal: false, allowApiWrites: true } } };
     const setBilling = billing => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg, plans: plansNoPortal, billing }) });
 
     // Early access: switching is free and recorded on the server.
@@ -3520,6 +3520,62 @@ try {
     const tools = (await mcp(payKey.key, 'tools/list')).body.result.tools.map(t => t.name);
     assert.ok(tools.includes('record_invoice_payment'));
     assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'record_invoice_payment'), 'not offered to a draft key');
+  });
+  await check('Free plans read through keys and assistants with a small allowance; paid plans write', async () => {
+    const cfgNow = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const free = cfgNow.plans.free;
+    const plans = { ...cfgNow.plans, free: { ...free, limits: { ...free.limits, maxApiCallsPerMonth: 3 }, features: { ...free.features, allowApiWrites: false } } };
+    const setCfg = enabled => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfgNow, plans, billing: { ...cfgNow.billing, enabled } }) });
+    const U = await user('api.free@studio.fj'), V = await user('api.pro@studio.fj');
+    for (const w of [U, V]) await put(`consultants/${w.uid}`, { consultantEmail: w.email, userProfile: { email: w.email }, businesses: [{ id: 'ab1', name: 'Api Co' }] });
+    const mk = (who, body) => fetch(`${API}/api/keys`, { method: 'POST', headers: auth(who), body: JSON.stringify(body) }).then(j);
+    const post = (k, path, body) => fetch(`${API}/api/v1${path}`, { method: 'POST', headers: keyAuth(k), body: JSON.stringify(body) });
+    const me = k => fetch(`${API}/api/v1/me`, { headers: keyAuth(k) });
+
+    // Paid plans off: nothing is limited, even on Free.
+    assert.equal((await setCfg(false)).status, 200);
+    const uKey = (await mk(U, { name: 'Early' })).body.key;
+    assert.equal((await post(uKey, '/clients', { name: 'Early Client' })).status, 200);
+
+    // Paid plans on: the same key is now read-only on Free, and says why.
+    assert.equal((await setCfg(true)).status, 200);
+    const w = await j(await post(uKey, '/clients', { name: 'Blocked Client' }));
+    assert.equal(w.status, 402); assert.equal(w.body.upgrade, true); assert.match(w.body.error, /Your .* plan can still read your data here/);
+    const init = await mcp(uKey, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
+    assert.equal(init.status, 200);
+    const tools = (await mcp(uKey, 'tools/list')).body.result.tools.map(t => t.name);
+    assert.ok(tools.includes('list_documents') && !tools.includes('create_draft_document') && !tools.includes('add_expense'), 'only read tools on Free');
+    // A new Free key can only be a read key.
+    const made = await mk(U, { name: 'Default' });
+    assert.equal(made.status, 200); assert.deepEqual((await j(await fetch(`${API}/api/keys`, { headers: auth(U) }))).body.keys.find(k => k.name === 'Default').scopes, ['read']);
+    const asked = await mk(U, { name: 'Writer', access: 'draft' });
+    assert.equal(asked.status, 402); assert.equal(asked.body.upgrade, true);
+
+    // The allowance: three counted calls (the handshake, the tool list and refused writes don't count), then 429.
+    for (let i = 0; i < 2; i++) assert.equal((await me(uKey)).status, 200);
+    const call = await mcp(uKey, 'tools/call', { name: 'list_clients', arguments: {} });
+    assert.equal(call.status, 200);
+    const over = await j(await me(uKey));
+    assert.equal(over.status, 429); assert.equal(over.body.upgrade, true); assert.match(over.body.error, /includes 3 API and assistant calls a month/);
+    assert.equal((await mcp(uKey, 'tools/call', { name: 'list_clients', arguments: {} })).status, 429);
+    assert.equal((await mcp(uKey, 'tools/list')).status, 200, 'listing tools is free');
+    // Gear sync from the user's other apps stays open: a write, after the allowance is used up.
+    assert.equal((await fetch(`${API}/api/v1/gear/free-sync1`, { method: 'PUT', headers: keyAuth(uKey), body: JSON.stringify({ name: 'Zoom H6 recorder' }) })).status, 200, 'gear sync is not assistant use');
+
+    // A paid plan writes and has no cap.
+    assert.equal((await fetch(`${API}/api/admin/billing/subscriptions/${V.uid}`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ plan: 'pro', until: '2099-12-31' }) })).status, 200);
+    const vKey = (await mk(V, { name: 'Pro', access: 'draft' })).body.key;
+    assert.equal((await post(vKey, '/clients', { name: 'Pro Client' })).status, 200);
+    for (let i = 0; i < 5; i++) assert.equal((await me(vKey)).status, 200);
+    assert.ok((await mcp(vKey, 'tools/list')).body.result.tools.some(t => t.name === 'create_draft_document'));
+
+    // The admin switch turns writes back on for Free.
+    const plansOn = { ...plans, free: { ...plans.free, features: { ...plans.free.features, allowApiWrites: true }, limits: { ...plans.free.limits, maxApiCallsPerMonth: -1 } } };
+    assert.equal((await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfgNow, plans: plansOn, billing: { ...cfgNow.billing, enabled: true } }) })).status, 200);
+    assert.equal((await post(uKey, '/clients', { name: 'Allowed Now' })).status, 200);
+    assert.equal((await me(uKey)).status, 200);
+    // Put the platform back as it was.
+    assert.equal((await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify(cfgNow) })).status, 200);
   });
 } finally {
   // Kill the whole process group (npx -> tsx -> node), not just npx.
