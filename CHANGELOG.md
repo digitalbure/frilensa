@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.93.1] - 2026-12-30
+
+### Changed
+- Behind the scenes, Fiji's VAT return and its pay rules (PAYE income tax tables, the PAYE formula and FNPF rates) now sit in Fiji's country pack instead of being wired into the app directly. Nothing changes for you: every figure on the VAT return, payroll and exports is exactly what it was.
+
 ## [4.93.0] - 2026-12-16
 
 ### Changed

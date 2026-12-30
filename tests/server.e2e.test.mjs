@@ -1488,7 +1488,7 @@ try {
     assert.equal(g.status, 200, JSON.stringify(g.body)); assert.equal(g.body.searched, true); assert.equal(g.body.ideas.length, 3);
     const call = claudeCalls[before];
     assert.ok(call.tools.some(t => t.name === 'web_search')); assert.equal(call.model, 'claude-opus-5-5'); assert.equal(call.output_config.format.type, 'json_schema');
-    assert.match(call.system[0].text, /search the web/); assert.match(call.messages[0].content, /Christmas Day/); assert.match(call.messages[0].content, /water supply/); assert.match(call.messages[0].content, /Fiji MSMEs/);
+    assert.match(call.system[0].text, /search the web/); assert.match(call.messages[0].content, /Coming up:\n- \d{4}-\d{2}-\d{2} /); assert.match(call.messages[0].content, /water supply/); assert.match(call.messages[0].content, /Fiji MSMEs/);
     assert.ok(!JSON.stringify(call).includes(B.email) && !JSON.stringify(call).includes(A.email), "someone's details sent to Claude");
     const [plain, trend, rule] = g.body.ideas;
     assert.deepEqual(plain.flags, []); assert.equal(plain.status, 'new');

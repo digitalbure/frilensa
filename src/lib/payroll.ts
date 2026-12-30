@@ -1,81 +1,23 @@
 import type { CRMData, ExpenseRecord, Transaction } from '../types';
+import { activePack } from './countryPack';
+import { PERIODS_PER_YEAR, periodNumber, FREQUENCY_NAMES, type PayFrequency } from './payPeriods';
+import type { PayrollSettings } from './packs/fiji/payroll';
 
-// Payroll for employees in Fiji: PAYE (income tax withheld from pay) and FNPF (the national provident fund).
-//
-// PAYE follows the FRCS Employer Guide 2026 and Regulation 6 of the Income Tax (Withholding Tax)
-// Regulations 2013: tax code P (primary employment) uses the year-to-date formula
-//   tax = (A1 / F × G) − B1 + Tax(C2) − Tax(C1)
-// where C1 is the projected year's normal pay, C2 adds bonuses and overtime to date, and B1 is tax withheld
-// so far. Code S (secondary employment) and no tax code declaration are taxed at a flat 20%.
-// PAYE is paid to FRCS by the last day of the month after the pay date.
-// FNPF: 8% from the employee, 10% from the employer, temporarily 8% from 1 August 2026 to 31 July 2027
-// (2026–2027 National Budget). Rates are in the platform config so admins can follow changes.
+// Payroll: pay runs, pay lines, year to date and the books they create. The country's own rules (income tax withheld from pay, the
+// pension fund and its rates) are in the country pack: Fiji's PAYE and FNPF are in packs/fiji/payroll.ts.
 
-export type PayFrequency = 'weekly' | 'fortnightly' | 'monthly';
-export const PERIODS_PER_YEAR: Record<PayFrequency, number> = { weekly: 52, fortnightly: 26, monthly: 12 };
-export const FREQUENCY_NAMES: Record<PayFrequency, string> = { weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' };
+export type { PayFrequency, PayrollSettings };
+export { PERIODS_PER_YEAR, FREQUENCY_NAMES, periodNumber };
 
-export interface PayrollSettings {
-  fnpfEmployee: number;
-  fnpfEmployer: number;
-  /** A temporary employer rate between two dates (by pay date), e.g. 8% from 2026-08-01 to 2027-07-31. */
-  fnpfEmployerTemporary: { rate: number; from: string; to: string } | null;
-  /** Code S (secondary employment) and no-declaration rate. */
-  secondaryRate: number;
-}
-
-export const DEFAULT_PAYROLL: PayrollSettings = {
-  fnpfEmployee: 8,
-  fnpfEmployer: 10,
-  fnpfEmployerTemporary: { rate: 8, from: '2026-08-01', to: '2027-07-31' },
-  secondaryRate: 20
-};
-
-const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
-const pct = (v: unknown, fallback: number) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) / 100 : fallback; };
-
-export function cleanPayroll(raw: any): PayrollSettings {
-  const r = raw && typeof raw === 'object' ? raw : {};
-  const t = r.fnpfEmployerTemporary;
-  return {
-    fnpfEmployee: pct(r.fnpfEmployee, DEFAULT_PAYROLL.fnpfEmployee),
-    fnpfEmployer: pct(r.fnpfEmployer, DEFAULT_PAYROLL.fnpfEmployer),
-    fnpfEmployerTemporary: t === null ? null
-      : t && isDate(t.from) && isDate(t.to) && t.from <= t.to ? { rate: pct(t.rate, DEFAULT_PAYROLL.fnpfEmployer), from: t.from, to: t.to }
-      : DEFAULT_PAYROLL.fnpfEmployerTemporary,
-    secondaryRate: pct(r.secondaryRate, DEFAULT_PAYROLL.secondaryRate)
-  };
-}
-
-/** The employer's FNPF rate on a pay date. */
-export const employerFnpfRate = (s: PayrollSettings, payDate: string) =>
-  s.fnpfEmployerTemporary && payDate >= s.fnpfEmployerTemporary.from && payDate <= s.fnpfEmployerTemporary.to ? s.fnpfEmployerTemporary.rate : s.fnpfEmployer;
-
-// ---------- Income tax tables (FRCS, from the 2024 tax year) ----------
-
-type Band = { upTo: number; rate: number };
-export const RESIDENT_BANDS: Band[] = [
-  { upTo: 30_000, rate: 0 }, { upTo: 50_000, rate: 18 }, { upTo: 270_000, rate: 20 }, { upTo: 300_000, rate: 33 },
-  { upTo: 350_000, rate: 34 }, { upTo: 400_000, rate: 35 }, { upTo: 450_000, rate: 36 }, { upTo: 500_000, rate: 37 },
-  { upTo: 1_000_000, rate: 38 }, { upTo: Infinity, rate: 39 }
-];
-export const NON_RESIDENT_BANDS: Band[] = [
-  { upTo: 270_000, rate: 20 }, { upTo: 300_000, rate: 33 }, { upTo: 350_000, rate: 34 }, { upTo: 400_000, rate: 35 },
-  { upTo: 450_000, rate: 36 }, { upTo: 500_000, rate: 37 }, { upTo: 1_000_000, rate: 38 }, { upTo: Infinity, rate: 39 }
-];
-
+export const DEFAULT_PAYROLL: PayrollSettings = activePack().payroll.defaults;
+export const cleanPayroll = (raw: any): PayrollSettings => activePack().payroll.clean(raw);
+/** The employer's pension rate on a pay date (Fiji: FNPF). */
+export const employerFnpfRate = (s: PayrollSettings, payDate: string) => activePack().payroll.employerPensionRate(s, payDate);
+export const RESIDENT_BANDS = activePack().payroll.incomeTaxBands.resident;
+export const NON_RESIDENT_BANDS = activePack().payroll.incomeTaxBands.nonResident;
 const round2 = (n: number) => Math.round(n * 100) / 100;
-
 /** Income tax on a year's chargeable income. */
-export function annualTax(income: number, residency: 'resident' | 'non_resident' = 'resident') {
-  let tax = 0, from = 0;
-  for (const b of residency === 'non_resident' ? NON_RESIDENT_BANDS : RESIDENT_BANDS) {
-    if (income <= from) break;
-    tax += (Math.min(income, b.upTo) - from) * b.rate / 100;
-    from = b.upTo;
-  }
-  return round2(tax);
-}
+export const annualTax = (income: number, residency: 'resident' | 'non_resident' = 'resident') => activePack().payroll.annualTax(income, residency);
 
 // ---------- Employees and pay runs ----------
 
@@ -153,14 +95,6 @@ export interface PayRun {
   expenseIds?: string[];
 }
 
-/** Which pay period of the tax year (calendar year) a pay date is in: 1..F. */
-export function periodNumber(payDate: string, frequency: PayFrequency) {
-  const d = new Date(`${payDate}T00:00:00Z`);
-  if (frequency === 'monthly') return d.getUTCMonth() + 1;
-  const day = Math.floor((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000) + 1;
-  return Math.min(PERIODS_PER_YEAR[frequency], Math.ceil(day / (frequency === 'weekly' ? 7 : 14)));
-}
-
 /** An employee's pay so far this tax year from paid runs before this one (by pay date). */
 export function yearToDate(runs: PayRun[], employeeId: string, payDate: string, exceptRunId?: string) {
   const year = payDate.slice(0, 4);
@@ -191,15 +125,7 @@ export function payeFor(
   ytd: { normal: number; extra: number; paye: number },
   settings: PayrollSettings = DEFAULT_PAYROLL
 ) {
-  const gross = p.normalPay + p.extraPay;
-  if (p.taxCode !== 'P') return round2(Math.max(0, gross) * settings.secondaryRate / 100);
-  const F = PERIODS_PER_YEAR[p.frequency];
-  const G = periodNumber(p.payDate, p.frequency);
-  const C1 = p.normalPay * (F - G + 1) + ytd.normal;
-  const A1 = annualTax(C1, p.residency);
-  const C2 = C1 + ytd.extra + p.extraPay;
-  const tax = (A1 / F) * G - ytd.paye + annualTax(C2, p.residency) - annualTax(C1, p.residency);
-  return Math.max(0, round2(tax));
+  return activePack().payroll.paye(p, ytd, settings);
 }
 
 /** Works out one employee's pay line. Amounts entered: normal pay, extra pay, reimbursements, other deductions. */
