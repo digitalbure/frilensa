@@ -1,0 +1,29 @@
+Frilensa
+Copyright (c) 2026 Street Level Digital Engagement Pte Ltd. All rights reserved.
+
+Frilensa, including its source code, documentation, design, name, logo and
+all related material (the "Software"), is the proprietary property of Street
+Level Digital Engagement Pte Ltd ("the Company"). It was developed by the
+Company's internal app development studio, Digital Bure. Author: Jone
+Nakasamai.
+
+The Software is made visible in this repository for review only. No licence
+or right is granted to you to use, run, copy, modify, merge, publish,
+distribute, sublicense, sell, host or offer the Software, or any part of it,
+as a service or otherwise, or to create derivative works from it, without the
+Company's prior written permission.
+
+Viewing and forking this repository on GitHub is permitted only to the extent
+GitHub's Terms of Service allow it. That permission does not grant any right
+in the Software.
+
+Third-party components used by the Software remain under their own licences
+(see docs/DUE_DILIGENCE/LICENSES.md). Nothing here changes those licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COMPANY BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+Enquiries about permission to use the Software: contact the Company.
