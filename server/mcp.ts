@@ -27,11 +27,12 @@ Amounts are in the document's currency unless a tool says otherwise; the home cu
 Fiji VAT is usually 12.5%. Look up ids with list_clients / list_documents before using them.
 Tools here can read data and create drafts (clients, draft quotes and invoices, expenses). They can't send
 anything to clients: tell the user to review and send drafts in Frilensa. Recording a payment received
-(record_invoice_payment) is offered only to a key the user gave payments access; it never emails the client.
+(record_invoice_payment) works only for a personal key the user gave payments access; it never emails the client.
+A connection needs the permission "Propose changes to the books" for the propose_* tools; without it they answer with how to turn it on.
 Changes to the books (Ledger, payments, owner's account, bank statements) are never made directly: the propose_* tools
 work out the change and keep it as pending with a before and after. The user approves it in Frilensa ("Waiting for
 your approval"). Always send a fresh idempotencyKey per change and reuse it only to retry. Nothing is deleted:
-mistakes are reversed or voided. Locked periods refuse changes. Never email clients, pay out money or file with FRCS.`;
+mistakes are reversed or voided (propose_edit, propose_void). Locked periods refuse changes. The owner approves only inside Frilensa. Never email clients, pay out money or file with FRCS.`;
 
 function ok(result: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
@@ -255,7 +256,14 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
   }
 
 
-  if (key.scopes.includes("bookkeeping")) {
+  // The propose_* tools are listed for every connection, so an assistant can always see them; without the permission each
+  // one answers with what to turn on and where, instead of being missing from the list.
+  {
+    const hasBook = key.scopes.includes("bookkeeping");
+    const viaOAuth = key.id.startsWith("grant:");
+    const needBook = () => new api.ApiError(403, viaOAuth
+      ? `This connection doesn't have the permission "Propose changes to the books". Ask the owner to disconnect ${key.name} in Frilensa (Settings, API keys and AI assistants), connect it again, and tick "Propose changes to the books" on the Frilensa consent screen. Nothing was changed. (If their plan doesn't include changes through assistants, Frilensa will say so there.)`
+      : `This key doesn't have the permission "Propose changes to the books". The owner can make a new key with "Read, drafts and propose changes to the books" in Frilensa (Settings, API keys and AI assistants). Nothing was changed.`);
     const actor = pc.actorOf(key);
     const idem = z.string().min(8).max(100).describe("Unique per change; reuse the same value only to retry the same change");
     const why = z.string().max(500).optional().describe("Why, in the user's words, shown with the change");
@@ -263,6 +271,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
       title: description.split(".")[0], description: `${description} Does NOT change the books: it is kept as pending (with before and after) until the user approves it in Frilensa.`,
       inputSchema: { ...shape, idempotencyKey: idem, reason: why }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     }, ({ idempotencyKey, reason, ...args }: any) => run(async () => {
+      if (!hasBook) throw needBook();
       try {
         const out = await pc.proposeChange(uid, actor, { kind, args, idempotencyKey, reason });
         return { ...out, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(out.id)}`), note: "Pending: the user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone). Nothing has changed yet." };
@@ -274,7 +283,7 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
     propose("ledger_edit", "ledger_edit", "Change a Ledger line's date, description, category, account, VAT or amount (not lines tied to an invoice payment)", { transactionId: z.string(), date: date.optional(), description: z.string().max(300).optional(), category: z.string().max(80).optional(), accountId: z.string().max(80).optional(), vatAmount: z.number().optional(), amount: z.number().optional() });
     propose("ledger_reversal", "ledger_reversal", "Reverse a Ledger line with an opposite line (nothing is deleted)", { transactionId: z.string(), date: date.optional() });
-    propose("owner_entry", "owner_entry", "Add an owner's account entry: money put in (funding), repaid, or a drawing", { kind: z.enum(["funding", "repayment", "drawing"]), amount: z.number().positive(), date, note: z.string().max(300).optional(), accountId: z.string().max(80).optional(), businessId: z.string().max(80).optional() });
+    propose("owner_entry", "owner_entry", "Add an owner's account entry. type is owner_funding (the owner put money in), repayment_to_owner (the business repays what it owes the owner; refused if more than is owed), advance_to_owner (the business lends the owner money; the owner's account may go below zero, meaning the owner owes the business) or drawings. None of these is ever income or an expense, and profit does not change. A likely duplicate (same account, amount and a date within 3 days, including one already waiting) is refused and named; resend with confirmDuplicate: true only after the owner says it is not one", { type: z.enum(["owner_funding", "repayment_to_owner", "advance_to_owner", "drawings"]).optional(), kind: z.enum(["funding", "repayment", "drawing"]).optional().describe("Older names; use type"), amount: z.number().positive(), date, note: z.string().max(300).optional(), accountId: z.string().max(80).optional().describe("The money account the money moved through (list_accounts)"), bankReference: z.string().max(120).optional(), businessId: z.string().max(80).optional(), confirmDuplicate: z.boolean().optional() });
     propose("payment_link", "payment_link", "Link a recorded invoice payment to its existing Ledger line (links only, no amounts change)", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
     propose("payment_edit", "payment_edit", "Change a recorded payment's date, amount, method, reference or account", { documentId: z.string(), paymentId: z.string(), date: date.optional(), amount: z.number().positive().optional(), method: z.string().max(60).optional(), reference: z.string().max(120).optional(), accountId: z.string().max(80).optional() });
     propose("payment_void", "payment_void", "Void a recorded payment (the invoice goes back to unpaid for that amount; the history keeps it)", { documentId: z.string(), paymentId: z.string() });
@@ -292,13 +301,45 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     propose("statement_match", "statement_match", "Match a bank statement line to an invoice payment already in the Ledger", { documentId: z.string(), paymentId: z.string(), transactionId: z.string() });
     propose("statement_import", "bank_statement_import", "Add bank statement lines to the Ledger (lines already there are skipped; they wait to be categorised and reconciled)", { rows: statementLines, accountId: z.string().max(80).optional(), bankName: z.string().max(60).optional(), businessId: z.string().max(80).optional() });
 
+    // Two short names for the most common corrections. They only pick the right existing change and add nothing of their own.
+    const editKind: Record<string, string> = { ledger_line: "ledger_edit", payment: "payment_edit" };
+    const voidKind: Record<string, string> = { ledger_line: "ledger_reversal", payment: "payment_void" };
+    server.registerTool("propose_edit", {
+      title: "Correct a Ledger line or a payment", description: "Correct an existing entry. target ledger_line (transactionId; date, description, category, accountId, vatAmount or amount; not lines tied to an invoice payment) or payment (documentId and paymentId; date, amount, method, reference or accountId). Does NOT change the books: it is kept as pending (with before and after; the original stays in the history) until the user approves it in Frilensa.",
+      inputSchema: { target: z.enum(["ledger_line", "payment"]), transactionId: z.string().optional(), documentId: z.string().optional(), paymentId: z.string().optional(), date: date.optional(), description: z.string().max(300).optional(), category: z.string().max(80).optional(), accountId: z.string().max(80).optional(), vatAmount: z.number().optional(), amount: z.number().optional(), method: z.string().max(60).optional(), reference: z.string().max(120).optional(), idempotencyKey: idem, reason: why },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    }, ({ idempotencyKey, reason, target, ...args }: any) => run(async () => {
+      if (!hasBook) throw needBook();
+      try {
+        const out = await pc.proposeChange(uid, actor, { kind: editKind[target], args, idempotencyKey, reason });
+        return { ...out, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(out.id)}`), note: "Pending: the user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone). Nothing has changed yet." };
+      } catch (err) {
+        if (err instanceof pc.ChangeError) throw new api.ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" "));
+        throw err;
+      }
+    }));
+    server.registerTool("propose_void", {
+      title: "Void a payment or reverse a Ledger line", description: "Void an existing entry; nothing is deleted. target payment (documentId and paymentId: the invoice goes back to unpaid for that amount) or ledger_line (transactionId, optional date: an opposite line is added and the original is marked). Does NOT change the books: it is kept as pending until the user approves it in Frilensa, and the original stays in the history.",
+      inputSchema: { target: z.enum(["ledger_line", "payment"]), transactionId: z.string().optional(), documentId: z.string().optional(), paymentId: z.string().optional(), date: date.optional(), idempotencyKey: idem, reason: why },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    }, ({ idempotencyKey, reason, target, ...args }: any) => run(async () => {
+      if (!hasBook) throw needBook();
+      try {
+        const out = await pc.proposeChange(uid, actor, { kind: voidKind[target], args, idempotencyKey, reason });
+        return { ...out, approveUrl: appUrl(`/?tab=dashboard&pending=${encodeURIComponent(out.id)}`), note: "Pending: the user approves it in Frilensa under Waiting for your approval (open approveUrl on a phone). Nothing has changed yet." };
+      } catch (err) {
+        if (err instanceof pc.ChangeError) throw new api.ApiError(err.status, [err.message, ...err.problems.slice(1, 4)].join(" "));
+        throw err;
+      }
+    }));
+
     server.registerTool("reject_pending_change", {
       title: "Withdraw a pending change", description: "Rejects a pending change so it is never applied.",
       inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-    }, ({ id }) => run(async () => { try { return await pc.rejectChange(uid, id, actor); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, e.message); throw e; } }));
+    }, ({ id }) => run(async () => { if (!hasBook) throw needBook(); try { return await pc.rejectChange(uid, id, actor); } catch (e) { if (e instanceof pc.ChangeError) throw new api.ApiError(e.status, e.message); throw e; } }));
 
     // Confirming is for a personal key only. An OAuth connection (e.g. claude.ai) can ask, never approve.
-    if (!key.id.startsWith("grant:")) {
+    if (!viaOAuth && hasBook) {
       server.registerTool("confirm_pending_change", {
         title: "Confirm a pending change", description: "Applies a pending change to the books after the user has said yes to it in this conversation. Re-checks the books and locked periods first. Only offered to personal API keys with bookkeeping access.",
         inputSchema: { id: z.string().min(1), acknowledge2025: z.boolean().optional().describe("Needed only when the change is dated in 2025, which is filed with FRCS: the user must have said yes to that specifically") }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -306,12 +347,16 @@ function buildServer(key: NonNullable<ApiRequest["apiKey"]>) {
     }
   }
 
-  if (key.scopes.includes("payments")) {
+  {
+    const hasPay = key.scopes.includes("payments");
     server.registerTool("record_invoice_payment", {
       title: "Record a payment received on an invoice",
       description: "Records money the user has already received against a sent invoice: amount (this payment only, not more than balanceDue), date, method, reference. Part payments make the invoice 'partial' until paid in full; each payment gets its own ledger entry and its own receipt, and nothing is emailed to the client. Quotes can't be paid. Send idempotencyKey so a retry doesn't record it twice, and dryRun to check the result first. Only record a payment the user has confirmed was received.",
       inputSchema: api.recordPaymentInput, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-    }, args => run(() => api.recordInvoicePayment(uid, key.name, args, key)));
+    }, args => run(async () => {
+      if (!hasPay) throw new api.ApiError(403, "This connection doesn't have \"payments access\", which lets a tool write a payment straight into the books. Only a personal key can have it (Frilensa, Settings, API keys and AI assistants: choose \"Read, drafts and payments\"); a connected assistant such as Claude or ChatGPT never can. To record a payment with the owner's approval instead, use propose_payment, which needs \"Propose changes to the books\". Nothing was changed.");
+      return api.recordInvoicePayment(uid, key.name, args, key);
+    }));
   }
 
   return server;

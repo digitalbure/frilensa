@@ -19,7 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [4.96.0] - 2027-01-01
+## [4.98.0] - 2027-01-02
 
 ### Added
 - Marketing → Brand kit → Assets: keep the full logo pack in one place (horizontal and stacked logos, mark, wordmark, app icon, profile picture), with SVG, PNG, PDF and EPS for each version, plus logo reveal videos and any other brand files. Logos are checked and cleaned when you upload them, and Claude's prompts now name the right logo file for each post.
@@ -28,6 +28,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - "Copy approved posts" now lists the logo file to use with each post.
+
+## [4.97.0] - 2027-01-02
+
+### Added
+- Connecting Claude or ChatGPT now always offers "Propose changes to your books" (off unless you tick it). With it, an assistant can ask to record a payment, an owner's account entry, a transfer or a correction, and nothing changes until you approve it in Frilensa. Reconnect an assistant from Settings to add it.
+- Owner's account entries from an assistant can now be an advance to the owner (the account can go below zero, meaning the owner owes the business), a repayment, owner funding or drawings, with a bank reference. None of them counts as income or an expense.
+- Two short assistant tools, "edit" and "void", for correcting a Ledger line or a payment. The original always stays in the history.
+
+### Changed
+- Assistants now see every bookkeeping tool. If the connection lacks the permission, the tool says exactly which one to turn on and where, instead of the tool being missing.
+- Settings lists each connected app's access, including "propose changes to the books".
 
 ## [4.95.3] - 2026-12-30
 

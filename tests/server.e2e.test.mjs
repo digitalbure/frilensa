@@ -496,6 +496,8 @@ try {
     assert.ok(!list.body.clients.some(c => c.id === newClientId));
   });
   const mcp = (k, method, params = {}) => fetch(`${API}/mcp`, { method: 'POST', headers: { ...keyAuth(k), Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then(j);
+  // Every assistant sees the propose_* tools; one without "Propose changes to the books" is refused when it calls one (tested in the propose-access check).
+  const refusedWithout = async tool => assert.ok((await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === tool), `${tool} is listed for every connection`);
   await check('MCP server lists tools by key access', async () => {
     const init = await mcp(aliceKey, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
     assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, 'frilensa');
@@ -2659,7 +2661,9 @@ try {
       const all = JSON.stringify((await j(await fetch(`${API}/api/v1/documents`, { headers: keyAuth(tKey) }))).body);
       assert.ok(!/shareToken|accessToken|portalPin|pinHash/.test(all), 'portal secrets in the API');
       const tools = (await mcp(tKey, 'tools/list')).body.result.tools.map(t => t.name);
-      assert.ok(!tools.some(n => /send|pay|email|portal/.test(n)), tools.join(','));
+      // propose_* tools (pending only) and the refusing record_invoice_payment are listed for every connection; nothing else may send, pay or email.
+      assert.ok(!tools.filter(n => !/^(propose_|record_invoice_payment$|list_|get_)/.test(n)).some(n => /send|pay|email|portal/.test(n)), tools.join(','));
+      assert.ok(!tools.some(n => /^(send|email|pay|approve|confirm)/.test(n)), 'no tool that sends, pays or approves');
     });
     await check('OAuth: an account that may not sign up is sent back to the app with a reason', async () => {
       const setMode = mode => fetch(`${API}/api/admin/access/mode`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ mode }) });
@@ -3324,7 +3328,7 @@ try {
     assert.deepEqual(bk.scopes, ['read', 'draft', 'bookkeeping']);
     const names = k => mcp(k, 'tools/list').then(r => r.body.result.tools.map(t => t.name));
     assert.ok((await names(bk.key)).includes('propose_expense_paid_by'), 'offered with bookkeeping access');
-    assert.ok(!(await names(aliceKey)).includes('propose_expense_paid_by'), 'not offered to a draft key');
+    await refusedWithout('propose_expense_paid_by');
     const call = args => mcp(bk.key, 'tools/call', { name: 'propose_expense_paid_by', arguments: { paidBy: 'owner', idempotencyKey: 'paidby-e2e-0001', ...args } });
     const r = await call({ expenseIds: ['no-such-expense'] });
     assert.equal(r.body.result.isError, true, 'an unknown expense is refused, nothing is created');
@@ -3333,7 +3337,7 @@ try {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-quote', access: 'bookkeeping' }) }))).body;
     const names = k => mcp(k, 'tools/list').then(r => r.body.result.tools.map(t => t.name));
     assert.ok((await names(bk.key)).includes('propose_quote_status'), 'offered with bookkeeping access');
-    assert.ok(!(await names(aliceKey)).includes('propose_quote_status'), 'not offered to a draft key');
+    await refusedWithout('propose_quote_status');
     const list = await j(await fetch(`${API}/api/v1/documents?status=expired`, { headers: keyAuth(aliceKey) }));
     assert.equal(list.status, 200, 'status=expired is accepted');
     assert.ok(Array.isArray(list.body.documents));
@@ -3343,7 +3347,7 @@ try {
   });
   await check('propose_services: proposes only, approve some with an edited price, a duplicate name is refused', async () => {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-services', access: 'bookkeeping' }) }))).body;
-    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_services'), 'not offered to a draft key');
+    await refusedWithout('propose_services');
     const rows = [['Spot 1 week', 75], ['Spot 4 weeks', 270], ['Ad design', 50]].map(([name, rate]) => ({ name, category: 'Vibrant DOOH e2e', rate, unit: 'Item' }));
     const call = (key, services) => mcp(bk.key, 'tools/call', { name: 'propose_services', arguments: { idempotencyKey: key, services } });
     const made = await call('services-e2e-0001', rows);
@@ -3361,7 +3365,7 @@ try {
   });
   await check('propose_other_income: proposes only, refuses 2025 and duplicates, approved lines are Ledger entries with no VAT', async () => {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-income', access: 'bookkeeping' }) }))).body;
-    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_other_income'), 'not offered to a draft key');
+    await refusedWithout('propose_other_income');
     const call = (key, lines, extra = {}) => mcp(bk.key, 'tools/call', { name: 'propose_other_income', arguments: { idempotencyKey: key, businessId: 'b1', lines, ...extra } });
     const line = { type: 'reimbursement', description: 'Flight paid back e2e', amount: 147.5, date: '2026-10-28' };
     assert.equal((await call('income-e2e-0001', [{ ...line, date: '2025-10-28' }])).body.result.isError, true, '2025 refused');
@@ -3377,7 +3381,7 @@ try {
   });
   await check('propose_edits: a 139-record batch is approved in one go, stale values and 2025 are refused', async () => {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-edits', access: 'bookkeeping' }) }))).body;
-    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_edits'), 'not offered to a draft key');
+    await refusedWithout('propose_edits');
     // Seeded directly: 139 calls would only hit the per-key rate limit.
     const ws = await get(`consultants/${A.uid}`);
     await put(`consultants/${A.uid}`, { ...ws, expenses: [...(ws.expenses || []), ...Array.from({ length: 139 }, (_, k) => ({ id: `batch-${k}`, date: '2026-11-10', vendor: `Batch shop ${k}`, description: '', amount: 10 + k, vatAmount: 0, category: 'Other Expense', paymentMethod: 'Personal BSP card (owner-paid)', businessId: 'b1' }))] });
@@ -3402,7 +3406,7 @@ try {
     const names = (await mcp(bk.key, 'tools/list')).body.result.tools.map(t => t.name);
     for (const n of ['propose_payment', 'propose_deposit', 'propose_bill_payment', 'list_accounts', 'list_ledger', 'get_owner_account']) assert.ok(names.includes(n), n + ' offered');
     const dnames = (await mcp(aliceKey, 'tools/list')).body.result.tools.map(t => t.name);
-    assert.ok(!dnames.includes('propose_payment'), 'not offered to a draft key'); assert.ok(dnames.includes('list_accounts'), 'read tools are offered to every key');
+    await refusedWithout('propose_payment'); assert.ok(dnames.includes('list_accounts'), 'read tools are offered to every key');
     const acc = await mcp(bk.key, 'tools/call', { name: 'list_accounts', arguments: {} });
     assert.ok(!acc.body.result.isError); assert.ok('business' in JSON.parse(acc.body.result.content[0].text));
     const call = args => mcp(bk.key, 'tools/call', { name: 'propose_payment', arguments: { documentId: 'd1', amount: 10, method: 'Bank Transfer', date: '2025-12-20', idempotencyKey: 'pay-e2e-' + Math.random().toString(36).slice(2, 10), ...args } });
@@ -3411,7 +3415,7 @@ try {
   });
   await check('propose_transfer: proposes only, refuses the same account and the owner\'s account, approved lines are two linked Ledger lines', async () => {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-transfer', access: 'bookkeeping' }) }))).body;
-    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'propose_transfer'), 'not offered to a draft key');
+    await refusedWithout('propose_transfer');
     assert.ok((await mcp(bk.key, 'tools/list')).body.result.tools.some(t => t.name === 'propose_transfer'), 'offered with bookkeeping');
     const ws = await get(`consultants/${A.uid}`);
     const acct = (id, name, extra = {}) => ({ id, name, kind: 'bank', matchWords: [name], openingBalance: 0, openingDate: '2026-01-01', businessId: 'b1', createdAt: '2026-01-01', ...extra });
@@ -3432,6 +3436,55 @@ try {
     assert.equal((await call({ date: '2026-11-06' })).body.result.isError, true, 'the same transfer again is refused as a duplicate');
     const led = JSON.parse((await mcp(bk.key, 'tools/call', { name: 'list_ledger', arguments: { accountId: 'xf-hfc' } })).body.result.content[0].text);
     assert.ok(led.lines.some(l => l.transferId), 'list_ledger shows the transfer id');
+  });
+  await check('propose access: every assistant sees the tools, only "Propose changes to the books" can use them, proposals wait for the owner', async () => {
+    const text = r => r.body.result.content[0].text;
+    const oe = (k, args) => mcp(k, 'tools/call', { name: 'propose_owner_entry', arguments: { type: 'advance_to_owner', amount: 77, date: '2026-11-10', accountId: 'xf-bsp', idempotencyKey: 'owner-e2e-0001', ...args } });
+    // A draft-only connection lists the tool and is told exactly what to turn on; nothing is created
+    const listed = (await mcp(aliceKey, 'tools/list')).body.result.tools;
+    for (const n of ['propose_payment', 'propose_owner_entry', 'propose_transfer', 'propose_edit', 'propose_void', 'record_invoice_payment']) assert.ok(listed.some(t => t.name === n), `${n} is listed`);
+    const refused = await oe(aliceKey, {});
+    assert.equal(refused.body.result.isError, true); assert.match(text(refused), /Propose changes to the books/); assert.match(text(refused), /Settings/);
+    const pay = await mcp(aliceKey, 'tools/call', { name: 'record_invoice_payment', arguments: { documentId: 'd1', amount: 1, date: '2026-11-10', method: 'Bank Transfer' } });
+    assert.equal(pay.body.result.isError, true); assert.match(text(pay), /payments access/); assert.match(text(pay), /propose_payment/);
+    // Annotations: proposals are not read-only, never destructive, and safe to retry
+    for (const n of ['propose_payment', 'propose_owner_entry', 'propose_transfer', 'propose_edit', 'propose_void']) {
+      const a = listed.find(t => t.name === n).annotations;
+      assert.deepEqual([a.readOnlyHint, a.destructiveHint, a.idempotentHint], [false, false, true], n);
+    }
+    assert.ok(!listed.some(t => /approve|confirm/.test(t.name)), 'no approve tool for a connection without the permission');
+    // With the permission: pending, nothing written, the same key returns the same change, a lookalike is a duplicate
+    const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-propose', access: 'bookkeeping' }) }))).body;
+    const txCount = async () => ((await get(`consultants/${A.uid}`)).transactions || []).length;
+    const n0 = await txCount();
+    const first = await oe(bk.key, {}); assert.notEqual(first.body.result.isError, true, text(first));
+    const one = JSON.parse(text(first));
+    assert.ok(one.approveUrl && one.effects.owner && one.effects.accounts, 'approval link, owner and account balances before and after');
+    assert.equal(one.effects.owner.after, one.effects.owner.before - 77);
+    assert.equal(await txCount(), n0, 'nothing is written before approval');
+    const again = JSON.parse(text(await oe(bk.key, {})));
+    assert.equal(again.id, one.id); assert.equal(again.duplicate, true);
+    assert.equal((await oe(bk.key, { idempotencyKey: 'owner-e2e-0002' })).body.result.isError, true, 'the same entry under a new key is a duplicate of one waiting');
+    // The owner rejects it: still nothing written
+    assert.equal((await fetch(`${API}/api/pending-changes/${one.id}/reject`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    assert.equal(await txCount(), n0, 'nothing is written after a rejection');
+    // A new proposal the owner approves: one Ledger line, marked as an owner advance, with the assistant named
+    const two = JSON.parse(text(await oe(bk.key, { idempotencyKey: 'owner-e2e-0003', bankReference: 'ADV-1' })));
+    assert.equal((await fetch(`${API}/api/pending-changes/${two.id}/approve`, { method: 'POST', headers: auth(A), body: '{}' })).status, 200);
+    const added = ((await get(`consultants/${A.uid}`)).transactions || []).filter(t => t.category === 'Owner Advance');
+    assert.equal(added.length, 1); assert.equal(added[0].amount, -77); assert.equal(added[0].referenceNumber, 'ADV-1');
+    const done = (await j(await fetch(`${API}/api/pending-changes?status=approved`, { headers: auth(A) }))).body.changes.find(c => c.id === two.id);
+    assert.equal(done.status, 'approved'); assert.equal(done.createdBy.name, 'bk-propose', 'the assistant is named'); assert.equal(done.decidedBy.kind, 'user');
+    // propose_void reverses that line (pending only); a bad target is refused
+    const v = await mcp(bk.key, 'tools/call', { name: 'propose_void', arguments: { target: 'ledger_line', transactionId: added[0].id, idempotencyKey: 'void-e2e-0001' } });
+    assert.notEqual(v.body.result.isError, true, text(v));
+    assert.equal(((await get(`consultants/${A.uid}`)).transactions || []).length, n0 + 1, 'the reversal waits for approval');
+    assert.equal((await mcp(bk.key, 'tools/call', { name: 'propose_edit', arguments: { target: 'payment', documentId: 'no-such', paymentId: 'x', idempotencyKey: 'edit-e2e-0001' } })).body.result.isError, true);
+    // An approval cannot come from the assistant: there is no such tool here, and a key cannot call the owner's route
+    const names = (await mcp(bk.key, 'tools/list')).body.result.tools.map(t => t.name);
+    assert.ok(!names.includes('approve_pending_change'));
+    assert.equal((await fetch(`${API}/api/pending-changes/${JSON.parse(text(v)).id}/approve`, { method: 'POST', headers: { Authorization: `Bearer ${bk.key}`, 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+    await fetch(`${API}/api/keys/${bk.id}`, { method: 'DELETE', headers: auth(A) });
   });
   await check('file tools: upload_file, get_file, propose_attach_file, receiptFileId, missingReceipt', async () => {
     const bk = (await j(await fetch(`${API}/api/keys`, { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'bk-files', access: 'bookkeeping' }) }))).body;
@@ -3593,7 +3646,7 @@ try {
     assert.equal((await pay(payKey.key, 'd1', { amount: 1, method: 'Cash' })).status, 400, 'a paid invoice takes no more');
     const tools = (await mcp(payKey.key, 'tools/list')).body.result.tools.map(t => t.name);
     assert.ok(tools.includes('record_invoice_payment'));
-    assert.ok(!(await mcp(aliceKey, 'tools/list')).body.result.tools.some(t => t.name === 'record_invoice_payment'), 'not offered to a draft key');
+    await refusedWithout('record_invoice_payment');
   });
   await check('Free plans read through keys and assistants with a small allowance; paid plans write', async () => {
     const cfgNow = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
