@@ -140,7 +140,7 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
           <option value="draft" disabled={readOnlyPlan}>Read and create drafts</option>
           <option value="read">Read only</option>
           <option value="bookkeeping" disabled={readOnlyPlan}>Read, drafts and propose changes to the books</option>
-          <option value="payments" disabled={readOnlyPlan}>Read, drafts and record payments</option>
+          <option value="payments" disabled={readOnlyPlan}>Read, drafts and record payments directly (payments access)</option>
           <option value="full" disabled={readOnlyPlan}>Everything above</option>
         </select>
         <button type="button" onClick={handleCreate} disabled={busy} className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold text-xs disabled:opacity-60 cursor-pointer">
@@ -149,7 +149,7 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
       </div>
 
       <p className="text-[11px] text-zinc-500">
-        <strong>Read and create drafts</strong> lets the app read your records and add clients, draft quotes and invoices, expenses, tasks and <strong>booking requests</strong> (for example from your website or a booking app). <strong>Read only</strong> can't change anything. No key can send anything to your clients. <strong>Read, drafts and record payments</strong> also lets the key record a payment you have already received against an invoice (it never emails the client); only choose it for tools you trust.
+        <strong>Read and create drafts</strong> lets the app read your records and add clients, draft quotes and invoices, expenses, tasks and <strong>booking requests</strong> (for example from your website or a booking app). <strong>Read only</strong> can't change anything. No key can send anything to your clients. <strong>Read, drafts and record payments directly (payments access)</strong> also lets the key record a payment you have already received against an invoice (it never emails the client); only choose it for tools you trust.
       </p>
 
       {error && <p className="text-[11px] text-rose-700">{error}</p>}
@@ -161,7 +161,7 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
               <div className="min-w-0">
                 <span className="block text-[11px] font-semibold text-zinc-800 truncate">{k.name}</span>
                 <span className="block text-[10px] text-zinc-500">
-                  <span className="font-mono">{k.prefix}…</span> · {k.scopes.includes('payments') ? 'Read, drafts and payments' : k.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} ·{' '}
+                  <span className="font-mono">{k.prefix}…</span> · {k.scopes.includes('payments') ? 'Read, drafts and payments' : k.scopes.includes('bookkeeping') ? 'Read, drafts and propose changes to the books' : k.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} ·{' '}
                   {k.lastUsedAt ? `Last used ${new Date(k.lastUsedAt).toLocaleDateString()}` : 'Not used yet'}
                 </span>
               </div>
@@ -193,7 +193,7 @@ export default function ApiKeysCard({ assistantExpenses = 'direct', onAssistantE
                 <div className="min-w-0">
                   <span className="block text-[11px] font-semibold text-zinc-800 truncate">{c.name}</span>
                   <span className="block text-[10px] text-zinc-500">
-                    {c.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} · {c.lastUsedAt ? `Last used ${new Date(c.lastUsedAt).toLocaleDateString()}` : 'Not used yet'}
+                    {c.scopes.includes('bookkeeping') ? 'Read, drafts and propose changes to the books' : c.scopes.includes('draft') ? 'Read and drafts' : 'Read only'} · {c.lastUsedAt ? `Last used ${new Date(c.lastUsedAt).toLocaleDateString()}` : 'Not used yet'}
                   </span>
                 </div>
                 <button type="button" onClick={() => handleDisconnect(c)} className="shrink-0 text-[11px] font-semibold text-rose-700 hover:text-rose-800 cursor-pointer">

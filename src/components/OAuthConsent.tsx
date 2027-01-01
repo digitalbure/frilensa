@@ -86,10 +86,10 @@ export default function OAuthConsent({ email, onSignOut, setup, sharedOwnerName,
 
             <fieldset className="space-y-2">
               <legend className="text-[11px] font-semibold text-slate-500 mb-1">Allow it to</legend>
-              {wantsBook && (
+              {wantsDrafts && (
                 <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                   <input type="radio" name="access" checked={access === 'bookkeeping'} onChange={() => setAccess('bookkeeping')} className="mt-0.5" />
-                  <span><span className="font-semibold">Read, create drafts and ask for changes to your books.</span> It can ask to change Ledger lines, payments and your owner's account. Nothing changes until you approve it in Frilensa.</span>
+                  <span><span className="font-semibold">Read, create drafts and propose changes to your books.</span> It can ask to record payments, owner's account entries, transfers and corrections. Nothing changes until you approve each one in Frilensa, and it can never mark anything paid by itself. Off unless you choose it.</span>
                 </label>
               )}
               {wantsDrafts && (
