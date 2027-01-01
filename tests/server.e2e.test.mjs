@@ -161,7 +161,7 @@ const fakeClaude = http.createServer((req, res) => {
       const text = typeof last.content === 'string' ? last.content : last.content.map(c => c.text || '').join('');
       const searching = (r.tools || []).some(t => t.name === 'web_search');
       if (searching && /NOSEARCH/.test(text)) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'The web search tool is not enabled.' } })); }
-      const idea = (over) => ({ title: 'Idea', type: 'season', boldness: 'safe', why: 'Because it is timely.', hook: 'A good hook.', postIdeas: ['one', 'two', 'three'], visualIdea: 'A picture', goal: 'seasonal', audienceId: 'x', channels: ['facebook'], suggestedStart: '', weeks: 2, sourceTitle: '', sourceUrl: '', sourceDate: '', risk: '', ...over });
+      const idea = (over) => ({ title: 'Idea', type: 'season', boldness: 'safe', why: 'Because it is timely.', hook: 'A good hook.', postIdeas: ['one', 'two', 'three'], visualIdea: 'A picture', goal: 'seasonal', audienceId: 'freelancers', channels: ['facebook'], suggestedStart: '', weeks: 2, sourceTitle: '', sourceUrl: '', sourceDate: '', risk: '', ...over });
       const ideas = [idea({ title: 'Christmas close-out' }), idea({ title: 'El Niño water saving', type: 'trend', boldness: 'outrageous', sourceTitle: 'El Niño update', sourceUrl: 'https://news.example.com/elnino', sourceDate: '2026-12-01' }), idea({ title: 'New tax rule', type: 'compliance', sourceUrl: 'https://invented.example.com/rule' })];
       const blocks = searching ? [{ type: 'server_tool_use', id: 'srv1', name: 'web_search', input: { query: 'Fiji small business news' } }, { type: 'web_search_tool_result', tool_use_id: 'srv1', content: [{ type: 'web_search_result', url: 'https://news.example.com/elnino', title: 'El Niño update', page_age: 'December 1, 2026' }] }] : [];
       out = reply([...blocks, { type: 'text', text: JSON.stringify({ ideas }) }]); out.usage = { input_tokens: 5000, output_tokens: 5000, cache_read_input_tokens: 0, server_tool_use: { web_search_requests: searching ? 2 : 0 } };
@@ -175,7 +175,7 @@ const fakeClaude = http.createServer((req, res) => {
       if (/REFUSE/.test(text)) out = reply([], 'refusal');
       else {
         const ns = [...text.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1]));
-        const posts = ns.map(n => ({ n, hook: `Hook ${n}`, copy: n === 2 ? 'Guaranteed: save 40% with the best app, revolutionary.' : `Hook ${n}\nSend a quote and get paid. Pro is FJD 25 a month.${/shorter/.test(text) ? ' (short)' : ''}`, hashtags: ['Fiji', '#Freelance'], altText: `Visual ${n}` }));
+        const posts = ns.map(n => ({ n, hook: `Hook ${n}`, copy: n === 2 ? 'Guaranteed: save 40% with the best app, revolutionary.' : `Hook ${n}\nSend a quote and get paid.${/shorter/.test(text) ? ' (short)' : ''}`, hashtags: ['Fiji', '#Freelance'], altText: `Visual ${n}` }));
         out = reply([{ type: 'text', text: JSON.stringify({ posts }) }]);
       }
     } else if (!r.tools) out = reply([{ type: 'text', text: '["Sends clients proofs within a week of a shoot"]' }]);
@@ -1424,6 +1424,39 @@ try {
     assert.equal((await mk(A, '/campaigns/crew-launch-270104', 'DELETE')).status, 200);
     assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0);
   });
+  await check('Marketing Brain features: admin-only review, held-back items stay out of the kit and prompts, choices saved without touching the profile', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await fetch(`${API}/api/admin/marketing/features`)).status, 401);
+    assert.equal((await mk(B, '/features')).status, 403); assert.equal((await mk(B, '/features', 'PUT', { reviews: [] })).status, 403);
+    const list = (await j(await mk(A, '/features'))).body;
+    assert.ok(list.entries.length > 20 && list.entries.some(e => !e.promote) && list.entries.some(e => e.promote), 'every done feature is listed with its default');
+    const logout = list.entries.find(e => /auto-logout/i.test(e.source));
+    assert.ok(logout && !logout.promote, 'a security control is held back by default');
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    assert.ok(!JSON.stringify(kit.features).includes('auto-logout') && !JSON.stringify(kit.featureIndex).includes('auto-logout'), 'a held-back feature is not in the kit');
+    assert.equal(kit.billing.paidPlansOn, false); assert.ok(kit.rules.some(r => /Paid plans are not on yet/.test(r)), 'paid plans off is a rule');
+    const all = list.entries.map(e => ({ id: e.id, promote: e.promote, text: e.text === e.source ? '' : e.text, tags: e.tags, audiences: e.audiences }));
+    // Developer wording in the customer wording is refused
+    const bad = all.map(r => r.id === logout.id ? { ...r, promote: true, text: 'Set RESEND_API_KEY in server/x.ts' } : r);
+    assert.equal((await mk(A, '/features', 'PUT', { reviews: bad })).status, 400);
+    const voice = kit.profile.voice;
+    const good = all.map(r => r.id === logout.id ? { ...r, promote: true, text: 'Your account signs you out when you are away.' } : r);
+    const saved = await j(await mk(A, '/features', 'PUT', { reviews: good, core: [logout.id] }));
+    assert.equal(saved.status, 200, JSON.stringify(saved.body)); assert.ok(saved.body.reviewedAt);
+    const kit2 = (await j(await mk(A, '/kit'))).body.kit;
+    assert.ok(kit2.featureIndex.some(f => f.id === logout.id && f.text === 'Your account signs you out when you are away.' && f.core === 0), 'the admin wording and core order reach the kit');
+    assert.equal(kit2.profile.voice, voice, 'saving features leaves the profile alone');
+    const again = await j(await mk(A, '/profile', 'PUT', { profile: kit2.profile }));
+    assert.equal(again.status, 200); assert.equal((await j(await mk(A, '/features'))).body.entries.find(e => e.id === logout.id).promote, true, 'saving the profile leaves the feature choices alone');
+    // A campaign can name promoted features only; unknown ones are refused when saved
+    const brief = { name: 'Features test', goal: 'signups', audienceId: kit2.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-02-01', weeks: 1 };
+    assert.equal((await mk(A, '/campaigns/preview', 'POST', { brief: { ...brief, features: ['nope'] } })).status, 400);
+    const chosen = kit2.featureIndex.find(f => /VAT return/.test(f.text));
+    const prev = await j(await mk(A, '/campaigns/preview', 'POST', { brief: { ...brief, features: [chosen.id] } }));
+    assert.equal(prev.status, 200, JSON.stringify(prev.body)); assert.ok(prev.body.campaign.posts.every(p => p.feature === chosen.text), 'posts take the chosen feature');
+    // Put it back so later checks see the defaults
+    assert.equal((await mk(A, '/features', 'PUT', { reviews: all })).status, 200);
+  });
   await check('Marketing Brain brand files, playbook and skill: admin-only, checked on the server, public only when meant to be', async () => {
     const raw = (who, path, method, body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: { Authorization: `Bearer ${who.token}`, 'Content-Type': 'application/octet-stream' }, body });
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -1561,8 +1594,11 @@ try {
     const ok2 = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { status: 'approved', checked: true }));
     assert.equal(ok2.status, 200); assert.equal(ok2.body.draft.status, 'approved'); assert.equal(ok2.body.draft.approvedBy, A.email);
     // Editing re-checks and puts it back to review
-    const ed = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { copy: 'Send a quote in minutes. Pro is FJD 25 a month.' }));
+    const ed = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { copy: 'Send a quote in minutes.' }));
     assert.equal(ed.body.draft.status, 'draft'); assert.equal(ed.body.draft.edited, true); assert.deepEqual(ed.body.draft.flags, []);
+    const priced = await j(await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { copy: 'Send a quote in minutes. Pro Consultant is FJD 25 a month.' }));
+    assert.ok(priced.body.draft.flags.some(f => /paid plans are not on yet/i.test(f)) && priced.body.draft.flags.some(f => /25/.test(f)), 'a paid plan and its price are flagged while paid plans are off');
+    await mk(A, `/campaigns/${slug}/drafts/2`, 'PATCH', { copy: 'Send a quote in minutes.' });
     assert.equal((await mk(A, `/campaigns/${slug}/drafts/1`, 'PATCH', { status: 'approved' })).status, 200);
     assert.equal((await mk(A, `/campaigns/${slug}/drafts/99`, 'PATCH', { status: 'approved' })).status, 404);
     assert.equal((await mk(B, `/campaigns/${slug}/drafts/1`, 'PATCH', { status: 'rejected' })).status, 403);

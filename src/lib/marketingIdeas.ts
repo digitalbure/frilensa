@@ -4,7 +4,8 @@
 // Everything Claude returns is checked here, in code, before it is shown: sources must be links the news search
 // really found, regulation and tax claims without a source are flagged, sensitive topics are flagged.
 
-import { CHANNELS, GOALS, kitAsText, withPlaybook, type BrandKit, type Channel, type Goal } from './marketingBrain';
+import { CHANNELS, GOALS, kitAsText, kitFeatureList, withPlaybook, type BrandKit, type Channel, type Goal } from './marketingBrain';
+import { sameText } from './marketingFeatures';
 import type { Playbook } from './marketingPlaybook';
 
 export const IDEA_TYPES = {
@@ -38,6 +39,8 @@ export interface Idea {
   visualIdea: string;
   goal: Goal;
   audienceId: string;
+  /** Ids of the promoted features the idea would show (matched to the kit when the idea was made). Ideas saved before this have none. */
+  features?: string[];
   channels: Channel[];
   /** YYYY-MM-DD the campaign should start, if it is time-bound. */
   suggestedStart: string;
@@ -132,17 +135,18 @@ export const IDEA_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'type', 'boldness', 'why', 'hook', 'postIdeas', 'visualIdea', 'goal', 'audienceId', 'channels', 'suggestedStart', 'weeks', 'sourceTitle', 'sourceUrl', 'sourceDate', 'risk'],
+        required: ['title', 'type', 'boldness', 'why', 'hook', 'postIdeas', 'visualIdea', 'goal', 'audienceId', 'features', 'channels', 'suggestedStart', 'weeks', 'sourceTitle', 'sourceUrl', 'sourceDate', 'risk'],
         properties: {
           title: { type: 'string', description: 'A short campaign name' },
           type: { type: 'string', enum: Object.keys(IDEA_TYPES) },
           boldness: { type: 'string', enum: Object.keys(BOLDNESS) },
-          why: { type: 'string', description: 'Why now and why it fits this audience, in two sentences' },
+          why: { type: 'string', description: 'Why now and why it fits this audience, in two sentences; end with one clause saying why this audience and not another' },
           hook: { type: 'string', description: 'The line that would open the campaign' },
           postIdeas: { type: 'array', items: { type: 'string' }, description: 'Three post ideas, one sentence each' },
           visualIdea: { type: 'string', description: 'What the main picture or video would show' },
           goal: { type: 'string', enum: Object.keys(GOALS) },
-          audienceId: { type: 'string', description: 'An audience id from the brand kit' },
+          audienceId: { type: 'string', description: 'The id of the audience whose problem the idea is about, from the brand kit' },
+          features: { type: 'array', items: { type: 'string' }, description: 'Up to 4 features from the brand kit that the campaign would show, worded exactly as the kit lists them. Empty if none fit. Never a feature that is not in the kit.' },
           channels: { type: 'array', items: { type: 'string', enum: Object.keys(CHANNELS) } },
           suggestedStart: { type: 'string', description: 'YYYY-MM-DD, or an empty string if it is not time-bound' },
           weeks: { type: 'integer', description: 'How many weeks the campaign should run, 1 to 8' },
@@ -180,6 +184,8 @@ export function ideaSystemPrompt(kit: BrandKit, newsSearch: boolean, playbook?: 
       : '- You cannot search the web in this run. Do not state any news, date, rule or tax change as fact; for those themes give an idea to check and say so in "risk". Leave source fields empty.',
     '- Tax, VAT, payroll, licensing and regulation claims must come from a source you found, otherwise leave them out of the idea and say what to check.',
     '- Use only audience ids and channels from the brand kit.',
+    '- Choose the audience whose problem the idea is about, not the first one in the list, and say why in one clause at the end of "why". If the idea is about a trade or group that is none of the kit\'s audiences (for example farmers or vendors), pick the closest and say so in "risk".',
+    '- Name up to 4 features the campaign would show, exactly as the kit lists them. Choose the ones that do the job the idea talks about; never sign-in, security or admin features, and never a feature that is not in the kit.',
     '',
     'The brand kit is the only source of facts about the app:',
     '',
@@ -224,7 +230,11 @@ export function cleanIdea(raw: any, kit: BrandKit, found: Set<string>, ctx: { id
   const type: IdeaType = raw?.type in IDEA_TYPES ? raw.type : 'trend';
   const boldness: Boldness = raw?.boldness in BOLDNESS ? raw.boldness : 'safe';
   const goal: Goal = raw?.goal in GOALS ? raw.goal : 'signups';
-  const audienceId = kit.profile.audiences.some(a => a.id === raw?.audienceId) ? raw.audienceId : (kit.profile.audiences[0]?.id || '');
+  const audienceKnown = kit.profile.audiences.some(a => a.id === raw?.audienceId);
+  const audienceId = audienceKnown ? raw.audienceId : (kit.profile.audiences[0]?.id || '');
+  // Only features the kit promotes are kept; anything else Claude names is dropped.
+  const promoted = kitFeatureList(kit);
+  const features = [...new Set<string>((Array.isArray(raw?.features) ? raw.features : []).map((f: unknown) => promoted.find(k => typeof f === 'string' && sameText(k.text, f))?.id).filter((id: string | undefined): id is string => !!id))].slice(0, 4);
   const channels = [...new Set<Channel>((Array.isArray(raw?.channels) ? raw.channels : []).filter((c: string) => c in CHANNELS))];
   const start = /^\d{4}-\d{2}-\d{2}$/.test(s(raw?.suggestedStart, 10)) ? s(raw.suggestedStart, 10) : '';
   const weeks = Math.min(8, Math.max(1, Math.round(Number(raw?.weeks)) || 2));
@@ -235,15 +245,50 @@ export function cleanIdea(raw: any, kit: BrandKit, found: Set<string>, ctx: { id
 
   const idea: Idea = {
     id: ctx.id, createdAt: ctx.now, batch: ctx.batch, title, type, boldness, why: s(raw?.why, 600), hook, postIdeas, visualIdea: s(raw?.visualIdea, 400),
-    goal, audienceId, channels: channels.length ? channels : ['facebook'], suggestedStart: start, weeks, ...(source ? { source } : {}),
+    goal, audienceId, features, channels: channels.length ? channels : ['facebook'], suggestedStart: start, weeks, ...(source ? { source } : {}),
     flags: [], risk: s(raw?.risk, 500), status: 'new', searched: ctx.searched
   };
-  idea.flags = checkIdea(idea, kit, { claimedUrl: url, hadSource: !!source });
+  idea.flags = checkIdea(idea, kit, { claimedUrl: url, hadSource: !!source, audienceUnknown: !audienceKnown });
   return idea;
 }
 
-export function checkIdea(i: Idea, kit: BrandKit, extra: { claimedUrl?: string; hadSource?: boolean } = {}): string[] {
+/** Trades and groups an idea can be about, and the words that show an audience is about them. The audience chosen must speak to the group the idea names. */
+const GROUPS: { label: string; re: RegExp }[] = [
+  { label: 'farmers and growers', re: /\b(kava|yaqona|farm\w*|growers?|cassava|dalo|copra|sugar ?cane|agricultur\w*)\b/i },
+  { label: 'market vendors', re: /\b(market vendors?|vendors?|hawkers?|market stalls?)\b/i },
+  { label: 'fishers', re: /\b(fishers?|fishermen|fishing)\b/i },
+  { label: 'processors and exporters', re: /\b(exporters?|processors?|wholesalers?|manufactur\w*)\b/i },
+  { label: 'drivers and carriers', re: /\b(taxi|taxis|bus drivers?|carriers?|truckers?|drivers?)\b/i },
+  { label: 'tourism operators', re: /\b(tour operators?|resorts?|hotels?|dive shops?|tourism|homestays?)\b/i },
+  { label: 'builders and trades', re: /\b(builders?|plumbers?|electricians?|carpenters?|tradespeople|tradies|contractors?)\b/i },
+  { label: 'shops and retailers', re: /\b(retailers?|shop owners?|shopkeepers?|supermarkets?|grocery|boutiques?)\b/i },
+  { label: 'cafés and restaurants', re: /\b(cafes?|cafés?|restaurants?|caterers?|bakeries|bakery)\b/i },
+  { label: 'salons and beauty', re: /\b(salons?|barbers?|beauticians?|spas?)\b/i },
+  { label: 'teachers and tutors', re: /\b(teachers?|tutors?)\b/i },
+  { label: 'accountants and bookkeepers', re: /\b(accountants?|bookkeepers?)\b/i },
+  { label: 'photographers and creatives', re: /\b(photograph\w*|videograph\w*|designers?|creatives?|artists?|musicians?)\b/i },
+  { label: 'consultants and freelancers', re: /\b(consultants?|freelanc\w*)\b/i }
+];
+
+/** Flags when the idea is about a trade or group its audience doesn't speak to (for example farmers for "Freelancers and creatives"). Looks at the idea's title, why and hook, not its post ideas. */
+export function audienceFlags(i: Pick<Idea, 'title' | 'why' | 'hook' | 'audienceId'>, kit: Pick<BrandKit, 'profile'>): string[] {
+  const audience = kit.profile.audiences.find(a => a.id === i.audienceId);
+  if (!audience) return ['Check the audience: it is not one of the audiences in the brand kit.'];
+  const about = (a: { name: string; who: string; pain: string; promise: string }) => `${a.name} ${a.who} ${a.pain} ${a.promise}`;
+  const said = [i.title, i.why, i.hook].join('\n');
   const flags: string[] = [];
+  for (const g of GROUPS) {
+    if (!g.re.test(said) || g.re.test(about(audience))) continue;
+    const better = kit.profile.audiences.find(a => a.id !== audience.id && g.re.test(about(a)));
+    flags.push(`Check the audience: the idea is about ${g.label}, but the audience is "${audience.name}".${better ? ` "${better.name}" may fit better.` : ' None of your audiences is about them: add one in Brand kit, or pick the closest.'}`);
+  }
+  return flags;
+}
+
+export function checkIdea(i: Idea, kit: BrandKit, extra: { claimedUrl?: string; hadSource?: boolean; audienceUnknown?: boolean } = {}): string[] {
+  const flags: string[] = [];
+  if (extra.audienceUnknown) flags.push('Check the audience: the one Claude chose is not in the brand kit, so the first audience was used.');
+  else flags.push(...audienceFlags(i, kit));
   const text = [i.title, i.why, i.hook, i.visualIdea, ...i.postIdeas].join('\n');
   if (extra.claimedUrl && !extra.hadSource) flags.push('Its source link was not one the search found, so it was removed. Find the real source before using it.');
   if ((i.type === 'compliance' || i.type === 'trend' || CLAIM.test(text)) && !i.source) flags.push(i.type === 'compliance' || CLAIM.test(text) ? 'Mentions a rule, tax or deadline with no source. Check it with the official source (FRCS, FNPF, Ministry) before using it.' : 'Based on news but has no source. Check it is current and true.');
@@ -261,7 +306,7 @@ export function checkIdea(i: Idea, kit: BrandKit, extra: { claimedUrl?: string; 
 export function briefFromIdea(i: Idea, kit: BrandKit, today: string) {
   const notes = [`Idea: ${i.title}. ${i.why}`, `Opening line: ${i.hook}`, `Post ideas: ${i.postIdeas.join(' | ')}`, i.visualIdea ? `Visual: ${i.visualIdea}` : '', i.source ? `Source (check before relying on it): ${i.source.title} ${i.source.url}` : '', i.risk ? `Check: ${i.risk}` : ''].filter(Boolean).join('\n').slice(0, 1000);
   const next = (() => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); })();
-  return { name: i.title.slice(0, 80), goal: i.goal, audienceId: i.audienceId, channels: i.channels, startDate: i.suggestedStart && i.suggestedStart >= today ? i.suggestedStart : next, weeks: i.weeks, notes };
+  return { name: i.title.slice(0, 80), goal: i.goal, audienceId: i.audienceId, channels: i.channels, startDate: i.suggestedStart && i.suggestedStart >= today ? i.suggestedStart : next, weeks: i.weeks, notes, ...(i.features?.length ? { features: i.features.filter(id => kitFeatureList(kit).some(f => f.id === id)) } : {}) };
 }
 
 /** Idea ids are stable per batch and position. */

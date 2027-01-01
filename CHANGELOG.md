@@ -19,6 +19,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.99.0] - 2027-01-03
+
+### Added
+- Marketing → Brand kit → Features: choose which features may be promoted. Every done feature in the feature list is shown with a default, you tick what to promote, write it in plain words customers would use, and set its audiences, tags, the smallest plan that includes it and which ones are "core" (they win ties). Internal, admin-only and security features (sign-in methods, auto-logout, sign-up control and invite codes, Admin screens, API keys, anything worded with file names or environment variables) are held back until you say otherwise, and features added since your last review are highlighted.
+- New campaign and Edit campaign details: "Features to show" lets you choose the features a campaign draws on. Left empty, the planner picks the features that fit the campaign.
+- Ideas keep the features they suggest, and "Plan campaign" carries them into the campaign. The audience is shown on every idea and the new campaign form asks you to confirm it.
+
+### Changed
+- Campaigns now show features that fit the campaign and its audience instead of the first items on the feature list. The planner ranks promoted features by the words in the campaign's name, notes, offer and idea, the audience, and tags that suit each kind of post (made for here, see it work, quick how-to, proof). It does not repeat a feature until the set that fits is used, and never gives one feature to two posts on the same day.
+- The "ask" post is about a plan: it names a plan that includes its feature, and while paid plans are switched off it invites people to Free Starter and the brand kit, the prompts and the checks say not to mention paid plans or prices.
+- Ideas are told to choose the audience whose problem the idea is about and to say why. If an idea is about a trade or group its audience doesn't speak to (for example kava farmers for "Freelancers and creatives"), it is flagged "Check the audience".
+- Posts whose feature changed because of this keep any hand edit, and the "copy is older than its idea" notice now also shows on the post list, for any post whose written copy was made for a different feature.
+- Release announcements use only customer-facing highlights.
+
+### Fixed
+- A 2-week sign-ups campaign no longer gets sign-in, auto-logout, sign-up control, invite codes or the workspace switcher as its features, and internal wording (file names, environment variables, rules files, Admin screens) can no longer reach a customer post: the draft and concept checks flag it, along with any feature that isn't promoted and any plan mismatch.
+
 ## [4.98.0] - 2027-01-02
 
 ### Added

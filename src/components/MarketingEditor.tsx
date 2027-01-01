@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Check, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
-import { CHANNELS, type BrandKit, type Campaign, type ConceptEdit, type DraftPost, type PlannedPost } from '../lib/marketingBrain';
+import { CHANNELS, draftNeedsRewrite, type Goal, type BrandKit, type Campaign, type ConceptEdit, type DraftPost, type PlannedPost } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
+import { FeaturePicker } from './MarketingFeatures';
 import { socialCall as call } from './MarketingPosting';
 
 // Admin → Marketing → a campaign: change its details, and change (or have Claude improve) each post's concept.
@@ -18,7 +19,7 @@ type Changed = { campaign: Campaign; concepts: Record<string, ConceptEdit> };
 /** The campaign's name, audience, feature or version, offer and notes. Dates, channels and length stay as planned. */
 export function CampaignDetails({ campaign, kit, onChanged, showToast }: { campaign: Campaign; kit: BrandKit | null; onChanged: (c: Campaign) => void; showToast: (m: string) => void }) {
   const b = campaign.brief;
-  const [f, setF] = useState({ name: b.name, audienceId: b.audienceId, focus: b.focus || '', releaseVersion: b.releaseVersion || '', offer: b.offer || '', notes: b.notes || '' });
+  const [f, setF] = useState({ name: b.name, audienceId: b.audienceId, focus: b.focus || '', releaseVersion: b.releaseVersion || '', offer: b.offer || '', notes: b.notes || '', features: b.features || [] as string[] });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const features = kit ? kit.features.flatMap(g => g.items) : [];
@@ -48,6 +49,7 @@ export function CampaignDetails({ campaign, kit, onChanged, showToast }: { campa
             <div><label className={label} htmlFor="ce-rel">Version</label>
               <select id="ce-rel" className={input} value={f.releaseVersion} onChange={e => setF({ ...f, releaseVersion: e.target.value })}>{(kit?.releases || []).map(r => <option key={r.version} value={r.version}>{r.version} ({r.date})</option>)}</select></div>
           )}
+          {b.goal !== 'feature' && b.goal !== 'release' && <FeaturePicker kit={kit} value={f.features} onChange={features => setF({ ...f, features })} />}
           <div className="sm:col-span-2"><label className={label} htmlFor="ce-offer">Offer (only if it's real and approved)</label>
             <input id="ce-offer" className={input} value={f.offer} onChange={e => setF({ ...f, offer: e.target.value })} placeholder="Leave empty for none" /></div>
           <div className="sm:col-span-2"><label className={label} htmlFor="ce-notes">Notes for the writer</label>
@@ -78,8 +80,9 @@ export function ConceptList({ campaign, concepts, drafts, onChanged, showToast }
                   <span className="block text-[11px] text-slate-500 truncate">{p.feature}</span>
                 </span>
                 {p.edited && <span className="text-[10px] font-bold bg-sky-500/20 text-sky-300 rounded px-1.5 py-0.5 shrink-0">Edited</span>}
+                {draftNeedsRewrite(drafts.find(d => d.n === p.n), p, concepts[p.n], campaign.brief.goal) && <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 rounded px-1.5 py-0.5 shrink-0">Copy out of date</span>}
               </button>
-              {openN === p.n && <div key={`${p.n}-${concepts[p.n]?.editedAt || ''}`}><ConceptForm slug={campaign.slug} post={p} edit={concepts[p.n]} draft={drafts.find(d => d.n === p.n)} onChanged={onChanged} showToast={showToast} onClose={() => setOpenN(null)} /></div>}
+              {openN === p.n && <div key={`${p.n}-${concepts[p.n]?.editedAt || ''}`}><ConceptForm slug={campaign.slug} goal={campaign.brief.goal} post={p} edit={concepts[p.n]} draft={drafts.find(d => d.n === p.n)} onChanged={onChanged} showToast={showToast} onClose={() => setOpenN(null)} /></div>}
             </div>
           ))}
         </div>
@@ -88,7 +91,7 @@ export function ConceptList({ campaign, concepts, drafts, onChanged, showToast }
   );
 }
 
-function ConceptForm({ slug, post, edit, draft, onChanged, showToast, onClose }: { slug: string; post: PlannedPost; edit?: ConceptEdit; draft?: DraftPost; onChanged: (c: Changed) => void; showToast: (m: string) => void; onClose: () => void }) {
+function ConceptForm({ slug, goal, post, edit, draft, onChanged, showToast, onClose }: { slug: string; goal: Goal; post: PlannedPost; edit?: ConceptEdit; draft?: DraftPost; onChanged: (c: Changed) => void; showToast: (m: string) => void; onClose: () => void }) {
   type K = 'date' | 'angle' | 'angleBrief' | 'feature' | 'visualPrompt' | 'videoPrompt';
   const [f, setF] = useState<Record<K, string>>({ date: post.date, angle: post.angle, angleBrief: post.angleBrief, feature: post.feature, visualPrompt: post.visualPrompt, videoPrompt: post.videoPrompt || '' });
   const [busy, setBusy] = useState<'save' | 'reset' | 'enhance' | null>(null);
@@ -97,7 +100,7 @@ function ConceptForm({ slug, post, edit, draft, onChanged, showToast, onClose }:
   const [instruction, setInstruction] = useState('');
   const [suggestion, setSuggestion] = useState<{ fields: Partial<typeof f>; flags: string[] } | null>(null);
   const url = `/campaigns/${encodeURIComponent(slug)}/concepts/${post.n}`;
-  const stale = !!draft && !!edit?.editedAt && draft.updatedAt < edit.editedAt;
+  const stale = draftNeedsRewrite(draft, post, edit, goal);
 
   const save = async (reset = false) => {
     setBusy(reset ? 'reset' : 'save'); setProblem(null);

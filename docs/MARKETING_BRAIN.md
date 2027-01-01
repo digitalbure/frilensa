@@ -42,9 +42,11 @@ interface BrandKit {
     wordsToUse: string[]; wordsToAvoid: string[]; hashtags: string[];
     visualStyle: string; languageNotes: string; extraRules: string[];
   };
-  features: { area: string; items: string[] }[];       // claimable features only
+  features: { area: string; items: string[] }[];       // promoted features only, in customer wording
+  featureIndex?: { id: string; area: string; text: string; audiences?: string[]; tags?: string[]; minPlan?: string; core?: number }[]; // optional: the same features with ids (same order)
+  billing?: { paidPlansOn: boolean };                  // optional: missing means "no restriction"; false means do not advertise paid plans
   releases: { version: string; date: string; highlights: string[] }[];
-  plans: { id: string; name: string; price: number; currency: string; description: string; highlights: string[] }[];
+  plans: { id: string; name: string; price: number; currency: string; description: string; highlights: string[]; limits?: Record<string, number>; features?: Record<string, boolean> }[];
   help: string[];
   proof: { label: string; value: string }[];           // e.g. { label: "businesses using it", value: "1,200+" }
   rules: string[];
@@ -52,7 +54,20 @@ interface BrandKit {
 }
 ```
 
-`assets` was added without changing `kitVersion` (still 1): readers that don't know it ignore it, and an app with no brand files returns an empty list (or leaves it out).
+`assets`, `featureIndex`, `billing` and the plans' `limits` and `features` were added without changing `kitVersion` (still 1): readers that don't know them ignore them, and an older kit without them still works (no feature ids: ids are worked out from the text; no `billing`: nothing is restricted). An app with no brand files returns an empty list (or leaves `assets` out).
+
+## Marketable features (4.99.0)
+
+`docs/FEATURES.md` stays the source of what exists. The brand kit carries only **promoted** features, in customer wording; the list an admin reviews (including held-back items) is served by `GET /api/admin/marketing/features` and is never in the kit, a prompt or a skill.
+
+- **Choices** are kept in `platform/marketing`, field `features` (`reviews` by feature id with the text the choice was made on, `core` order, `seen` ids, `reviewedAt`). `PUT /features` replaces the whole map (`mergeFields`); `PUT /profile` merges and leaves it alone. Customer wording may not contain developer wording (file paths, env vars like `RESEND_API_KEY`, `/api` routes, `firestore`, `Admin →`).
+- **Defaults** for a feature nobody has reviewed (`classifyFeature`, judged on the raw line): held back when under the Platform or Settings areas, when the line has developer wording, or when it is about sign-in methods, security controls (auto-logout, sign-up control, invite codes), Admin, API keys, OAuth or MCP. Everything else is promoted. A small seed list (`SEEDS` in `src/lib/marketingFeatures.ts`) gives customer wording to customer features the rule would hold back (Pay now, expense capture, email to clients, rate card, booking page, backups and download-everything) and holds back two notices. A review always wins over a default.
+- **Ids** are a hash of the heading and the words. When a line is reworded the choice follows it (same heading, mostly the same words, one to one) and the feature keeps its stored id, so campaigns that chose it still find it. Choices whose feature is gone are shown as no longer matching and dropped on the next save. Saving records every current feature, so features added later show as new.
+- **Plans**: each feature's smallest plan is the admin's `minPlan`, else worked out from the live plan flags and limits (the workspace switcher needs a plan with more than one business; the client portal, recurring invoices, bank reconciliation and so on need their plan flag).
+
+## Picking features for a campaign
+
+Posts are numbered first (by date and channel) and then given features, so post numbers never depend on features. The brief's optional `features` (ids of promoted features, "Features to show") restricts the pool; unknown ids are refused when a campaign is saved or changed but ignored when one is opened. Without it, promoted features are ranked (`relevance`): words shared with the campaign name, focus, notes (minus an idea's "Check" and "Source" lines), offer, the audience's `audiences` match, and tags the campaign's words point at. Each angle likes tags (Made for here: local, payments, tax; See it work: receipts, payments, clients, reports, tax; Quick how-to: setup, receipts, reports). Ties go to core features, then FEATURES.md order. A feature isn't repeated until the set that fits is used, and never twice on one day. Goal `feature` and `release` keep their behaviour; a release's feature field skips highlights with developer or admin wording (falling back to the tagline). The ask names a plan (`plan` on the post): while `billing.paidPlansOn` is false it is the free plan and only features that plan includes; otherwise the smallest plan that includes the feature. Rebuilding a saved campaign re-picks features each time it opens; hand edits to a concept win. Drafts record the feature they were written for (`feature`); when it no longer matches, or a draft never recorded one, the post shows "Copy out of date" (`draftNeedsRewrite`).
 
 For Packer Tools: the existing `get_marketing_messaging_kit` MCP tool is the natural place to return this
 shape (admin only), built from its own branding, feature list, changelog and plans.
@@ -73,7 +88,7 @@ A brief (`name`, `goal`: signups | launch | feature | release | seasonal, `audie
 facebook | instagram | tiktok | linkedin | x, `startDate`, `weeks` 1–12, and `focus`, `releaseVersion`,
 `offer`, `notes` where they apply) becomes:
 
-- a **posting plan**: each channel's usual number of posts a week, spread over the weeks, cycling six angles
+- a **posting plan**: each channel's usual number of posts a week, spread over the weeks, cycling six angles (features are picked by fit, see "Picking features for a campaign")
   (the problem, see it work, quick how-to, made for here, proof, the ask), each with a format and ratio
   (9:16 for reels and TikTok);
 - a **copy prompt** for Claude: audience, voice, words, hashtags, the rules, and every post to write, with the
@@ -162,6 +177,8 @@ Admin → Marketing → Ideas (`server/marketingIdeas.ts`, `src/lib/marketingIde
   review and save. No one's data is sent to Claude.
 - Posting by hand: copy an approved post, post it, then **Mark as posted** (`PATCH …/drafts/{n}` with `posted`), which
   doesn't change the approved text.
+
+Ideas also carry `features` (up to 4 promoted features Claude names in the kit's wording; anything that doesn't match a promoted feature is dropped, and ids are stored), which "Plan campaign" passes to the brief's `features`. Claude is told to choose the audience whose problem the idea is about and to say why in one clause of `why`. `checkIdea` compares the idea's title, why and hook with the audience it chose (`audienceFlags`: farmers, vendors, exporters, drivers, tourism, trades, retailers, cafés, salons, teachers, accountants, creatives, consultants) and flags "Check the audience" when the idea names a group its audience doesn't speak to. Plan campaign shows the audience, highlighted, and asks the admin to confirm it.
 
 ## Stage 3: scheduling and posting to Facebook
 

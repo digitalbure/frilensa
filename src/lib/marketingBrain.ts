@@ -8,6 +8,10 @@
 
 import { logoGuide, logoFor, type KitAsset } from './marketingAssets';
 import { playbookAsText, type Playbook } from './marketingPlaybook';
+import {
+  buildCatalog, featureId, featureLines, groupByArea, internalWording, kitFeatures, marketable, pickFeatures, plansByPrice, sameText, tagsFor,
+  EMPTY_FEATURE_STATE, type FeatureState, type KitFeature, type KitPlanLite
+} from './marketingFeatures';
 
 export const KIT_VERSION = 1;
 
@@ -35,10 +39,14 @@ export interface BrandKit {
   app: { id: string; name: string; tagline: string; url: string; supportEmail: string };
   brand: { primaryColor: string; accentColor: string; logoUrl: string; iconUrl: string };
   profile: MarketingProfile;
-  /** Done features only, by area. */
+  /** Promoted features only, in customer wording, by area. Features the admin holds back (internal, admin-only, security) are never here. */
   features: { area: string; items: string[] }[];
+  /** The same promoted features with their ids, tags, audiences and smallest plan. Optional: kits from before features were curated leave it out. */
+  featureIndex?: KitFeature[];
+  /** Whether paid plans are switched on. Missing means an older kit: nothing is restricted. When false, nothing may advertise a paid plan. */
+  billing?: { paidPlansOn: boolean };
   releases: { version: string; date: string; highlights: string[] }[];
-  plans: { id: string; name: string; price: number; currency: string; description: string; highlights: string[] }[];
+  plans: { id: string; name: string; price: number; currency: string; description: string; highlights: string[]; limits?: Record<string, number>; features?: Record<string, boolean> }[];
   help: string[];
   /** Platform totals, rounded down ("1,000+"), safe to quote. Empty when too small to be worth quoting. */
   proof: { label: string; value: string }[];
@@ -141,6 +149,9 @@ export interface KitSources {
   brand: BrandKit['brand'];
   profile?: Partial<MarketingProfile> | null;
   featuresMarkdown: string;
+  /** The admin's choices about which features to promote (platform/marketing, `features`). */
+  featureState?: FeatureState;
+  billing?: { paidPlansOn: boolean };
   releases: { version: string; date: string; sections: { heading: string; items: string[] }[] }[];
   plans: { id: string; name: string; price: number; description?: string; limits?: Record<string, number>; features?: Record<string, boolean> }[];
   currency: string;
@@ -177,19 +188,26 @@ export function buildBrandKit(src: KitSources): BrandKit {
   add('businesses and freelancers using it', src.totals?.workspaces);
   add('quotes, invoices and receipts made with it', src.totals?.documents);
   add('people active in the last 30 days', src.totals?.activeMonth);
+  const state = src.featureState || EMPTY_FEATURE_STATE;
+  const planLite: KitPlanLite[] = src.plans.map(p => ({ id: p.id, name: p.name, price: Number(p.price) || 0, limits: p.limits, features: p.features }));
+  const promoted = kitFeatures(buildCatalog(featureLines(src.featuresMarkdown), state), state, planLite);
+  const free = freePlanOf(planLite);
   return {
     kitVersion: KIT_VERSION,
     generatedAt: src.now || new Date().toISOString(),
     app: src.app,
     brand: src.brand,
     profile,
-    features: parseFeatures(src.featuresMarkdown),
+    features: groupByArea(promoted),
+    featureIndex: promoted,
+    ...(src.billing ? { billing: { paidPlansOn: src.billing.paidPlansOn === true } } : {}),
     releases: src.releases.slice(0, 6).map(r => ({
       version: r.version, date: r.date,
       highlights: r.sections.filter(s => /added|changed|fixed/i.test(s.heading)).flatMap(s => s.items).map(clean).slice(0, 6)
     })),
     plans: src.plans.map(p => ({
       id: p.id, name: p.name, price: Number(p.price) || 0, currency: src.currency, description: p.description || '',
+      ...(p.limits ? { limits: p.limits } : {}), ...(p.features ? { features: p.features } : {}),
       highlights: [
         ...Object.entries(p.limits || {}).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${k.replace(/^max/, '').replace(/([A-Z])/g, ' $1').trim().toLowerCase()}: ${v < 0 ? 'unlimited' : v}`),
         ...Object.entries(p.features || {}).filter(([, v]) => v === true).map(([k]) => k.replace(/^allow/, '').replace(/([A-Z])/g, ' $1').trim().toLowerCase())
@@ -197,7 +215,7 @@ export function buildBrandKit(src: KitSources): BrandKit {
     })),
     help: src.help.slice(0, 40),
     proof,
-    rules: [...BUILT_IN_RULES, ...profile.extraRules],
+    rules: [...BUILT_IN_RULES, ...(src.billing?.paidPlansOn === false ? [`Paid plans are not on yet. Do not advertise paid plans, their prices or upgrades; the invitation to start is for ${free?.name || 'the free plan'}.`] : []), ...profile.extraRules],
     assets: src.assets || []
   };
 }
@@ -218,6 +236,8 @@ export interface CampaignBrief {
   /** A real offer, if there is one (e.g. "Pro free until 31 January" — only if true). */
   offer?: string;
   notes?: string;
+  /** Ids of promoted features to show ("Features to show"). Posts draw only from these. Empty or unknown: features are picked by how well they fit the campaign. */
+  features?: string[];
 }
 
 export interface PlannedPost {
@@ -228,6 +248,8 @@ export interface PlannedPost {
   angle: string;
   angleBrief: string;
   feature: string;
+  /** The plan the ask invites people to (an id from the kit), on ask posts only. */
+  plan?: string;
   link: string;
   visualPrompt: string;
   videoPrompt?: string;
@@ -257,12 +279,48 @@ export function cleanConceptEdit(raw: any): ConceptEdit | string {
   return Object.keys(out).length ? out : 'Nothing to change.';
 }
 
-/** The words in a concept a person (or Claude) wrote that break the kit's rules: avoided words, unknown numbers, guarantees. */
-export function checkConcept(e: ConceptEdit, kit: BrandKit, offer?: string): string[] {
+/** Whether a feature is something customers may be shown: a promoted feature, a release highlight, a proof point or the tagline. A kit without any features is not checked. */
+export function isKnownFeature(kit: BrandKit, text: string) {
+  if (!text.trim()) return true;
+  const list = kitFeatureList(kit);
+  if (!list.length) return true;
+  return list.some(f => sameText(f.text, text)) || kit.releases.some(r => r.highlights.some(h => sameText(h, text))) || sameText(kit.app.tagline, text) || kit.proof.some(p => sameText(`${p.value} ${p.label}`, text));
+}
+
+const planMentioned = (text: string, name: string) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
+
+/** Problems with the plans a text names: a paid plan while paid plans are off, or a feature put on a plan that doesn't include it. `plan` is the plan the post is planned to invite people to. */
+export function planFlags(kit: BrandKit, text: string, feature: string, plan?: string): string[] {
+  const flags: string[] = [];
+  const named = kit.plans.filter(p => planMentioned(text, p.name));
+  const free = freePlanOf(kit.plans);
+  if (kit.billing?.paidPlansOn === false) {
+    for (const p of named.filter(x => x.price > 0)) flags.push(`Names the ${p.name} plan, but paid plans are not on yet.${free ? ` Use ${free.name}.` : ''}`);
+  }
+  const kf = kitFeatureList(kit).find(f => sameText(f.text, feature));
+  if (kf?.minPlan) {
+    const need = kit.plans.find(p => p.id === kf.minPlan);
+    const on = [...named.map(p => p.id), ...(plan ? [plan] : [])];
+    for (const id of new Set(on)) {
+      const p = kit.plans.find(x => x.id === id);
+      if (p && need && !planIncludes(kit, p.id, kf)) flags.push(`"${feature.slice(0, 60)}" needs ${need.name} or higher, but this puts it on ${p.name}.`);
+    }
+  }
+  return flags;
+}
+
+/** The words in a concept a person (or Claude) wrote that break the kit's rules: avoided words, unknown numbers, guarantees, features that aren't promoted, developer wording and plans that don't fit. `post` is the planned post the concept belongs to. */
+export function checkConcept(e: ConceptEdit, kit: BrandKit, offer?: string, post?: Pick<PlannedPost, 'feature' | 'plan'>): string[] {
   // Picture and video briefs are full of ratios, colours and timings that aren't claims.
   const text = [e.angle, e.angleBrief, e.feature, e.visualPrompt, e.videoPrompt].filter(Boolean).join('\n')
     .replace(/\b\d+:\d+\b/g, '').replace(/#[0-9a-f]{3,8}\b/gi, '').replace(/\b\d+(?:\s*[–-]\s*\d+)?\s*(?:seconds?|secs?|s|words?|fps)\b/gi, '');
-  return textFlags(text, kit, offer);
+  const flags = textFlags(text, kit, offer);
+  const said = [e.angle, e.angleBrief, e.feature].filter(Boolean).join('\n');
+  const internal = internalWording(said);
+  if (internal) flags.push(`Uses developer wording ("${internal.slice(0, 40)}"). Customers never see file names, env vars, routes or Admin screens.`);
+  if (e.feature && !isKnownFeature(kit, e.feature)) flags.push(`"${e.feature.slice(0, 70)}" isn't a promoted feature. Choose one from the list, or promote it in Brand kit → Features.`);
+  flags.push(...planFlags(kit, said, e.feature || post?.feature || '', post?.plan));
+  return flags;
 }
 
 export interface Campaign {
@@ -325,6 +383,36 @@ function visualPrompt(kit: BrandKit, post: Omit<PlannedPost, 'visualPrompt' | 'v
   ].join('\n');
 }
 
+/** The free plan: the one with id "free", else the first that costs nothing. */
+function freePlanOf<P extends { id: string; price: number }>(plans: P[]): P | undefined {
+  return plans.find(p => p.id === 'free') ?? plansByPrice(plans).find(p => p.price === 0);
+}
+
+/** The promoted features of a kit with their ids. Kits from before features were curated carry the text only. */
+export function kitFeatureList(kit: Pick<BrandKit, 'features' | 'featureIndex'>): KitFeature[] {
+  return kit.featureIndex || kit.features.flatMap(g => g.items.map(text => ({ id: featureId(g.area, text), area: g.area, text, tags: tagsFor(text) })));
+}
+
+/** Whether a plan includes a feature (the feature's smallest plan or anything dearer). Unknown plans and features without a minimum are not restricted. */
+export function planIncludes(kit: Pick<BrandKit, 'plans'>, planId: string, f: Pick<KitFeature, 'minPlan'>) {
+  if (!f.minPlan) return true;
+  const order = plansByPrice(kit.plans).map(p => p.id);
+  const have = order.indexOf(planId), need = order.indexOf(f.minPlan);
+  return have < 0 || need < 0 || have >= need;
+}
+
+/** The brief for the ask post: the plan it invites people to, and nothing about paid plans while they are off. */
+function askBrief(kit: BrandKit, plan: BrandKit['plans'][number]) {
+  return kit.billing?.paidPlansOn === false
+    ? `A clear invitation to start on ${plan.name}. Do not mention paid plans or prices. One action, one link.`
+    : `A clear invitation to start on ${plan.name}${plan.price ? ` (${plan.currency} ${plan.price} a month)` : ' (free)'}. Use only this plan and its real price. One action, one link.`;
+}
+
+const planLine = (kit: Pick<BrandKit, 'plans'> | undefined, p: Pick<PlannedPost, 'plan'>) => {
+  const plan = kit?.plans.find(x => x.id === p.plan);
+  return plan ? ` · Plan to invite them to: ${plan.name}` : '';
+};
+
 /** `opts.slug` keeps a saved campaign's links when it is renamed; `opts.edits` are the hand changes to its concepts (by post number). */
 export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?: string; edits?: Record<string, ConceptEdit> } = {}): Campaign {
   const problem = checkBrief(brief, kit);
@@ -333,14 +421,13 @@ export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?
   const slug = opts.slug || campaignSlug(brief.name, brief.startDate);
   const links = Object.fromEntries(brief.channels.map(c => [c, campaignLink(kit.app.url, slug, c)]));
   const release = kit.releases.find(r => r.version === brief.releaseVersion);
-  const pool = brief.goal === 'feature' && brief.focus ? [brief.focus]
-    : brief.goal === 'release' && release ? release.highlights
-    : kit.features.flatMap(g => g.items);
-  const features = pool.length ? pool : [kit.app.tagline];
+  const pool = kitFeatureList(kit);
+  const free = freePlanOf(kit.plans);
+  const freeOnly = kit.billing?.paidPlansOn === false && !!free;
 
-  // Spread each channel's posts evenly across each week, cycling the angles in order.
-  const posts: PlannedPost[] = [];
-  let n = 0;
+  // The slots: each channel's posts spread evenly across each week, cycling the angles in order. They are sorted and
+  // numbered before any feature is chosen, so a post's number (which edits and drafts hang on) never depends on features.
+  const slots: { date: string; channel: Channel; format: { label: string; ratio: string }; angleId: string; angle: string; angleBrief: string; link: string }[] = [];
   for (const channel of brief.channels) {
     const spec = CHANNELS[channel];
     const per = spec.perWeek;
@@ -348,18 +435,42 @@ export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?
       for (let i = 0; i < per; i++) {
         const k = w * per + i;
         const angle = ANGLES[k % ANGLES.length];
-        const format = spec.formats[k % spec.formats.length];
-        const base = {
-          n: 0, date: addDays(brief.startDate, w * 7 + Math.floor((i * 7) / per)), channel, format,
-          angle: angle.name, angleBrief: angle.brief,
-          feature: features[(k + brief.channels.indexOf(channel)) % features.length],
-          link: links[channel]
-        };
-        posts.push({ ...base, visualPrompt: visualPrompt(kit, base, audience) });
+        slots.push({ date: addDays(brief.startDate, w * 7 + Math.floor((i * 7) / per)), channel, format: spec.formats[k % spec.formats.length], angleId: angle.id, angle: angle.name, angleBrief: angle.brief, link: links[channel] });
       }
     }
   }
-  posts.sort((a, b) => a.date.localeCompare(b.date) || a.channel.localeCompare(b.channel)).forEach(p => { p.n = ++n; });
+  slots.sort((a, b) => a.date.localeCompare(b.date) || a.channel.localeCompare(b.channel));
+
+  // The features: the one pushed, the release's customer-facing highlights, or the promoted features that fit this campaign.
+  let picked: (KitFeature | undefined)[] = [];
+  let texts: string[];
+  if (brief.goal === 'feature' && brief.focus) texts = slots.map(() => brief.focus!);
+  else if (brief.goal === 'release' && release) {
+    const list = release.highlights.filter(marketable);
+    texts = slots.map((_, i) => list.length ? list[i % list.length] : kit.app.tagline);
+  } else {
+    picked = pickFeatures(pool, { name: brief.name, notes: brief.notes, focus: brief.focus, offer: brief.offer, audience }, slots.map(sl => ({ date: sl.date, angleId: sl.angleId })), {
+      chosen: brief.features,
+      allowed: (i, f) => !(freeOnly && slots[i].angleId === 'offer') || planIncludes(kit, free!.id, f)
+    });
+    texts = picked.map(f => f?.text || kit.app.tagline);
+  }
+
+  const posts: PlannedPost[] = slots.map((sl, i) => {
+    let planId: string | undefined;
+    if (sl.angleId === 'offer') {
+      const kf = picked[i] ?? pool.find(f => sameText(f.text, texts[i]));
+      planId = freeOnly ? free!.id : kf?.minPlan || free?.id || plansByPrice(kit.plans)[0]?.id;
+    }
+    const plan = kit.plans.find(p => p.id === planId);
+    const proof = kit.proof.length ? kit.proof[i % kit.proof.length] : undefined;
+    const base = {
+      n: i + 1, date: sl.date, channel: sl.channel, format: sl.format, angle: sl.angle,
+      angleBrief: sl.angleId === 'offer' && plan ? askBrief(kit, plan) : sl.angleId === 'proof' && proof ? `${sl.angleBrief} Lead with this proof point: ${proof.value} ${proof.label}.` : sl.angleBrief,
+      feature: texts[i], ...(plan ? { plan: plan.id } : {}), link: sl.link
+    };
+    return { ...base, visualPrompt: visualPrompt(kit, base, audience) };
+  });
   // Hand changes: the concept fields first, the visual prompt rebuilt from them unless it was written by hand.
   for (const p of posts) {
     const e = opts.edits?.[String(p.n)];
@@ -390,7 +501,7 @@ export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?
     ...kit.rules.map(r => `- ${r}`),
     '',
     'The posts to write (one each, in order). For each give: the hook (first line), the post copy within the channel limit, a call to action with the exact link given, 3–5 hashtags, and alt text for the visual:',
-    ...posts.map(p => `${p.n}. ${p.date} · ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}, up to ${CHANNELS[p.channel].copyLimit} characters) · Angle: ${p.angle} (${p.angleBrief}) · Feature: ${p.feature} · Link: ${p.link}`),
+    ...posts.map(p => `${p.n}. ${p.date} · ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}, up to ${CHANNELS[p.channel].copyLimit} characters) · Angle: ${p.angle} (${p.angleBrief}) · Feature: ${p.feature}${planLine(kit, p)} · Link: ${p.link}`),
     '',
     'Use the brand kit below as the only source of facts about the app.',
     'Finish with a short checklist confirming each rule was followed.'
@@ -426,7 +537,8 @@ export function kitAsText(kit: BrandKit) {
     ...kit.features.flatMap(g => [`### ${g.area}`, ...g.items.map(i => `- ${i}`)]),
     '',
     '## Plans and prices',
-    ...kit.plans.map(p => `- ${p.name}: ${p.price ? `${p.currency} ${p.price} a month` : 'free'}. ${p.description}${p.highlights.length ? ` (${p.highlights.join('; ')})` : ''}`),
+    ...(kit.billing?.paidPlansOn === false ? kit.plans.filter(p => !p.price) : kit.plans).map(p => `- ${p.name}: ${p.price ? `${p.currency} ${p.price} a month` : 'free'}. ${p.description}${p.highlights.length ? ` (${p.highlights.join('; ')})` : ''}`),
+    ...(kit.billing?.paidPlansOn === false ? ['- Paid plans are not on sale yet. Do not mention them, their prices or upgrades.'] : []),
     '',
     '## Recent releases',
     ...kit.releases.map(r => `- ${r.version} (${r.date}): ${r.highlights.join(' ')}`),
@@ -457,6 +569,8 @@ export interface DraftPost {
   flags: string[];
   /** Changed by a person after Claude wrote it. */
   edited: boolean;
+  /** The feature this copy was written for, so a change of feature can say the copy is out of date. */
+  feature?: string;
   updatedAt: string;
   approvedBy?: string;
   approvedAt?: string;
@@ -517,7 +631,7 @@ export function draftSystemPrompt(kit: BrandKit, playbook?: Playbook) {
 }
 
 /** The per-request part: the campaign and the posts to write now. */
-export function draftUserPrompt(campaign: Campaign, ns: number[], note?: string) {
+export function draftUserPrompt(campaign: Campaign, ns: number[], note?: string, kit?: BrandKit) {
   const posts = campaign.posts.filter(p => ns.includes(p.n));
   const b = campaign.brief;
   return [
@@ -528,7 +642,7 @@ export function draftUserPrompt(campaign: Campaign, ns: number[], note?: string)
     note ? `Change requested for this round: ${note}` : '',
     '',
     `Write these ${posts.length} posts. Return one entry per post, with its number:`,
-    ...posts.map(p => `${p.n}. ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}), up to ${CHANNELS[p.channel].copyLimit} characters of copy. Angle: ${p.angle}: ${p.angleBrief} Feature: ${p.feature}`)
+    ...posts.map(p => `${p.n}. ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio}), up to ${CHANNELS[p.channel].copyLimit} characters of copy. Angle: ${p.angle}: ${p.angleBrief} Feature: ${p.feature}${planLine(kit, p)}`)
   ].filter(l => l !== '').join('\n');
 }
 
@@ -541,7 +655,12 @@ export function checkDraft(d: Pick<DraftPost, 'hook' | 'copy' | 'hashtags' | 'al
   const limit = CHANNELS[p.channel].copyLimit;
   if (!d.copy.trim()) flags.push('The copy is empty.');
   if (d.copy.length > limit) flags.push(`${d.copy.length} characters: longer than ${limit} for ${CHANNELS[p.channel].name}.`);
-  flags.push(...textFlags(`${d.hook}\n${d.copy}`, kit, offer));
+  const said = `${d.hook}\n${d.copy}`;
+  flags.push(...textFlags(said, kit, offer));
+  const internal = internalWording(said);
+  if (internal) flags.push(`Uses developer wording ("${internal.slice(0, 40)}"). Customers never see file names, env vars, routes or Admin screens.`);
+  if (!isKnownFeature(kit, p.feature)) flags.push(`This post is planned around "${p.feature.slice(0, 70)}", which isn't a promoted feature.`);
+  flags.push(...planFlags(kit, said, p.feature, p.plan));
   if (d.hashtags.length > 8) flags.push('More than 8 hashtags.');
   return flags;
 }
@@ -621,6 +740,14 @@ export function cleanDraft(raw: any, now: string): Omit<DraftPost, 'flags' | 'st
 /** The finished post to paste into the channel: copy, the campaign link, hashtags. */
 export function postText(d: Pick<DraftPost, 'copy' | 'hashtags'>, p: Pick<PlannedPost, 'link'>) {
   return [d.copy.trim(), p.link, d.hashtags.join(' ')].filter(Boolean).join('\n\n');
+}
+
+/** Whether a post's copy was written for an older idea: the concept was edited after it, or its feature has changed since (features are picked from the kit again each time a campaign opens). A draft that never recorded its feature is treated as old for campaigns that pick their own features, unless a hand edit set the feature. */
+export function draftNeedsRewrite(draft: Pick<DraftPost, 'updatedAt' | 'feature'> | undefined, post: Pick<PlannedPost, 'feature'>, edit: Pick<ConceptEdit, 'editedAt' | 'feature'> | undefined, goal: Goal) {
+  if (!draft) return false;
+  if (edit?.editedAt && draft.updatedAt < edit.editedAt) return true;
+  if (draft.feature !== undefined) return draft.feature !== post.feature;
+  return goal !== 'feature' && goal !== 'release' && !edit?.feature;
 }
 
 /** The next batch of posts still without a draft (or, with `redo`, the given ones). */
