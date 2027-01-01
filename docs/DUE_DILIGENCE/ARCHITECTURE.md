@@ -49,7 +49,7 @@ Plans are charged and activated only on the server (`server/billing.ts`): manual
 
 ## AI
 
-Marketing brand files (logos, icon, reveal videos) are kept in the files bucket under `marketing/brand/` with their records in `platform/marketing_assets`; the marketing playbook is in `platform/marketing` and its last three versions in `platform/marketing_playbook_history`. All admin-only except the public logo, icon and profile-picture files at `/api/public/marketing/assets/:id`. `GET /api/admin/marketing/skill.zip` builds the marketing skill on demand.
+Marketing brand files (logos, icon, reveal videos) are kept in the files bucket under `marketing/brand/` with their records in `platform/marketing_assets`; the marketing playbook and the admin's choices about which features to promote (`features`) are in `platform/marketing` and its last three versions in `platform/marketing_playbook_history`. All admin-only except the public logo, icon and profile-picture files at `/api/public/marketing/assets/:id`. `GET /api/admin/marketing/skill.zip` builds the marketing skill on demand.
 
 Every AI call goes through `metered()` (`server/aiMeter.ts`), which records names and counts only, never what was sent. Per-plan allowances and a monthly budget can pause AI features. Nothing a customer typed is sent to AI for marketing.
 

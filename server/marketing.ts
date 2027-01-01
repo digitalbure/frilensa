@@ -10,6 +10,7 @@ import { appUrl } from "./notify";
 import { ACCESS } from "./access";
 import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
+import { FEATURE_TAGS, buildCatalog, cleanFeatureState, featureLines, storedFeatureState } from "../src/lib/marketingFeatures";
 import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
 import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
@@ -18,7 +19,7 @@ import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
-import { buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
+import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
 
 // The Marketing Brain (Admin → Marketing). Admin-only: the brand kit (assembled live from the app's own
 // sources), the marketing profile the admin edits (platform/marketing), and saved campaigns
@@ -47,17 +48,22 @@ function readDoc(relative: string) {
   try { return fs.readFileSync(path.join(process.cwd(), relative), "utf8"); } catch { return ""; }
 }
 
-async function readProfile() {
-  const snap = await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).get();
-  return cleanProfile(snap.data()?.profile || {});
+/** The profile and the feature choices live in one document (platform/marketing). */
+async function readMarketingDoc() {
+  const data = (await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).get()).data();
+  return { profile: cleanProfile(data?.profile || {}), featureState: storedFeatureState(data?.features) };
 }
+
+/** The plans as the kit and the feature review see them. */
+const kitPlans = (platform: Awaited<ReturnType<typeof getPlatformConfig>>) =>
+  Object.values(platform.config.plans || {}).map((p: any) => ({ id: p.id, name: p.name, price: p.price, description: p.description, limits: p.limits, features: p.features }));
 
 export async function currentBrandKit(): Promise<BrandKit> {
   const day = 86_400_000;
-  const [branding, platform, profile, totals] = await Promise.all([
+  const [branding, platform, { profile, featureState }, totals] = await Promise.all([
     getBranding(),
     getPlatformConfig(),
-    readProfile(),
+    readMarketingDoc(),
     workspaceStats({ monthAgo: new Date(Date.now() - 30 * day).toISOString(), weekAgo: new Date(Date.now() - 7 * day).toISOString() }).catch(() => undefined)
   ]);
   const abs = (u?: string) => u ? (u.startsWith("http") ? u : appUrl(u)) : "";
@@ -66,8 +72,10 @@ export async function currentBrandKit(): Promise<BrandKit> {
     brand: { primaryColor: branding.primaryColor, accentColor: branding.accentColor, logoUrl: abs(branding.logoUrl), iconUrl: abs(branding.iconUrl) },
     profile,
     featuresMarkdown: readDoc("docs/FEATURES.md"),
+    featureState,
+    billing: { paidPlansOn: platform.config.billing?.enabled === true },
     releases: parseChangelog(readDoc("CHANGELOG.md")),
-    plans: Object.values(platform.config.plans || {}).map((p: any) => ({ id: p.id, name: p.name, price: p.price, description: p.description, limits: p.limits, features: p.features })),
+    plans: kitPlans(platform),
     currency: "FJD",
     help: HELP_ARTICLES.map(a => a.title),
     assets: await kitAssetList().catch(() => []),
@@ -102,6 +110,29 @@ export function createAdminMarketingRouter() {
     res.end(zip.data);
   }));
 
+  // Which features may be promoted: every done feature in docs/FEATURES.md with its default and the admin's choice.
+  // The list (including held-back features) is for this screen only; the kit carries promoted features alone.
+  router.get("/features", wrap(async (_req, res) => {
+    const [{ profile, featureState }, platform] = await Promise.all([readMarketingDoc(), getPlatformConfig()]);
+    const catalog = buildCatalog(featureLines(readDoc("docs/FEATURES.md")), featureState);
+    res.json({
+      entries: catalog.entries, orphans: catalog.orphans, core: featureState.core, reviewedAt: featureState.reviewedAt || "",
+      tags: FEATURE_TAGS, audiences: profile.audiences.map(a => ({ id: a.id, name: a.name })), plans: kitPlans(platform).map(p => ({ id: p.id, name: p.name, price: p.price }))
+    });
+  }));
+
+  // Saves the admin's choices for every listed feature. The whole `features` map is replaced (mergeFields), so a cleared
+  // tag or audience stays cleared; the profile next to it is never touched.
+  router.put("/features", wrap(async (req, res) => {
+    const [{ profile, featureState }, platform] = await Promise.all([readMarketingDoc(), getPlatformConfig()]);
+    const catalog = buildCatalog(featureLines(readDoc("docs/FEATURES.md")), featureState);
+    const next = cleanFeatureState(req.body, catalog.entries, profile.audiences, kitPlans(platform).map(p => p.id), new Date().toISOString());
+    if (typeof next === "string") throw new MarketingError(400, next);
+    await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).set({ features: { ...next, reviewedBy: req.user!.email || "" }, updatedAt: new Date().toISOString() }, { mergeFields: ["features", "updatedAt"] });
+    const after = buildCatalog(featureLines(readDoc("docs/FEATURES.md")), next);
+    res.json({ entries: after.entries, orphans: after.orphans, core: next.core, reviewedAt: next.reviewedAt });
+  }));
+
   router.put("/profile", wrap(async (req, res) => {
     const profile = cleanProfile(req.body?.profile || {});
     await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).set({ profile, updatedAt: new Date().toISOString(), updatedBy: req.user!.email || "" }, { merge: true });
@@ -112,7 +143,7 @@ export function createAdminMarketingRouter() {
   router.post("/campaigns/preview", wrap(async (req, res) => {
     const kit = await currentBrandKit();
     const brief = briefFrom(req.body?.brief);
-    const problem = checkBrief(brief, kit);
+    const problem = checkBrief(brief, kit) || featuresProblem(kit, brief.features);
     if (problem) throw new MarketingError(400, problem);
     res.json({ campaign: buildCampaign(kit, brief) });
   }));
@@ -120,7 +151,7 @@ export function createAdminMarketingRouter() {
   router.post("/campaigns", wrap(async (req, res) => {
     const kit = await currentBrandKit();
     const brief = briefFrom(req.body?.brief);
-    const problem = checkBrief(brief, kit);
+    const problem = checkBrief(brief, kit) || featuresProblem(kit, brief.features);
     if (problem) throw new MarketingError(400, problem);
     const campaign = buildCampaign(kit, brief);
     const ref = getAdminDb().collection(CAMPAIGNS).doc(campaign.slug);
@@ -161,8 +192,9 @@ export function createAdminMarketingRouter() {
     if (b.releaseVersion !== undefined) next.releaseVersion = str(b.releaseVersion, 30) || undefined;
     if (b.offer !== undefined) next.offer = str(b.offer, 200) || undefined;
     if (b.notes !== undefined) next.notes = str(b.notes, 1000) || undefined;
+    if (b.features !== undefined) next.features = featureIds(b.features).length ? featureIds(b.features) : undefined;
     Object.keys(next).forEach(k => (next as any)[k] === undefined && delete (next as any)[k]);
-    const problem = checkBrief(next, kit);
+    const problem = checkBrief(next, kit) || featuresProblem(kit, next.features);
     if (problem) throw new MarketingError(400, problem);
     await ref.update({ brief: next, slug: row.slug || ref.id, briefUpdatedAt: new Date().toISOString(), briefUpdatedBy: req.user!.email || "" });
     const campaign = buildCampaign(kit, next, { slug: row.slug || ref.id, edits: row.concepts });
@@ -186,7 +218,7 @@ export function createAdminMarketingRouter() {
     await ref.update({ concepts });
     const rebuilt = buildCampaign(kit, row.brief, { slug: row.slug || ref.id, edits: concepts });
     const post = rebuilt.posts.find(p => String(p.n) === n)!;
-    res.json({ post, concepts, flags: concepts[n] ? checkConcept(concepts[n], kit, row.brief.offer) : [], campaign: rebuilt });
+    res.json({ post, concepts, flags: concepts[n] ? checkConcept(concepts[n], kit, row.brief.offer, post) : [], campaign: rebuilt });
   }));
 
   // Claude improves one post's concept. It only suggests: nothing is saved until a person applies it.
@@ -218,7 +250,7 @@ export function createAdminMarketingRouter() {
     const cleaned = cleanConceptEdit({ angle: parsed?.angle, angleBrief: parsed?.angleBrief, feature: parsed?.feature, visualPrompt: parsed?.visualPrompt, ...(parsed?.videoPrompt ? { videoPrompt: parsed.videoPrompt } : {}) });
     if (typeof cleaned === "string") throw new MarketingError(502, "Claude's reply was incomplete. Try again.");
     const fields = cleaned;
-    res.json({ suggestion: fields, flags: checkConcept(fields, kit, row.brief.offer) });
+    res.json({ suggestion: fields, flags: checkConcept(fields, kit, row.brief.offer, post) });
   }));
 
   // Claude writes the next batch of posts (up to DRAFT_BATCH), or rewrites the listed ones (`redo`). Approved
@@ -241,7 +273,7 @@ export function createAdminMarketingRouter() {
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: DRAFT_SCHEMA as any } },
       system: [{ type: "text", text: draftSystemPrompt(kit, playbook), cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: draftUserPrompt(campaign, ns, note) }]
+      messages: [{ role: "user", content: draftUserPrompt(campaign, ns, note, kit) }]
     }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
       if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
       if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
@@ -265,7 +297,7 @@ export function createAdminMarketingRouter() {
       const d = cleanDraft(raw, now);
       const planned = d && ns.includes(d.n) ? campaign.posts.find(p => p.n === d.n) : undefined;
       if (!d || !planned) continue;
-      byN.set(d.n, { ...d, status: "draft", edited: false, flags: checkDraft(d, planned, kit, campaign.brief.offer) });
+      byN.set(d.n, { ...d, feature: planned.feature, status: "draft", edited: false, flags: checkDraft(d, planned, kit, campaign.brief.offer) });
       written++;
     }
     const next = [...byN.values()].sort((a, b) => a.n - b.n);
@@ -300,6 +332,8 @@ export function createAdminMarketingRouter() {
     }
     const next: DraftPost = {
       ...current, ...merged, flags, status,
+      // A person who rewrites the copy has read it against the feature it is now planned around.
+      ...(changed ? { feature: planned.feature } : {}),
       edited: current.edited || changed,
       updatedAt: new Date().toISOString(),
       ...(status === "approved" ? { approvedBy: req.user!.email || "", approvedAt: new Date().toISOString() } : { approvedBy: undefined, approvedAt: undefined })
@@ -453,6 +487,16 @@ function briefFrom(raw: any): CampaignBrief {
     ...(s(raw?.focus, 300) ? { focus: s(raw.focus, 300) } : {}),
     ...(s(raw?.releaseVersion, 20) ? { releaseVersion: s(raw.releaseVersion, 20) } : {}),
     ...(s(raw?.offer, 300) ? { offer: s(raw.offer, 300) } : {}),
-    ...(s(raw?.notes, 1000) ? { notes: s(raw.notes, 1000) } : {})
+    ...(s(raw?.notes, 1000) ? { notes: s(raw.notes, 1000) } : {}),
+    ...(featureIds(raw?.features).length ? { features: featureIds(raw.features) } : {})
   };
+}
+
+const featureIds = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))].slice(0, 12) : [];
+
+/** Features chosen for a campaign must be promoted ones. Checked when a campaign is saved or changed, never when one is opened, so an old campaign always opens. */
+function featuresProblem(kit: BrandKit, ids?: string[]) {
+  if (!ids?.length) return null;
+  const known = new Set(kitFeatureList(kit).map(f => f.id));
+  return ids.every(id => known.has(id)) ? null : "One of the chosen features isn't promoted any more. Choose again from the list.";
 }

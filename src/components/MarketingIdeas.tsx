@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Bookmark, ExternalLink, Lightbulb, Newspaper, Sparkles, X } from 'lucide-react';
 import { BOLDNESS, IDEA_TYPES, type Idea, type IdeaSettings } from '../lib/marketingIdeas';
-import { CHANNELS, GOALS } from '../lib/marketingBrain';
+import { CHANNELS, GOALS, kitFeatureList, type BrandKit } from '../lib/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';
 
@@ -13,7 +13,7 @@ const box = 'bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3';
 const input = 'w-full bg-slate-950 border border-slate-700 rounded-xl py-2 px-3 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500';
 const BOLD_CLS: Record<Idea['boldness'], string> = { safe: 'bg-slate-800 text-slate-300', bold: 'bg-sky-500/20 text-sky-300', outrageous: 'bg-fuchsia-500/20 text-fuchsia-300' };
 
-export default function MarketingIdeas({ onPlan, showToast }: { onPlan: (idea: Idea) => void; showToast: (m: string) => void }) {
+export default function MarketingIdeas({ kit, onPlan, showToast }: { kit?: BrandKit | null; onPlan: (idea: Idea) => void; showToast: (m: string) => void }) {
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [settings, setSettings] = useState<IdeaSettings | null>(null);
   const [note, setNote] = useState('');
@@ -77,12 +77,14 @@ export default function MarketingIdeas({ onPlan, showToast }: { onPlan: (idea: I
       </div>
       {!ideas && !problem && <p className="text-xs text-slate-400">Loading…</p>}
       {ideas && !shown.length && <p className="text-xs text-slate-400">{filter === 'open' ? 'No new ideas. Press “Recommend ideas”.' : 'Nothing here yet.'}</p>}
-      {shown.map(i => <React.Fragment key={i.id}><IdeaCard idea={i} onPlan={() => onPlan(i)} onMark={s => mark(i.id, s)} /></React.Fragment>)}
+      {shown.map(i => <React.Fragment key={i.id}><IdeaCard idea={i} kit={kit} onPlan={() => onPlan(i)} onMark={s => mark(i.id, s)} /></React.Fragment>)}
     </div>
   );
 }
 
-function IdeaCard({ idea: i, onPlan, onMark }: { idea: Idea; onPlan: () => void; onMark: (s: Idea['status']) => void }) {
+function IdeaCard({ idea: i, kit, onPlan, onMark }: { idea: Idea; kit?: BrandKit | null; onPlan: () => void; onMark: (s: Idea['status']) => void }) {
+  const audience = kit?.profile.audiences.find(a => a.id === i.audienceId);
+  const features = kit ? kitFeatureList(kit).filter(f => i.features?.includes(f.id)) : [];
   return (
     <div className={`bg-slate-900 border rounded-2xl p-4 space-y-2.5 ${i.flags.length ? 'border-amber-500/30' : 'border-slate-800'}`} data-testid={`idea-${i.id}`}>
       <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
@@ -91,9 +93,11 @@ function IdeaCard({ idea: i, onPlan, onMark }: { idea: Idea; onPlan: () => void;
         <span className="text-slate-500 font-medium">{GOALS[i.goal]} · {i.channels.map(c => CHANNELS[c].name).join(', ')}{i.suggestedStart ? ` · from ${i.suggestedStart}` : ''} · {i.weeks} week{i.weeks === 1 ? '' : 's'}</span>
       </div>
       <p className="text-sm font-bold text-slate-100">{i.title}</p>
+      {audience && <p className="text-[11px] text-slate-300" data-testid={`idea-audience-${i.id}`}><span className="text-slate-500">Audience:</span> <b className="text-sky-200">{audience.name}</b></p>}
       <p className="text-xs text-slate-300">{i.why}</p>
       <p className="text-xs text-sky-200 italic">“{i.hook}”</p>
       <ul className="text-xs text-slate-300 list-disc pl-4 space-y-0.5">{i.postIdeas.map((p, k) => <li key={k}>{p}</li>)}</ul>
+      {features.length > 0 && <p className="text-[11px] text-slate-400"><span className="text-slate-500">Would show:</span> {features.map(f => f.text.length > 70 ? `${f.text.slice(0, 70)}…` : f.text).join(' · ')}</p>}
       {i.visualIdea && <p className="text-[11px] text-slate-400"><span className="text-slate-500">Visual:</span> {i.visualIdea}</p>}
       {i.source && <a href={i.source.url} target="_blank" rel="noreferrer noopener" className="text-[11px] text-sky-300 flex items-center gap-1"><ExternalLink className="w-3 h-3 shrink-0" /> {i.source.title}{i.source.date ? ` (${i.source.date})` : ''}</a>}
       {i.flags.length > 0 && (

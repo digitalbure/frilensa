@@ -12,6 +12,8 @@ import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
 import { CampaignDetails, ConceptList } from './MarketingEditor';
 import { appConfirm } from '../lib/appConfirm';
 import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFiles';
+import FeaturesTab, { FeaturePicker } from './MarketingFeatures';
+import { audienceFlags } from '../lib/marketingIdeas';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -42,7 +44,7 @@ function CopyButton({ text, what, big }: { text: string; what: string; big?: boo
 
 export default function AdminMarketingView({ showToast, onOpenBranding }: { showToast: (msg: string) => void; onOpenBranding?: () => void }) {
   const [tab, setTab] = useState<'campaigns' | 'ideas' | 'new' | 'kit' | 'posting'>('campaigns');
-  const [prefill, setPrefill] = useState<{ brief: Partial<CampaignBrief>; ideaId: string } | null>(null);
+  const [prefill, setPrefill] = useState<{ brief: Partial<CampaignBrief>; ideaId: string; title: string } | null>(null);
   const [autopost, setAutopost] = useState(autopostVisible());
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [saved, setSaved] = useState<Saved[] | null>(null);
@@ -100,8 +102,8 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
         </div>
       )}
 
-      {tab === 'ideas' && <MarketingIdeas showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id }); setTab('new'); }} />}
-      {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'ideas' && <MarketingIdeas kit={kit} showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id, title: idea.title }); setTab('new'); }} />}
+      {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} fromIdea={prefill ? prefill.title : undefined} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       {tab === 'posting' && autopost && <MarketingPosting showToast={showToast} />}
       {tab === 'kit' && (kit ? <KitView kit={kit} showToast={showToast} onOpenBranding={onOpenBranding} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       <label className="flex items-center gap-2 text-[11px] text-slate-500 pt-2"><input type="checkbox" checked={autopost} onChange={e => { setAutopostVisible(e.target.checked); setAutopost(e.target.checked); if (!e.target.checked && tab === 'posting') setTab('campaigns'); }} /> Show auto-posting to Facebook (off: posts are copied and posted by hand)</label>
@@ -109,7 +111,7 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
   );
 }
 
-function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Partial<CampaignBrief>; onSaved: (c: Campaign) => void }) {
+function NewCampaign({ kit, initial, fromIdea, onSaved }: { kit: BrandKit; initial?: Partial<CampaignBrief>; fromIdea?: string; onSaved: (c: Campaign) => void }) {
   const nextMonday = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d.toISOString().slice(0, 10); }, []);
   const [brief, setBrief] = useState<CampaignBrief>({ name: '', goal: 'signups', audienceId: kit.profile.audiences[0]?.id || '', channels: ['facebook', 'instagram'], startDate: nextMonday, weeks: 2, ...initial });
   const [preview, setPreview] = useState<Campaign | null>(null);
@@ -135,7 +137,13 @@ function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Parti
           <div><label className={label} htmlFor="mk-goal">Goal</label>
             <select id="mk-goal" className={input} value={brief.goal} onChange={e => set({ goal: e.target.value as Goal })}>{Object.entries(GOALS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div><label className={label} htmlFor="mk-aud">Audience</label>
-            <select id="mk-aud" className={input} value={brief.audienceId} onChange={e => set({ audienceId: e.target.value })}>{kit.profile.audiences.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+            <select id="mk-aud" className={`${input} ${fromIdea ? 'border-amber-500/60' : ''}`} value={brief.audienceId} onChange={e => set({ audienceId: e.target.value })}>{kit.profile.audiences.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          {fromIdea && (
+            <div className="sm:col-span-2 text-[11px] bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 text-amber-100" data-testid="confirm-audience">
+              <b>Confirm the audience.</b> The idea “{fromIdea}” was given <b>{kit.profile.audiences.find(a => a.id === brief.audienceId)?.name || 'no audience'}</b>; everything in the campaign is written for them.
+              {audienceFlags({ title: brief.name, why: brief.notes || '', hook: '', audienceId: brief.audienceId }, kit).map((f, i) => <span key={i} className="block mt-1 text-amber-200">{f}</span>)}
+            </div>
+          )}
           {brief.goal === 'feature' && (
             <div className="sm:col-span-2"><label className={label} htmlFor="mk-focus">Feature to push</label>
               <select id="mk-focus" className={input} value={brief.focus || ''} onChange={e => set({ focus: e.target.value })}>
@@ -150,6 +158,7 @@ function NewCampaign({ kit, initial, onSaved }: { kit: BrandKit; initial?: Parti
                 {kit.releases.map(r => <option key={r.version} value={r.version}>{r.version} ({r.date})</option>)}
               </select></div>
           )}
+          <FeaturePicker kit={kit} value={brief.features || []} onChange={ids => set({ features: ids.length ? ids : undefined })} />
           <div className="sm:col-span-2"><span className={label}>Channels</span>
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(CHANNELS) as Channel[]).map(c => {
@@ -247,7 +256,7 @@ function CampaignBody({ campaign, kit }: { campaign: Campaign; kit: BrandKit | n
 }
 
 function KitView({ kit, onSaved, onReload, showToast, onOpenBranding }: { kit: BrandKit; onSaved: (p: MarketingProfile) => void; onReload: () => void; showToast: (m: string) => void; onOpenBranding?: () => void }) {
-  const [sub, setSub] = useState<'voice' | 'assets' | 'playbook'>('voice');
+  const [sub, setSub] = useState<'voice' | 'features' | 'assets' | 'playbook'>('voice');
   const [p, setP] = useState<MarketingProfile>(kit.profile);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -285,10 +294,11 @@ function KitView({ kit, onSaved, onReload, showToast, onOpenBranding }: { kit: B
         </div>
       </div>
       <div className="flex gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-fit" role="tablist">
-        {([['voice', 'Voice and rules'], ['assets', 'Assets'], ['playbook', 'Playbook']] as const).map(([id, name]) => (
+        {([['voice', 'Voice and rules'], ['features', 'Features'], ['assets', 'Assets'], ['playbook', 'Playbook']] as const).map(([id, name]) => (
           <button key={id} type="button" role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${sub === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300'}`}>{name}</button>
         ))}
       </div>
+      {sub === 'features' && <FeaturesTab showToast={showToast} onSaved={onReload} />}
       {sub === 'assets' && <AssetsTab kit={kit} showToast={showToast} onChanged={onReload} onOpenBranding={onOpenBranding} />}
       {sub === 'playbook' && <PlaybookTab showToast={showToast} />}
       {sub === 'voice' && <>
