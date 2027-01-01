@@ -3,6 +3,7 @@ import { getAdminDb } from "./security";
 import { assertAiBudget, metered } from "./aiMeter";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { fijiDay } from "../src/lib/marketingSchedule";
+import { readPlaybook } from "./marketingAssets";
 import { DEFAULT_IDEA_SETTINGS, IDEA_COUNT, IDEA_SCHEMA, batchId, cleanIdea, cleanIdeaSettings, ideaId, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions, type Idea, type IdeaSettings } from "../src/lib/marketingIdeas";
 import type { BrandKit } from "../src/lib/marketingBrain";
 import { PACK_TIME_ZONE } from "../src/lib/countryPack";
@@ -53,6 +54,7 @@ function parseIdeas(content: any[]): any[] {
 async function ask(kit: BrandKit, user: string, search: boolean, feature: string) {
   const messages: any[] = [{ role: "user", content: user }];
   const found = new Set<string>();
+  const playbook = await readPlaybook();
   for (let turn = 0; turn < 4; turn++) {
     const response: any = await metered({ provider: "anthropic", model: MODEL(), feature }, () => anthropic().beta.messages.create({
       model: MODEL(),
@@ -60,7 +62,7 @@ async function ask(kit: BrandKit, user: string, search: boolean, feature: string
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: IDEA_SCHEMA as any } },
-      system: [{ type: "text", text: ideaSystemPrompt(kit, search), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: ideaSystemPrompt(kit, search, playbook), cache_control: { type: "ephemeral" } }],
       ...(search ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FJ", timezone: PACK_TIME_ZONE } }] } : {}),
       messages
     } as any), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) }));

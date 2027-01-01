@@ -6,6 +6,9 @@
 // claims. Proof points are platform totals only, never anything about a person or business.
 // The kit's shape is shared by every app that uses the module (see docs/MARKETING_BRAIN.md).
 
+import { logoGuide, logoFor, type KitAsset } from './marketingAssets';
+import { playbookAsText, type Playbook } from './marketingPlaybook';
+
 export const KIT_VERSION = 1;
 
 export type Channel = 'facebook' | 'instagram' | 'tiktok' | 'linkedin' | 'x';
@@ -40,6 +43,9 @@ export interface BrandKit {
   /** Platform totals, rounded down ("1,000+"), safe to quote. Empty when too small to be worth quoting. */
   proof: { label: string; value: string }[];
   rules: string[];
+  /** Public brand files (logos, icons, reveal videos marked public) with absolute addresses. Optional: kits from before
+   *  assets existed, and apps with none, leave it out or empty. */
+  assets?: KitAsset[];
 }
 
 export const CHANNELS: Record<Channel, { name: string; formats: { label: string; ratio: string }[]; perWeek: number; copyLimit: number }> = {
@@ -139,6 +145,7 @@ export interface KitSources {
   plans: { id: string; name: string; price: number; description?: string; limits?: Record<string, number>; features?: Record<string, boolean> }[];
   currency: string;
   help: string[];
+  assets?: KitAsset[];
   totals?: { workspaces?: number; documents?: number; activeMonth?: number };
   now?: string;
 }
@@ -190,7 +197,8 @@ export function buildBrandKit(src: KitSources): BrandKit {
     })),
     help: src.help.slice(0, 40),
     proof,
-    rules: [...BUILT_IN_RULES, ...profile.extraRules]
+    rules: [...BUILT_IN_RULES, ...profile.extraRules],
+    assets: src.assets || []
   };
 }
 
@@ -391,6 +399,7 @@ export function buildCampaign(kit: BrandKit, brief: CampaignBrief, opts: { slug?
   const creativePrompt = [
     `Create the visuals for ${kit.app.name}'s "${brief.name}" campaign, one per post below, using the image and video tools you have (for example Higgsfield for video and images, Adobe Express or Canva for designed posts).`,
     `Keep every piece on brand: primary ${rgbName(kit.brand.primaryColor)}, accent ${rgbName(kit.brand.accentColor)}${kit.brand.logoUrl ? `, logo ${kit.brand.logoUrl}` : ''}. ${kit.profile.visualStyle}`,
+    ...logoGuide(kit.assets),
     'Show me each draft before making the next, and never publish anything: a person approves every post.',
     '',
     ...posts.map(p => `--- Post ${p.n} (${p.date}, ${CHANNELS[p.channel].name}) ---\n${p.visualPrompt}`)
@@ -426,7 +435,8 @@ export function kitAsText(kit: BrandKit) {
     ...(kit.proof.length ? kit.proof.map(p => `- ${p.value} ${p.label}`) : ['- None yet: do not quote any numbers.']),
     '',
     '## Rules',
-    ...kit.rules.map(r => `- ${r}`)
+    ...kit.rules.map(r => `- ${r}`),
+    ...(kit.assets?.length ? ['', '## Brand files', ...logoGuide(kit.assets)] : [])
   ].join('\n');
 }
 
@@ -479,8 +489,14 @@ export const DRAFT_SCHEMA = {
   }
 } as const;
 
+/** The playbook, after the kit, as prompt lines. Empty without one. */
+export function withPlaybook(playbook?: Playbook): string[] {
+  const t = playbookAsText(playbook);
+  return t ? ['', t] : [];
+}
+
 /** The stable part of the request (cached): who Claude is writing for, the rules, and the whole brand kit. */
-export function draftSystemPrompt(kit: BrandKit) {
+export function draftSystemPrompt(kit: BrandKit, playbook?: Playbook) {
   return [
     `You write social media posts for ${kit.app.name} (${kit.app.url}), following its brand kit exactly.`,
     `Voice: ${kit.profile.voice}`,
@@ -495,7 +511,8 @@ export function draftSystemPrompt(kit: BrandKit) {
     '',
     'The brand kit is the only source of facts about the app:',
     '',
-    kitAsText(kit)
+    kitAsText(kit),
+    ...withPlaybook(playbook)
   ].join('\n');
 }
 
@@ -556,7 +573,7 @@ export const CONCEPT_SCHEMA = {
   }
 } as const;
 
-export function conceptSystemPrompt(kit: BrandKit) {
+export function conceptSystemPrompt(kit: BrandKit, playbook?: Playbook) {
   return [
     `You sharpen the planned ideas ("concepts") for ${kit.app.name}'s social posts, following its brand kit exactly. You do not write the post copy: you improve the idea, its angle, the feature it shows, and the brief for the picture or video.`,
     `Voice: ${kit.profile.voice}`,
@@ -570,7 +587,8 @@ export function conceptSystemPrompt(kit: BrandKit) {
     '',
     'The brand kit is the only source of facts about the app:',
     '',
-    kitAsText(kit)
+    kitAsText(kit),
+    ...withPlaybook(playbook)
   ].join('\n');
 }
 

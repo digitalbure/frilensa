@@ -1424,6 +1424,80 @@ try {
     assert.equal((await mk(A, '/campaigns/crew-launch-270104', 'DELETE')).status, 200);
     assert.equal((await j(await mk(A, '/campaigns'))).body.campaigns.length, 0);
   });
+  await check('Marketing Brain brand files, playbook and skill: admin-only, checked on the server, public only when meant to be', async () => {
+    const raw = (who, path, method, body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: { Authorization: `Bearer ${who.token}`, 'Content-Type': 'application/octet-stream' }, body });
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><script>alert(1)</script><path d="M0 0h10v10z" fill="#0473F9"/></svg>';
+    const png = Buffer.from(PNG.split(',')[1], 'base64');
+    // Nobody signed in, and non-admins, are refused before any body is read
+    assert.equal((await fetch(`${API}/api/admin/marketing/assets/mark/color/svg`, { method: 'PUT', body: svg })).status, 401);
+    assert.equal((await raw(B, '/assets/mark/color/svg', 'PUT', svg)).status, 403, 'a non-admin uploaded a brand file');
+    assert.equal((await mk(B, '/assets')).status, 403); assert.equal((await mk(B, '/playbook')).status, 403); assert.equal((await mk(B, '/skill.zip')).status, 403);
+    // Uploads are checked by what the file really is
+    assert.equal((await raw(A, '/assets/mark/color/png', 'PUT', '<html>not a picture</html>')).status, 400, 'a web page in a PNG slot');
+    assert.equal((await raw(A, '/assets/mark/color/svg', 'PUT', png)).status, 400, 'a PNG in an SVG slot');
+    assert.equal((await raw(A, '/assets/mark/neon/svg', 'PUT', svg)).status, 400, 'an unknown version');
+    assert.equal((await raw(A, '/assets/logo-reveal/logo-only-16x9/png', 'PUT', png)).status, 400, 'a picture in a video slot');
+    assert.equal((await raw(A, '/assets/mark/color/svg', 'PUT', '<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>')).status, 400, 'an SVG with an entity');
+    // An SVG is cleaned, then served publicly with a version in its address
+    const up = await j(await raw(A, '/assets/mark/color/svg', 'PUT', svg));
+    assert.equal(up.status, 201); assert.equal(up.body.asset.public, true); assert.match(up.body.asset.url, /\/api\/public\/marketing\/assets\/mark__color__svg\?v=/);
+    const pub = await fetch(`${API}/api/public/marketing/assets/mark__color__svg?v=${up.body.asset.version}`);
+    const served = await pub.text();
+    assert.equal(pub.status, 200); assert.equal(pub.headers.get('content-type'), 'image/svg+xml'); assert.equal(pub.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(pub.headers.get('cache-control'), /immutable/); assert.match(pub.headers.get('content-security-policy'), /sandbox/);
+    assert.ok(served.includes('<path') && !served.includes('script') && !served.includes('onload'), 'the stored SVG was cleaned');
+    // Replacing keeps one file per slot and changes the version
+    const up2 = await j(await raw(A, '/assets/mark/color/svg', 'PUT', svg));
+    assert.notEqual(up2.body.asset.version, up.body.asset.version);
+    const png1 = await j(await raw(A, '/assets/app-icon/1024/png', 'PUT', png)); assert.equal(png1.status, 201); assert.equal(png1.body.asset.width, 1);
+    // A video and an "other" file start admin-only; the public address says "not found", the admin can still open them
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+    const vid = await j(await raw(A, '/assets/logo-reveal/logo-only-16x9/mp4', 'PUT', mp4));
+    assert.equal(vid.status, 201); assert.equal(vid.body.asset.public, false); assert.equal(vid.body.asset.url, '');
+    assert.equal((await fetch(`${API}/api/public/marketing/assets/logo-reveal__logo-only-16x9__mp4`)).status, 404, 'a private video was public');
+    assert.equal((await raw(A, '/assets/other/new/pdf?label=Brand%20bible', 'PUT', '%PDF-1.7 test file content')).status, 201);
+    assert.equal((await fetch(`${API}/api/public/marketing/assets/other__brand-bible__pdf`)).status, 404);
+    assert.equal((await fetch(`${API}/api/admin/marketing/assets/other__brand-bible__pdf/file`, { headers: auth(A) })).status, 200);
+    assert.equal((await fetch(`${API}/api/admin/marketing/assets/other__brand-bible__pdf/file`, { headers: auth(B) })).status, 403);
+    assert.equal((await fetch(`${API}/api/public/marketing/assets/..%2F..%2Fsecret`)).status, 404);
+    // The kit lists the public ones only
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    assert.ok(kit.assets.some(a => a.role === 'mark' && a.format === 'svg' && a.url.startsWith('https://frilensa.example')), 'public asset missing from the kit');
+    assert.ok(!kit.assets.some(a => a.role === 'logo-reveal' || a.role === 'other'), 'a private file in the kit');
+    // Saving the brand voice must not wipe the playbook or the files (the same document family)
+    // Playbook: saved, versioned, restorable; the skill is built from it
+    assert.equal((await mk(A, '/playbook', 'PUT', { sections: [{ title: '', body: 'x' }] })).status, 400);
+    const p1 = await j(await mk(A, '/playbook', 'PUT', { sections: [{ title: 'Channels', body: 'Facebook: 400 characters.' }] }));
+    assert.equal(p1.status, 200); assert.equal(p1.body.playbook.sections[0].id, 'channels'); assert.equal(p1.body.playbook.sections[0].updatedBy, A.email);
+    const p2 = await j(await mk(A, '/playbook', 'PUT', { sections: [{ title: 'Channels', body: 'Facebook: 500 characters.' }, { title: 'Brand kit', body: 'mine' }] }));
+    assert.equal(p2.body.history.length, 1); assert.ok(p2.body.playbook.sections.every(s => s.id !== 'brand-kit'));
+    await mk(A, '/profile', 'PUT', { profile: kit.profile });
+    assert.equal((await j(await mk(A, '/playbook'))).body.playbook.sections.length, 2, 'saving the voice wiped the playbook');
+    assert.ok((await j(await mk(A, '/assets'))).body.assets.length >= 4, 'saving the voice wiped the files');
+    const back = await j(await mk(A, '/playbook/restore', 'POST', { index: 0 }));
+    assert.equal(back.status, 200); assert.equal(back.body.playbook.sections.length, 1); assert.equal((await mk(A, '/playbook/restore', 'POST', { index: 9 })).status, 404);
+    // Import: a preview only, nothing saved; scripts and binaries are left out
+    const { zipSync, strToU8, unzipSync, strFromU8 } = await import('fflate');
+    const zip = zipSync({ 'skill/SKILL.md': strToU8('---\nname: skill\n---\n# x'), 'skill/references/growth.md': strToU8('Only count real sign-ups.'), 'skill/scripts/run.sh': strToU8('rm -rf /') });
+    const imp = await j(await raw(A, '/playbook/import', 'POST', Buffer.from(zip)));
+    assert.equal(imp.status, 200); assert.deepEqual(imp.body.preview.sections.map(s => s.title), ['Growth and ROI']); assert.ok(imp.body.preview.skipped.some(x => x.path.endsWith('run.sh')));
+    assert.equal((await j(await mk(A, '/playbook'))).body.playbook.sections.length, 1, 'an import saved by itself');
+    assert.equal((await raw(A, '/playbook/import', 'POST', 'not a zip at all')).status, 400);
+    // Download skill
+    const sk = await fetch(`${API}/api/admin/marketing/skill.zip`, { headers: auth(A) });
+    assert.equal(sk.status, 200); assert.equal(sk.headers.get('content-type'), 'application/zip'); assert.match(sk.headers.get('content-disposition'), /frilensa-marketing\.zip/);
+    const out = unzipSync(new Uint8Array(await sk.arrayBuffer())); const names = Object.keys(out).sort();
+    assert.deepEqual(names, ['frilensa-marketing/SKILL.md', 'frilensa-marketing/references/assets.md', 'frilensa-marketing/references/brand-kit.md', 'frilensa-marketing/references/channels.md']);
+    const all = names.map(n => strFromU8(out[n])).join('\n');
+    assert.ok(strFromU8(out['frilensa-marketing/SKILL.md']).startsWith('---\nname: frilensa-marketing\n'));
+    assert.ok(strFromU8(out['frilensa-marketing/references/assets.md']).includes('mark__color__svg') && !strFromU8(out['frilensa-marketing/references/assets.md']).includes('logo-reveal__'));
+    assert.ok(all.includes('Facebook: 500') === false && all.includes('Facebook: 400'), 'the restored playbook is what is exported');
+    assert.ok(!all.includes(A.email) && !all.includes(B.email), "someone's email in the skill");
+    // Removing
+    assert.equal((await mk(A, '/assets/mark__color__svg', 'DELETE')).status, 200);
+    assert.equal((await fetch(`${API}/api/public/marketing/assets/mark__color__svg`)).status, 404);
+  });
   await check('Marketing Brain editing: details and post ideas by hand, and Claude only suggests', async () => {
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const kit = (await j(await mk(A, '/kit'))).body.kit;

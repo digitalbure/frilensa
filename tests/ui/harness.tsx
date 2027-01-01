@@ -23,6 +23,7 @@ import ServicesView from '../../src/components/ServicesView';
 import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import BudgetsCard from '../../src/components/BudgetsCard';
 import WhoOwesCard from '../../src/components/WhoOwesCard';
+import AdminMarketingView from '../../src/components/AdminMarketingView';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
@@ -101,6 +102,10 @@ if (scene === 'books-health') {
 } else if (scene === 'return') {
   (window as any).__returnTo = { rememberReturn, takeReturn, setOpenDialog };
   root.render(<p>return-to ready</p>);
+}
+
+if (scene === 'marketing-brand') {
+  root.render(<AdminMarketingView showToast={m => { (window as any).__toast = m; }} />);
 }
 
 if (scene === 'ledger-edit') {

@@ -4,7 +4,8 @@
 // Everything Claude returns is checked here, in code, before it is shown: sources must be links the news search
 // really found, regulation and tax claims without a source are flagged, sensitive topics are flagged.
 
-import { CHANNELS, GOALS, kitAsText, type BrandKit, type Channel, type Goal } from './marketingBrain';
+import { CHANNELS, GOALS, kitAsText, withPlaybook, type BrandKit, type Channel, type Goal } from './marketingBrain';
+import type { Playbook } from './marketingPlaybook';
 
 export const IDEA_TYPES = {
   season: 'Season or occasion',
@@ -163,7 +164,7 @@ const THEMES = [
   'News and trends of the moment (weather and climate such as El Niño and water supply, economy, platform changes, viral topics) and a useful, respectful way for a small-business app to join in.'
 ];
 
-export function ideaSystemPrompt(kit: BrandKit, newsSearch: boolean) {
+export function ideaSystemPrompt(kit: BrandKit, newsSearch: boolean, playbook?: Playbook) {
   return [
     `You are the marketing brain for ${kit.app.name} (${kit.app.url}). You suggest campaign ideas for its admin to choose from. You do not write final posts.`,
     `Voice: ${kit.profile.voice}`,
@@ -182,7 +183,8 @@ export function ideaSystemPrompt(kit: BrandKit, newsSearch: boolean) {
     '',
     'The brand kit is the only source of facts about the app:',
     '',
-    kitAsText(kit)
+    kitAsText(kit),
+    ...withPlaybook(playbook)
   ].join('\n');
 }
 

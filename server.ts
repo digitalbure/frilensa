@@ -29,6 +29,7 @@ import { createPublicBookingRouter, createBookingPageRouter } from "./server/boo
 import { createWebhooksRouter, createEventsRouter, startWebhookRetries } from "./server/webhooks";
 import { createAdminRouter } from "./server/admin";
 import { createAdminMarketingRouter } from "./server/marketing";
+import { createAdminMarketingAssetsRouter, createPublicMarketingAssetsRouter } from "./server/marketingAssets";
 import { createAdminAiUsageRouter, createAiAllowanceRouter, assertAiBudget, assertAiAllowance, metered } from "./server/aiMeter";
 import { fromGeminiUsage, routeModels } from "./src/lib/aiCost";
 import { createAdminMarketplaceRouter, createMarketplaceRouter, createPublicMarketplaceRouter } from "./server/marketplace";
@@ -268,6 +269,7 @@ async function startServer() {
   // Logo uploads are larger than other admin requests, so they're parsed before the admin router's 20 KB limit.
   app.use("/api/admin/branding", express.json({ limit: "700kb" }), createAdminBrandingRouter());
   app.use("/api/public/branding", createPublicBrandingRouter());
+  app.use("/api/public/marketing", createPublicMarketingAssetsRouter());
   app.get("/manifest.webmanifest", manifestHandler);
   app.get("/", landingHandler);
   app.use("/api/public/landing", express.json({ limit: "1kb" }), createLandingEventsRouter());
@@ -283,6 +285,8 @@ async function startServer() {
   app.use("/api/admin/updates", express.json({ limit: "4kb" }), createAdminUpdatesRouter());
   // Marketplace: photo uploads need more room than other requests.
   app.use("/api/admin/marketplace", express.json({ limit: "3mb" }), createAdminMarketplaceRouter());
+  // Brand files and the playbook come first: their routes check sign-in before reading a larger body.
+  app.use("/api/admin/marketing", createAdminMarketingAssetsRouter());
   app.use("/api/admin/marketing", express.json({ limit: "40kb" }), createAdminMarketingRouter());
   app.use("/api/ai/allowance", createAiAllowanceRouter());
   app.use("/api/admin/ai-usage", express.json({ limit: "10kb" }), createAdminAiUsageRouter());
