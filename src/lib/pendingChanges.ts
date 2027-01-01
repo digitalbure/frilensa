@@ -3,7 +3,7 @@ import { changeProblems, type PeriodLocks } from './periodLocks';
 import { stableJson } from './workspaceRecords';
 import { linkPaymentToLedger } from './ledgerGaps';
 import { editPayment, removePayment, type PaymentPatch } from './paymentEdits';
-import { makeOwnerEntry, type OwnerEntryKind } from './expenseUse';
+import { makeOwnerEntry, ownerAccountOf, type OwnerEntryKind } from './expenseUse';
 import { recordPayment } from './payments';
 import { declineQuote, extendQuote, effectiveStatus } from './quoteStatus';
 import { applyRecordEdits, type RecordEdit } from './recordEdits';
@@ -88,17 +88,43 @@ function ledgerReversal(data: CRMData, a: Args): ChangeResult {
   };
 }
 
+/** The plain names an assistant may use for the owner's account; `kind` (funding, repayment, drawing) still works. */
+const OWNER_TYPES: Record<string, { kind: OwnerEntryKind; advance?: boolean }> = {
+  owner_funding: { kind: 'funding' }, repayment_to_owner: { kind: 'repayment' }, advance_to_owner: { kind: 'repayment', advance: true }, drawings: { kind: 'drawing' },
+  funding: { kind: 'funding' }, repayment: { kind: 'repayment' }, drawing: { kind: 'drawing' }
+};
+const OWNER_DAYS = 3;
+
 function ownerEntry(data: CRMData, a: Args): ChangeResult {
-  const kind = a.kind as OwnerEntryKind;
-  if (!['funding', 'repayment', 'drawing'].includes(kind)) return { data, error: 'kind must be funding, repayment or drawing.' };
-  const amount = Number(a.amount);
+  const pick = OWNER_TYPES[str(a.type || a.kind, 40)];
+  if (!pick) return { data, error: 'type must be owner_funding, repayment_to_owner, advance_to_owner or drawings.' };
+  const { kind, advance } = pick;
+  const amount = r2(Number(a.amount));
   if (!Number.isFinite(amount) || amount <= 0) return { data, error: 'Amount must be more than zero.' };
-  if (!DATE.test(str(a.date))) return { data, error: 'Date must be YYYY-MM-DD.' };
-  const tx = makeOwnerEntry(kind, { amount, date: str(a.date), note: str(a.note, 300), accountId: str(a.accountId, 80) || undefined, businessId: str(a.businessId, 80) || data.activeBusinessId || undefined });
+  const date = str(a.date, 10);
+  if (!DATE.test(date)) return { data, error: 'Date must be YYYY-MM-DD.' };
+  const account = (data.bankAccounts || []).find(x => x.id === str(a.accountId, 80));
+  if (a.accountId !== undefined && str(a.accountId, 80) && !account) return { data, error: 'accountId must be one of your money accounts (see list_accounts).' };
+  if (account?.archived) return { data, error: `${account.name} is archived. Choose another money account.` };
+  const biz = str(a.businessId, 80) || account?.businessId || data.activeBusinessId || undefined;
+  if (account && biz && account.businessId && account.businessId !== biz) return { data, error: `${account.name} belongs to a different business.` };
+  const owed = ownerAccountOf(data, biz || null).balance;
+  // A repayment settles what the business owes the owner; money beyond that is an advance, which the owner must say is meant.
+  if (str(a.type, 40) === 'repayment_to_owner' && amount > Math.max(0, owed) + 0.005)
+    return { data, error: `The business owes the owner ${Math.max(0, owed).toFixed(2)}, so a repayment of ${amount.toFixed(2)} is too much. Use type advance_to_owner if this is money lent to the owner.` };
+  const reference = str(a.bankReference ?? a.reference, 120);
+  // Same account, same amount, close date, same direction: a likely duplicate (pending ones are checked on the server).
+  const sign = kind === 'funding' ? 1 : -1;
+  const dup = (data.transactions || []).find(t => t.ownerEntry && Math.sign(t.amount) === sign && r2(Math.abs(t.amount)) === amount && (t.accountId || '') === (account?.id || '') && ((reference && t.referenceNumber === reference) || dayDiff(t.date, date) <= OWNER_DAYS));
+  if (dup && a.confirmDuplicate !== true) return { data, error: `This looks like a duplicate of ${dup.description}, ${amount.toFixed(2)}, ${dup.date}. If the owner says it is not, send it again with confirmDuplicate: true.` };
+  const tx = makeOwnerEntry(kind, { amount, date, note: str(a.note, 300) || (advance ? 'Advance to the owner' : undefined), accountId: account?.id, businessId: biz });
+  if (advance) tx.category = 'Owner Advance';
+  if (reference) tx.referenceNumber = reference;
   // A stable id so approving the same change twice can't add two lines.
   const id = `tx-own-${str(a.changeId, 40) || tx.id}`;
   if ((data.transactions || []).some(t => t.id === id)) return { data, error: 'That entry is already in the Ledger.' };
-  return { data: { ...data, transactions: [{ ...tx, id }, ...(data.transactions || [])] }, summary: `Owner's account: ${kind} ${amount.toFixed(2)}` };
+  const label = advance ? 'advance to the owner' : kind === 'repayment' ? 'repayment to the owner' : kind === 'funding' ? 'owner funding' : 'drawings';
+  return { data: { ...data, transactions: [{ ...tx, id }, ...(data.transactions || [])] }, warnings: [...(date < '2026-01-01' ? ['before_2026' as const] : []), ...(dup ? ['possible_duplicate' as const] : [])], duplicateOf: dup ? `${dup.description}, ${dup.date}` : undefined, summary: `Owner's account: ${label} ${amount.toFixed(2)}` };
 }
 
 function paymentLink(data: CRMData, a: Args): ChangeResult {
@@ -427,6 +453,8 @@ export interface ChangeEffects {
   recordsChanged: number;
   /** Money accounts that move: balance before and after (new payment tools). */
   accounts?: { id: string; name: string; before: number; after: number }[];
+  /** The owner's account (positive: the business owes the owner; negative: the owner owes the business), before and after. */
+  owner?: { before: number; after: number };
   /** For "paid by" changes: the owner's account moves; money in, expenses and VAT must not. */
   figures?: { before: PaidByFigures; after: PaidByFigures };
 }
@@ -434,7 +462,7 @@ export interface Plan { ok: boolean; error?: string; problems: string[]; summary
 
 const net = (d: CRMData) => r2((d.transactions || []).reduce((s, t) => s + (Number(t.amount) || 0), 0));
 
-const MONEY_KINDS: ChangeKind[] = ['payment_record', 'payment_deposit', 'bill_payment', 'income_add', 'transfer'];
+const MONEY_KINDS: ChangeKind[] = ['payment_record', 'payment_deposit', 'bill_payment', 'income_add', 'transfer', 'owner_entry'];
 /** Money accounts whose balance moves, before and after. */
 function accountDeltas(before: CRMData, after: CRMData) {
   const a = accountBalances(before), b = accountBalances(after);
@@ -472,7 +500,7 @@ export function planChange(data: CRMData, kind: ChangeKind, args: Args, locks?: 
   }
   return {
     ok: problems.length === 0, problems, error: problems[0], summary: out.summary || KIND_LABEL[kind], diffs, warnings: out.warnings, duplicateOf: out.duplicateOf,
-    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(MONEY_KINDS.includes(kind) ? { accounts: accountDeltas(data, after) } : {}), ...(kind === 'expense_paid_by' || kind === 'records_edit' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
+    effects: { ledgerNet: { before: net(data), after: net(after) }, invoices, recordsChanged: diffs.length, ...(MONEY_KINDS.includes(kind) ? { accounts: accountDeltas(data, after) } : {}), ...(kind === 'owner_entry' ? (() => { const biz = after.transactions?.[0]?.businessId || data.activeBusinessId || null; return { owner: { before: ownerAccountOf(data, biz).balance, after: ownerAccountOf(after, biz).balance } }; })() : {}), ...(kind === 'expense_paid_by' || kind === 'records_edit' ? { figures: { before: paidByFigures(data, args.businessId), after: paidByFigures(after, args.businessId) } } : {}) }, data: after
   };
 }
 

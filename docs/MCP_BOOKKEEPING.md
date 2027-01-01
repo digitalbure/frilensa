@@ -1,7 +1,6 @@
 # Letting an agent keep the books: design (Part D)
 
-Status: design, approved to build in the order below. Nothing here is built yet. When it is, the security notes in `CLAUDE.md` and
-`docs/API.md` change with it (today the API and MCP only read and create drafts, plus the opt-in `payments` scope).
+Status: built (see the table below for what each tool does today). The security notes are in `CLAUDE.md` and `docs/API.md`.
 
 ## Principles
 
@@ -91,3 +90,10 @@ Not built yet (round 6): `createdVia` on created records, and the `record_invoic
 Unit tests per pure function; server tests per tool for: scope refusal, OAuth cannot confirm, idempotent retry, locked period refusal, before/after contents, "books moved underneath" failure; rules tests for locked periods.
 
 Created via (4.89.0): when a pending change is approved, every record it creates (a payment, receipt, expense, Ledger line, transfer leg, attachment) carries `createdVia: { kind: "oauth" | "key" | "user", name, pendingChangeId, approvedBy, approvedAt }`, stamped on the server by `stampCreatedVia` (`src/lib/createdVia.ts`) inside the same write. It is shown on Ledger lines, expenses and the payments list as "Added by Claude, approved by you, 12 Dec 2026 6:40 PM" and is part of the data export. It is never changed by later edits, and records you add yourself have none.
+
+### Access and tool list (4.97.0)
+- "Propose changes to the books" is the `bookkeeping` scope. The OAuth consent screen always offers it (off unless chosen, even when the app asked for no scopes, as Claude and ChatGPT do); a personal key gets it from "Read, drafts and propose changes to the books". It is separate from `payments`, which lets a personal key write a payment straight in with `record_invoice_payment` and which OAuth never gets.
+- Every `propose_*` tool, `propose_edit`, `propose_void`, `reject_pending_change` and `record_invoice_payment` is listed for every connection. Without the permission a call returns a 403 that names it and where to turn it on ("Settings, API keys and AI assistants"; for OAuth: disconnect, connect again and tick it). Approval stays in the app (or `confirm_pending_change` for a personal key with the permission); there is no approve tool for OAuth.
+- `propose_owner_entry` `type`: `owner_funding`, `repayment_to_owner` (refused above what the business owes the owner), `advance_to_owner` (stored as a repayment line with category "Owner Advance"; the owner's account can go below zero) or `drawings`, with `bankReference` and a duplicate check (same account, amount, direction, date within 3 days, and any identical change already waiting). None of them is income or an expense.
+- `propose_edit` / `propose_void` (`target`: `ledger_line` or `payment`) route to `ledger_edit` / `payment_edit` and `ledger_reversal` / `payment_void`.
+- There is no manual journal entry tool: the journal is derived from the records (`buildJournal`), so there is nothing to post by hand.

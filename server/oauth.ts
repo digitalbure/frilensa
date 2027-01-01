@@ -315,8 +315,10 @@ export function createOAuthAppRouter() {
       const requested = parseScopes(p.scope);
       if (!requested) return res.status(400).json({ error: "This app asked for permissions Frilensa doesn't offer." });
       // The user may narrow the access on the consent page, never widen it.
+      // "Propose changes to the books" is the owner's own choice on the consent screen (off unless ticked), even when the app
+      // asked for no scopes at all, as Claude and ChatGPT do. It never includes payments: no connection can write a payment directly.
       const scopes: ApiScope[] = p.access === "read" || !requested.includes("draft") ? ["read"]
-        : p.access === "bookkeeping" && requested.includes("bookkeeping") ? ["read", "draft", "bookkeeping"] : ["read", "draft"];
+        : p.access === "bookkeeping" ? ["read", "draft", "bookkeeping"] : ["read", "draft"];
 
       const db = getAdminDb();
       const grantRef = db.collection(GRANTS).doc();
