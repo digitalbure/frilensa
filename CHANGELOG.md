@@ -29,6 +29,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - "Copy approved posts" now lists the logo file to use with each post.
 
+## [4.95.3] - 2026-12-30
+
+### Changed
+- The Frilensa front page now mentions the Remind button (send a reminder by email, WhatsApp or text yourself), budgets by expense category, and how AI assistants connect (they can read and draft, and changes to your books wait for your approval).
+
 ## [4.95.2] - 2026-12-30
 
 ### Fixed
