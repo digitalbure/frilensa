@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.96.0] - 2027-01-01
+
+### Added
+- Marketing → Brand kit → Assets: keep the full logo pack in one place (horizontal and stacked logos, mark, wordmark, app icon, profile picture), with SVG, PNG, PDF and EPS for each version, plus logo reveal videos and any other brand files. Logos are checked and cleaned when you upload them, and Claude's prompts now name the right logo file for each post.
+- Marketing → Brand kit → Playbook: write your marketing playbook (channels, compliance, growth and ROI, image prompts, your own sections) or import an existing skill zip after previewing it. Claude's drafts, ideas and concept improvements now follow it, and the brand kit still wins on features, plans and prices. Earlier versions can be restored.
+- Download skill: one button builds an always-current marketing skill (a zip) from the live brand kit, your playbook and your logo files, ready to upload to Claude or ChatGPT.
+
+### Changed
+- "Copy approved posts" now lists the logo file to use with each post.
+
 ## [4.95.2] - 2026-12-30
 
 ### Fixed

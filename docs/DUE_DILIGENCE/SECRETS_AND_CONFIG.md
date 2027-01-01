@@ -28,7 +28,7 @@ Tuning and test overrides (all optional): `BOOKING_PAGE_IP_LIMIT`, `BOOKING_PAGE
 
 ## Platform settings in the database (editable in Admin)
 
-`platform/*`: branding, plans, taxes and fees, modules, sign-up mode and regions, AI limits and prices, beta, marketing. Back these up with the Firestore export.
+`platform/*`: branding, plans, taxes and fees, modules, sign-up mode and regions, AI limits and prices, beta, marketing (voice, playbook and its history, brand file records). Brand files themselves are in the files bucket under `marketing/brand/`; back them up with the bucket. Back these up with the Firestore export.
 
 ## Rotation drill
 

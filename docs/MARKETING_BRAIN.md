@@ -23,6 +23,7 @@ stale. Each app reads its own sources of truth:
 | `proof` | Platform totals counted by the database, rounded down ("1,200+"), left out under 100. Never anything about a person or business |
 | `profile` | The only hand-written part: voice, audiences, words to use and avoid, hashtags, visual style, extra rules (Admin → Marketing → Brand kit, stored in `platform/marketing`) |
 | `rules` | Built-in claim rules plus the profile's extra rules |
+| `assets` | The public brand files an admin stored (Admin → Marketing → Brand kit → Assets), with absolute addresses |
 
 ## The brand kit format (version 1)
 
@@ -47,11 +48,24 @@ interface BrandKit {
   help: string[];
   proof: { label: string; value: string }[];           // e.g. { label: "businesses using it", value: "1,200+" }
   rules: string[];
+  assets?: { role: string; variant: string; format: string; url: string; width?: number; height?: number }[]; // optional; absolute URLs; [] or missing is fine
 }
 ```
 
+`assets` was added without changing `kitVersion` (still 1): readers that don't know it ignore it, and an app with no brand files returns an empty list (or leaves it out).
+
 For Packer Tools: the existing `get_marketing_messaging_kit` MCP tool is the natural place to return this
 shape (admin only), built from its own branding, feature list, changelog and plans.
+
+## Brand assets, playbook and the downloadable skill (4.96.0)
+
+`server/marketingAssets.ts`, `src/lib/marketingAssets.ts`, `src/lib/marketingPlaybook.ts`, `src/lib/marketingSkill.ts`, Admin → Marketing → Brand kit → **Assets** and **Playbook**, and **Download skill**. All admin-only.
+
+- **Assets.** Labelled slots: horizontal and stacked logo (colour, colour for dark backgrounds, white, navy), mark (colour, white, navy), wordmark (navy, white), app icon (1024), profile picture (1080), logo reveal videos (cut × ratio, 12 slots) and up to 20 free "other" files with a label. A slot holds one file per format (SVG, PNG, PDF, EPS; MP4 for videos). Logos up to 10 MB, videos 25 MB (Cloud Run's request limit is 32 MB). The server checks what a file really is by its bytes, not its name, and cleans every SVG (`sanitizeSvg`: scripts, event handlers, `foreignObject`, outside addresses and entities are removed; what can't be made safe is refused). Files are in `FILES_BUCKET` under `marketing/brand/<id>/<version>.<format>`; records are the server-only `platform/marketing_assets` document. Routes: `GET /api/admin/marketing/assets`, `PUT /assets/:role/:variant/:format` (raw body; for "other", variant `new` and `?label=`), `PATCH /assets/:id` (`{ public }`), `DELETE /assets/:id`, `GET /assets/:id/file`. Each checks sign-in and the admin before reading the body.
+- **Public or not.** Logos, icon and profile picture are public brand assets (like `/api/public/branding/logo`): `GET /api/public/marketing/assets/:id?v=<version>`, immutable cache when the version matches, `nosniff` and a sandbox CSP. Reveal videos and "other" files are admin-only until marked public. The kit's `assets` lists public files only. The app's own logo, wordmark and icon stay in Admin → Branding (shown read-only in Assets, one copy only).
+- **Using them.** The creative prompt and the kit text carry a logo guide (colour logo on light pictures, colour-for-dark on dark, white on brand blue, mark for small corners, reveal videos for end cards), and "Copy approved posts" adds the logo file for each post.
+- **Playbook.** Named Markdown sections (starter: Brand, Channels, Compliance, Growth and ROI, Image prompts; any custom ones) in `platform/marketing` (`playbook`), the last three versions in `platform/marketing_playbook_history`, restorable. Up to 20 sections, 150,000 characters in all. **Import skill** reads a skill zip (`SKILL.md` and `references/*.md|txt` only, UTF-8 text, at most 400 KB zipped and 200 KB of text, never runs anything), shows which sections it maps to and saves only when the admin confirms. The playbook is added to the cached system prompt after the brand kit for drafts, ideas and "Improve with Claude", with the rule that the kit wins on features, plans, prices and proof. Only length limits stay machine-checked (`checkDraft`); the rest is guidance. Its size is shown in the tab as an estimated token count; it adds to the cached prompt, so keep it short.
+- **Download skill.** `GET /api/admin/marketing/skill.zip` builds a zip on demand: `frilensa-marketing/SKILL.md` (from the seed skill with the name, tagline and web address from the kit, saying `references/brand-kit.md` is the only source of facts, with its date, and to ask for a fresh download after 30 days), `references/brand-kit.md` (the live kit), `references/assets.md` (public files and addresses) and one file per playbook section. Front matter is `name: frilensa-marketing` and a description under 1,024 characters with no angle brackets. No user data, keys or admin emails go in it.
 
 ## Campaigns
 

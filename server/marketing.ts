@@ -14,6 +14,7 @@ import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
 import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
+import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
@@ -69,6 +70,7 @@ export async function currentBrandKit(): Promise<BrandKit> {
     plans: Object.values(platform.config.plans || {}).map((p: any) => ({ id: p.id, name: p.name, price: p.price, description: p.description, limits: p.limits, features: p.features })),
     currency: "FJD",
     help: HELP_ARTICLES.map(a => a.title),
+    assets: await kitAssetList().catch(() => []),
     totals: totals ? { workspaces: totals.workspaces, documents: totals.documents, activeMonth: totals.activeMonth } : undefined
   });
 }
@@ -91,9 +93,18 @@ export function createAdminMarketingRouter() {
 
   router.get("/kit", wrap(async (_req, res) => { res.json({ kit: await currentBrandKit() }); }));
 
+  // The marketing skill, built now from the live kit, the playbook and the asset list (no user data in it).
+  router.get("/skill.zip", rateLimit({ name: "marketing-skill", max: 20, windowMs: 60 * 60_000 }), wrap(async (_req, res) => {
+    const zip = skillZip(await currentBrandKit(), await readPlaybook());
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${zip.name}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.end(zip.data);
+  }));
+
   router.put("/profile", wrap(async (req, res) => {
     const profile = cleanProfile(req.body?.profile || {});
-    await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).set({ profile, updatedAt: new Date().toISOString(), updatedBy: req.user!.email || "" });
+    await getAdminDb().collection(PROFILE_DOC.collection).doc(PROFILE_DOC.id).set({ profile, updatedAt: new Date().toISOString(), updatedBy: req.user!.email || "" }, { merge: true });
     res.json({ profile });
   }));
 
@@ -186,13 +197,14 @@ export function createAdminMarketingRouter() {
     if (!post) throw new MarketingError(404, "No such post in this campaign.");
     const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim().slice(0, 500) : "";
     await assertAiBudget();
+    const playbook = await readPlaybook();
     const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_concepts" }, () => anthropic().beta.messages.create({
       model: DRAFT_MODEL(),
       max_tokens: 4000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: CONCEPT_SCHEMA as any } },
-      system: [{ type: "text", text: conceptSystemPrompt(kit), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: conceptSystemPrompt(kit, playbook), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: conceptUserPrompt(campaign, post, instruction) }]
     }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
       if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
@@ -221,13 +233,14 @@ export function createAdminMarketingRouter() {
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
 
     await assertAiBudget();
+    const playbook = await readPlaybook();
     const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_drafts" }, () => anthropic().beta.messages.create({
       model: DRAFT_MODEL(),
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: DRAFT_SCHEMA as any } },
-      system: [{ type: "text", text: draftSystemPrompt(kit), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: draftSystemPrompt(kit, playbook), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: draftUserPrompt(campaign, ns, note) }]
     }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
       if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");

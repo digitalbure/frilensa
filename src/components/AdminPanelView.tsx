@@ -722,7 +722,7 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
     ) },
     { id: 'marketing', label: 'Marketing', icon: Megaphone, group: 'Growth', description: 'The Marketing Brain: campaigns and on-brand prompts for socials, built from the app itself', keywords: 'marketing campaigns social ads prompts brand kit higgsfield', render: () => (
 <>
-          <AdminMarketingView showToast={showToast} />
+          <AdminMarketingView showToast={showToast} onOpenBranding={() => setActiveTab('branding')} />
 </>
     ) },
     { id: 'concierge', label: 'Concierge', icon: ConciergeBell, group: 'Accounts', description: 'Done-for-you requests: quote, start work in a customer\'s books, deliver and record payment', keywords: 'concierge done for you service requests quote bookkeeping vat payroll', render: () => (

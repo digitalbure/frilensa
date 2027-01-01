@@ -11,6 +11,7 @@ import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
 import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
 import { CampaignDetails, ConceptList } from './MarketingEditor';
 import { appConfirm } from '../lib/appConfirm';
+import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFiles';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -39,7 +40,7 @@ function CopyButton({ text, what, big }: { text: string; what: string; big?: boo
   );
 }
 
-export default function AdminMarketingView({ showToast }: { showToast: (msg: string) => void }) {
+export default function AdminMarketingView({ showToast, onOpenBranding }: { showToast: (msg: string) => void; onOpenBranding?: () => void }) {
   const [tab, setTab] = useState<'campaigns' | 'ideas' | 'new' | 'kit' | 'posting'>('campaigns');
   const [prefill, setPrefill] = useState<{ brief: Partial<CampaignBrief>; ideaId: string } | null>(null);
   const [autopost, setAutopost] = useState(autopostVisible());
@@ -102,7 +103,7 @@ export default function AdminMarketingView({ showToast }: { showToast: (msg: str
       {tab === 'ideas' && <MarketingIdeas showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id }); setTab('new'); }} />}
       {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       {tab === 'posting' && autopost && <MarketingPosting showToast={showToast} />}
-      {tab === 'kit' && (kit ? <KitView kit={kit} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'kit' && (kit ? <KitView kit={kit} showToast={showToast} onOpenBranding={onOpenBranding} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       <label className="flex items-center gap-2 text-[11px] text-slate-500 pt-2"><input type="checkbox" checked={autopost} onChange={e => { setAutopostVisible(e.target.checked); setAutopost(e.target.checked); if (!e.target.checked && tab === 'posting') setTab('campaigns'); }} /> Show auto-posting to Facebook (off: posts are copied and posted by hand)</label>
     </div>
   );
@@ -195,7 +196,7 @@ function CampaignView({ campaign: first, kit, signups, drafts, concepts: firstCo
       </div>
       <CampaignDetails campaign={campaign} kit={kit} onChanged={setCampaign} showToast={showToast} />
       <ConceptList campaign={campaign} concepts={concepts} drafts={drafts} onChanged={r => { setCampaign(r.campaign); setConcepts(r.concepts); }} showToast={showToast} />
-      <MarketingDrafts campaign={campaign} initial={drafts} showToast={showToast} />
+      <MarketingDrafts campaign={campaign} initial={drafts} showToast={showToast} assets={kit?.assets} />
       <details className="group">
         <summary className="text-xs font-bold text-slate-300 cursor-pointer py-2">Prompts, posting plan and links (to use Claude, Higgsfield or Canva yourself)</summary>
         <div className="pt-2"><CampaignBody campaign={campaign} kit={kit} /></div>
@@ -245,7 +246,8 @@ function CampaignBody({ campaign, kit }: { campaign: Campaign; kit: BrandKit | n
   );
 }
 
-function KitView({ kit, onSaved, onReload }: { kit: BrandKit; onSaved: (p: MarketingProfile) => void; onReload: () => void }) {
+function KitView({ kit, onSaved, onReload, showToast, onOpenBranding }: { kit: BrandKit; onSaved: (p: MarketingProfile) => void; onReload: () => void; showToast: (m: string) => void; onOpenBranding?: () => void }) {
+  const [sub, setSub] = useState<'voice' | 'assets' | 'playbook'>('voice');
   const [p, setP] = useState<MarketingProfile>(kit.profile);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -270,6 +272,7 @@ function KitView({ kit, onSaved, onReload }: { kit: BrandKit; onSaved: (p: Marke
           <p className="text-sm font-bold text-slate-100">What the Marketing Brain knows</p>
           <div className="flex gap-1.5">
             <CopyButton text={kitAsText(kit)} what="kit" big />
+            <DownloadSkillButton showToast={showToast} />
             <button type="button" onClick={download} className="px-3 py-2 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 flex items-center gap-1 cursor-pointer"><Download className="w-3.5 h-3.5" /> JSON</button>
             <button type="button" onClick={onReload} className="px-3 py-2 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 flex items-center gap-1 cursor-pointer" aria-label="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
           </div>
@@ -281,6 +284,14 @@ function KitView({ kit, onSaved, onReload }: { kit: BrandKit; onSaved: (p: Marke
           <span className="text-xs text-slate-300 font-mono">{kit.brand.primaryColor} · {kit.brand.accentColor}</span>
         </div>
       </div>
+      <div className="flex gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-fit" role="tablist">
+        {([['voice', 'Voice and rules'], ['assets', 'Assets'], ['playbook', 'Playbook']] as const).map(([id, name]) => (
+          <button key={id} type="button" role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${sub === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300'}`}>{name}</button>
+        ))}
+      </div>
+      {sub === 'assets' && <AssetsTab kit={kit} showToast={showToast} onChanged={onReload} onOpenBranding={onOpenBranding} />}
+      {sub === 'playbook' && <PlaybookTab showToast={showToast} />}
+      {sub === 'voice' && <>
       <div className={box}>
         <p className="text-sm font-bold text-slate-100">Voice, audiences and style</p>
         <div><label className={label} htmlFor="kv-voice">Voice</label><textarea id="kv-voice" rows={3} className={input} value={p.voice} onChange={e => setP({ ...p, voice: e.target.value })} /></div>
@@ -310,6 +321,7 @@ function KitView({ kit, onSaved, onReload }: { kit: BrandKit; onSaved: (p: Marke
         <p className="text-sm font-bold text-slate-100">Rules every campaign follows</p>
         <ul className="list-disc pl-4 space-y-1 text-xs text-slate-300">{kit.rules.map((r, i) => <li key={i}>{r}</li>)}</ul>
       </div>
+      </>}
     </div>
   );
 }

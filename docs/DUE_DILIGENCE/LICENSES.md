@@ -38,3 +38,7 @@ Generated from `package-lock.json` (release 4.57.x): 616 packages, 599 of them s
 ## Frilensa's own licence
 
 The code is proprietary and not published under an open-source licence (`package.json` is `private`). Who owns it is in [OWNER_CHECKLIST.md](OWNER_CHECKLIST.md).
+
+## Added after the list was generated
+
+- `fflate` 0.8.3 (MIT), now a direct dependency: reads the skill zip an admin imports and builds the marketing skill download (`server/marketingAssets.ts`). It was already shipped as a dependency of `jspdf`.

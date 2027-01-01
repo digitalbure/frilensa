@@ -34,6 +34,8 @@ const MAX_UNATTACHED = 50;
 
 export const filesConfigured = () => Boolean(process.env.FILES_BUCKET);
 const bucket = () => getStorage(getAdminApp()).bucket(process.env.FILES_BUCKET!);
+/** The same bucket, for server features that keep their own files under their own folder (e.g. marketing/brand/). */
+export const fileBucket = bucket;
 
 function cleanName(name: unknown, ext: string) {
   const base = String(name || "").replace(/[\\/\0\r\n"]/g, "").trim().slice(0, 120);

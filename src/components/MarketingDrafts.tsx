@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
 import { CHANNELS, postText, type Campaign, type DraftPost } from '../lib/marketingBrain';
+import { logoFor, type KitAsset } from '../lib/marketingAssets';
 import { trackAction } from '../lib/analytics';
 import type { ScheduledPost } from '../lib/marketingSchedule';
 import ScheduleBox, { autopostVisible } from './MarketingScheduleBox';
@@ -23,7 +24,7 @@ const STATUS: Record<DraftPost['status'], { label: string; cls: string }> = {
 };
 const input = 'w-full bg-slate-950 border border-slate-700 rounded-xl py-2 px-3 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500';
 
-export default function MarketingDrafts({ campaign, initial, showToast }: { campaign: Campaign; initial: DraftPost[]; showToast: (m: string) => void }) {
+export default function MarketingDrafts({ campaign, initial, showToast, assets }: { campaign: Campaign; initial: DraftPost[]; showToast: (m: string) => void; assets?: KitAsset[] }) {
   const [drafts, setDrafts] = useState<DraftPost[]>(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,7 +72,7 @@ export default function MarketingDrafts({ campaign, initial, showToast }: { camp
   const approved = drafts.filter(d => d.status === 'approved');
   const approvedText = approved.map(d => {
     const p = campaign.posts.find(x => x.n === d.n)!;
-    return `### ${p.n}. ${p.date} · ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio})\n\n${postText(d, p)}\n\nAlt text: ${d.altText}`;
+    return `### ${p.n}. ${p.date} · ${CHANNELS[p.channel].name} ${p.format.label} (${p.format.ratio})\n\n${postText(d, p)}\n\nAlt text: ${d.altText}${logoFor(assets, p.format.ratio) ? `\n${logoFor(assets, p.format.ratio)}` : ''}`;
   }).join('\n\n---\n\n');
   const shown = drafts.filter(d => filter === 'all' || d.status === filter);
 
