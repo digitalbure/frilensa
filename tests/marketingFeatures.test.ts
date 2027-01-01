@@ -2,9 +2,9 @@
 // ideas keeping their features, and the checks. Uses the real docs/FEATURES.md. Run: npm run test:unit
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildBrandKit, buildCampaign, checkConcept, checkDraft, draftNeedsRewrite, draftSystemPrompt, kitAsText, kitFeatureList, conceptSystemPrompt, type BrandKit, type CampaignBrief } from "../src/lib/marketingBrain";
-import { buildCatalog, classifyFeature, cleanFeatureState, featureId, featureLines, internalWording, storedFeatureState } from "../src/lib/marketingFeatures";
-import { audienceFlags, briefFromIdea, cleanIdea, ideaSystemPrompt, IDEA_SCHEMA } from "../src/lib/marketingIdeas";
+import { buildBrandKit, buildCampaign, checkConcept, checkDraft, draftNeedsRewrite, draftSystemPrompt, kitAsText, kitFeatureList, conceptSystemPrompt, type BrandKit, type CampaignBrief } from "@marketing-core/marketingBrain";
+import { buildCatalog, classifyFeature, cleanFeatureState, featureId, featureLines, internalWording, storedFeatureState } from "@marketing-core/marketingFeatures";
+import { audienceFlags, briefFromIdea, cleanIdea, ideaSystemPrompt, IDEA_SCHEMA } from "@marketing-core/marketingIdeas";
 import { DEFAULT_PLATFORM_CONFIG } from "../src/lib/platformConfigShared";
 
 const md = fs.readFileSync("docs/FEATURES.md", "utf8");

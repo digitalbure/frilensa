@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { CalendarClock, ExternalLink, Pause, Play, Send, X } from 'lucide-react';
-import type { DraftPost, PlannedPost } from '../lib/marketingBrain';
+import type { DraftPost, PlannedPost } from '@marketing-core/marketingBrain';
 import { POSTABLE, fijiParts, type ScheduledPost } from '../lib/marketingSchedule';
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';

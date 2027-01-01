@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Bookmark, ExternalLink, Lightbulb, Newspaper, Sparkles, X } from 'lucide-react';
-import { BOLDNESS, IDEA_TYPES, type Idea, type IdeaSettings } from '../lib/marketingIdeas';
-import { CHANNELS, GOALS, kitFeatureList, type BrandKit } from '../lib/marketingBrain';
+import { BOLDNESS, IDEA_TYPES, type Idea, type IdeaSettings } from '@marketing-core/marketingIdeas';
+import { CHANNELS, GOALS, kitFeatureList, type BrandKit } from '@marketing-core/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';
 

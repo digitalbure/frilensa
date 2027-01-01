@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
-import { CHANNELS, postText, type Campaign, type DraftPost } from '../lib/marketingBrain';
-import { logoFor, type KitAsset } from '../lib/marketingAssets';
+import { CHANNELS, postText, type Campaign, type DraftPost } from '@marketing-core/marketingBrain';
+import { logoFor, type KitAsset } from '@marketing-core/marketingAssets';
 import { trackAction } from '../lib/analytics';
 import type { ScheduledPost } from '../lib/marketingSchedule';
 import ScheduleBox, { autopostVisible } from './MarketingScheduleBox';

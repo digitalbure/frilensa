@@ -10,7 +10,7 @@ import { appUrl } from "./notify";
 import { ACCESS } from "./access";
 import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
-import { FEATURE_TAGS, buildCatalog, cleanFeatureState, featureLines, storedFeatureState } from "../src/lib/marketingFeatures";
+import { FEATURE_TAGS, buildCatalog, cleanFeatureState, featureLines, storedFeatureState } from "@marketing-core/marketingFeatures";
 import { HELP_ARTICLES } from "../src/help/articles";
 import Anthropic from "@anthropic-ai/sdk";
 import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
@@ -19,7 +19,7 @@ import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
-import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "../src/lib/marketingBrain";
+import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "@marketing-core/marketingBrain";
 
 // The Marketing Brain (Admin → Marketing). Admin-only: the brand kit (assembled live from the app's own
 // sources), the marketing profile the admin edits (platform/marketing), and saved campaigns

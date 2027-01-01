@@ -4,8 +4,8 @@ import { assertAiBudget, metered } from "./aiMeter";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { fijiDay } from "../src/lib/marketingSchedule";
 import { readPlaybook } from "./marketingAssets";
-import { DEFAULT_IDEA_SETTINGS, IDEA_COUNT, IDEA_SCHEMA, batchId, cleanIdea, cleanIdeaSettings, ideaId, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions, type Idea, type IdeaSettings } from "../src/lib/marketingIdeas";
-import type { BrandKit } from "../src/lib/marketingBrain";
+import { DEFAULT_IDEA_SETTINGS, IDEA_COUNT, IDEA_SCHEMA, batchId, cleanIdea, cleanIdeaSettings, ideaId, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions, type Idea, type IdeaSettings } from "@marketing-core/marketingIdeas";
+import type { BrandKit } from "@marketing-core/marketingBrain";
 import { PACK_TIME_ZONE } from "../src/lib/countryPack";
 
 // Marketing Brain ideas (Admin → Marketing → Ideas). Claude suggests campaign ideas from the calendar, the app's

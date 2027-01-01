@@ -1,19 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { Check, Copy, Download, Megaphone, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
-import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '../lib/marketingBrain';
+import { CHANNELS, GOALS, kitAsText, type BrandKit, type Campaign, type CampaignBrief, type Channel, type Goal, type MarketingProfile } from '@marketing-core/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import MarketingDrafts from './MarketingDrafts';
 import MarketingPosting, { socialCall } from './MarketingPosting';
 import MarketingIdeas from './MarketingIdeas';
-import { briefFromIdea, type Idea } from '../lib/marketingIdeas';
+import { briefFromIdea, type Idea } from '@marketing-core/marketingIdeas';
 import { autopostVisible, setAutopostVisible } from './MarketingScheduleBox';
-import type { ConceptEdit, DraftPost } from '../lib/marketingBrain';
+import type { ConceptEdit, DraftPost } from '@marketing-core/marketingBrain';
 import { CampaignDetails, ConceptList } from './MarketingEditor';
 import { appConfirm } from '../lib/appConfirm';
 import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFiles';
 import FeaturesTab, { FeaturePicker } from './MarketingFeatures';
-import { audienceFlags } from '../lib/marketingIdeas';
+import { audienceFlags } from '@marketing-core/marketingIdeas';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and

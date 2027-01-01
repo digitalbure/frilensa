@@ -2,7 +2,7 @@
 // tested: who may be scheduled, when a post is due, what happens when sending fails, and the Facebook request.
 // The server (server/marketingPosting.ts) stores the items and sends them; nothing here talks to Facebook.
 
-import type { DraftPost, PlannedPost, Channel } from './marketingBrain';
+import type { DraftPost, PlannedPost, Channel } from '@marketing-core/marketingBrain';
 import { PACK_TIME_ZONE } from './countryPack';
 
 /** Channels Frilensa can post to itself. Others still use "Copy approved posts". */

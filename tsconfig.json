@@ -18,6 +18,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@marketing-core/*": [
+        "./packages/marketing-core/src/*"
       ]
     },
     "allowImportingTsExtensions": true,
