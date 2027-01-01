@@ -61,6 +61,8 @@ export interface PlanFeatures {
   allowExportPdf: boolean;
   /** Drafts, proposed changes and recorded payments through the API and assistants; without it a plan is read-only there. */
   allowApiWrites: boolean;
+  /** Showing the booking page inside the business's own website (see src/lib/embedAccess.ts). */
+  allowEmbed: boolean;
 }
 
 export interface PlanFeatureConfig {

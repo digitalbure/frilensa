@@ -45,7 +45,7 @@ export interface BookingSettings {
   /** Deposit asked for when a booking is accepted. Services can have their own. */
   deposit?: DepositRule;
   /** Hosted booking page at /book/<slug> (and the website widget that opens it). */
-  page?: { enabled?: boolean; slug?: string; ackEmail?: boolean };
+  page?: { enabled?: boolean; slug?: string; ackEmail?: boolean; embedSites?: string[] };
 }
 
 export interface DepositRule { type: 'percent' | 'fixed'; value: number }

@@ -18,7 +18,8 @@ import {
   Trash2, X, Share2, Printer, CheckCircle2, RefreshCw, Layers, Sparkles, AlertCircle,
   Waves, Briefcase, Building2, ShieldCheck, Clock, ChevronDown, ChevronUp, Play, Pause,
   TrendingUp, Send, Copy, FileCheck, Sliders, CalendarClock, ArrowUpRight, Globe, QrCode, ExternalLink, Zap,
-  Ban, AlertTriangle, Edit3, MessageSquare, ToggleLeft, ToggleRight, RotateCcw, Calculator, Download, Mail, Paperclip, Bell
+  Ban, AlertTriangle, Edit3, MessageSquare, ToggleLeft, ToggleRight, RotateCcw, Calculator, Download, Mail, Paperclip, Bell,
+  MoreHorizontal,
 } from 'lucide-react';
 import { CRMData, CRMDocument, Client, ProductService, DocumentItem, Business, RecurringInvoice, TaxConfig, FeeConfig, AppliedChargeItem, PlanTier, Transaction, PaymentAttachment } from '../types';
 import DateInput from './DateInput';
@@ -137,6 +138,7 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
 
   // Toast / Share status feedback
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [sheetMenu, setSheetMenu] = useState(false);
 
   // Document Viewer modal state
   const [selectedDoc, setSelectedDoc] = useState<CRMDocument | null>(null);
@@ -3242,67 +3244,40 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
               transition={{ type: "spring", damping: 25, stiffness: 220 }}
               className="bg-slate-100 rounded-t-[2.5rem] w-full max-w-md h-[92vh] shadow-2xl flex flex-col overflow-hidden text-left"
             >
-              {/* Sheet Bar Menu */}
-              <div className="p-4 bg-white border-b border-slate-100 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Preview
-                </div>
-                <div className="flex items-center gap-1.5">
+              {/* Sheet header: what this is, its status and the amount; everything you can do is in the bar below */}
+              <div className="px-4 pt-3.5 pb-3 bg-white border-b border-slate-100">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide">{selectedDoc.type}</span>
+                    <span className="font-mono text-xs font-bold text-slate-800 truncate">#{selectedDoc.documentNumber}</span>
+                    {(() => {
+                      const overdue = selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.status !== 'cancelled' && !!selectedDoc.dueDate && selectedDoc.dueDate < todayStr;
+                      const tone = overdue ? 'bg-rose-100 text-rose-700' : selectedDoc.status === 'paid' || selectedDoc.status === 'accepted' ? 'bg-emerald-100 text-emerald-700' : selectedDoc.status === 'partial' ? 'bg-amber-100 text-amber-800' : selectedDoc.status === 'cancelled' ? 'bg-slate-200 text-slate-600' : 'bg-slate-100 text-slate-600';
+                      return <span data-testid="sheet-status" className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${tone}`}>{overdue ? 'Overdue' : selectedDoc.status}</span>;
+                    })()}
+                  </div>
                   <button
-                    onClick={() => setEmailModalDoc(selectedDoc)}
-                    title="Email to client"
-                    className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Email</span>
-                  </button>
-                  {selectedDoc.type === 'invoice' && (selectedDoc.status === 'sent' || selectedDoc.status === 'partial') && (
-                    <button
-                      onClick={() => setReminderDocId(selectedDoc.id)}
-                      title="Send a reminder"
-                      className="flex items-center gap-1 border border-slate-300 bg-white text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-95"
-                    >
-                      <Bell className="w-3.5 h-3.5" />
-                      <span>Remind</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleOpenPdfModal(selectedDoc)}
-                    title="Download PDF"
-                    className="flex items-center gap-1 bg-sky-600 hover:bg-sky-500 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>PDF</span>
-                  </button>
-                  <button
-                    onClick={() => handleEditDocument(selectedDoc)}
-                    title="Edit"
-                    className="flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    onClick={() => window.print()}
-                    title="Print"
-                    className="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-slate-50 rounded-lg cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleShareDoc(selectedDoc)}
-                    title="Share link"
-                    className="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-slate-50 rounded-lg cursor-pointer"
-                  >
-                    <Share2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setSelectedDoc(null)}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full bg-slate-100 ml-1 cursor-pointer"
+                    onClick={() => { setSheetMenu(false); setSelectedDoc(null); }}
+                    aria-label="Close"
+                    className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full bg-slate-100 cursor-pointer shrink-0"
                   >
                     <X className="w-4.5 h-4.5" />
                   </button>
                 </div>
+                {(() => {
+                  const cur = selectedDoc.currency || data.userProfile.defaultCurrency || PACK_CURRENCY;
+                  const owing = selectedDoc.type === 'invoice' && selectedDoc.status !== 'paid' && selectedDoc.status !== 'cancelled';
+                  const left = Math.max(0, selectedDoc.total - (selectedDoc.partiallyPaidAmount || 0));
+                  return (
+                    <div className="mt-2 flex items-baseline justify-between gap-2">
+                      <span className="text-[11px] text-slate-500 truncate">{data.clients.find(c => c.id === selectedDoc.clientId)?.name || ''}</span>
+                      <span className="text-right shrink-0">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase mr-1.5">{owing ? (selectedDoc.status === 'partial' ? 'Balance' : 'Due') : 'Total'}</span>
+                        <span data-testid="sheet-amount" className="font-mono text-lg font-black text-slate-900">{formatMoney(owing ? left : selectedDoc.total, cur)}</span>
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Visual PDF Mockup Area */}
@@ -3779,46 +3754,50 @@ export default function BillingView({ data, onUpdateData, selectedDocId, onClear
                 </div>
               </div>
 
-              {/* Sheet actions footer */}
-              <div className="p-4 bg-white border-t border-slate-100 flex flex-col gap-2">
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    onClick={() => handleOpenPdfModal(selectedDoc)}
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 rounded-xl text-xs text-center transition-all shadow-md shadow-slate-900/10 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 text-sky-400" />
-                    PDF
+              {/* Sheet actions: one main action for where the document is now, the rest under More */}
+              {(() => {
+                const d = selectedDoc;
+                const cancelled = d.status === 'cancelled';
+                const payable = d.type === 'invoice' && (d.status === 'sent' || d.status === 'partial');
+                const primary = cancelled
+                  ? { label: 'Download PDF', icon: <Download className="w-4 h-4" />, run: () => handleOpenPdfModal(d), tone: 'bg-slate-900 hover:bg-slate-800 shadow-slate-900/10' }
+                  : payable
+                    ? { label: 'Record payment', icon: <CheckCircle2 className="w-4 h-4" />, run: () => setPaymentModalDoc(d), tone: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/15' }
+                    : d.status === 'draft' || d.type === 'quote'
+                      ? { label: d.status === 'draft' ? 'Email to client' : 'Email again', icon: <Mail className="w-4 h-4" />, run: () => setEmailModalDoc(d), tone: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/15' }
+                      : { label: 'Download PDF', icon: <Download className="w-4 h-4" />, run: () => handleOpenPdfModal(d), tone: 'bg-slate-900 hover:bg-slate-800 shadow-slate-900/10' };
+                const item = (label: string, icon: React.ReactNode, run: () => void, danger = false) => (
+                  <button key={label} type="button" role="menuitem" onClick={() => { setSheetMenu(false); run(); }} className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold cursor-pointer ${danger ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50'}`}>
+                    <span className={danger ? 'text-rose-500' : 'text-slate-400'}>{icon}</span>{label}
                   </button>
-                  <button
-                    onClick={() => setEmailModalDoc(selectedDoc)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-xs text-center transition-all shadow-md shadow-emerald-600/15 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Mail className="w-4 h-4" />
-                    Email
-                  </button>
-                  <button
-                    onClick={() => setShowOnlineDocModal(true)}
-                    className="bg-sky-600 hover:bg-sky-700 text-white font-black py-2.5 rounded-xl text-xs text-center transition-all shadow-md shadow-sky-600/15 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Globe className="w-4 h-4" />
-                    Portal
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => handleEditDocument(selectedDoc)}
-                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDeleteDoc(selectedDoc.id)}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-2 px-3 rounded-xl text-xs transition-all cursor-pointer"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
+                );
+                return (
+                  <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-100">
+                    {sheetMenu && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setSheetMenu(false)} aria-hidden />
+                        <div role="menu" data-testid="sheet-menu" className="absolute right-3 bottom-full mb-2 z-20 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1">
+                          {!cancelled && (primary.label !== 'Email to client' && primary.label !== 'Email again') && item('Email to client', <Mail className="w-4 h-4" />, () => setEmailModalDoc(d))}
+                          {primary.label !== 'Download PDF' && item('Download PDF', <Download className="w-4 h-4" />, () => handleOpenPdfModal(d))}
+                          {item('Client portal', <Globe className="w-4 h-4" />, () => setShowOnlineDocModal(true))}
+                          {d.type === 'invoice' && (d.status === 'sent' || d.status === 'partial') && item('Send a reminder', <Bell className="w-4 h-4" />, () => setReminderDocId(d.id))}
+                          {item('Share link', <Share2 className="w-4 h-4" />, () => handleShareDoc(d))}
+                          {item('Print', <Printer className="w-4 h-4" />, () => window.print())}
+                          <div className="my-1 border-t border-slate-100" />
+                          {item('Delete', <Trash2 className="w-4 h-4" />, () => handleDeleteDoc(d.id), true)}
+                        </div>
+                      </>
+                    )}
+                    <div className="flex gap-2">
+                      <button data-testid="sheet-primary" onClick={() => { setSheetMenu(false); primary.run(); }} className={`flex-1 min-w-0 text-white font-black py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-[0.98] ${primary.tone}`}>
+                        {primary.icon}<span className="truncate">{primary.label}</span>
+                      </button>
+                      <button onClick={() => { setSheetMenu(false); handleEditDocument(d); }} className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm cursor-pointer">Edit</button>
+                      <button data-testid="sheet-more" type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={sheetMenu} onClick={() => setSheetMenu(v => !v)} className={`relative z-20 px-3 py-3 rounded-xl font-bold cursor-pointer ${sheetMenu ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-800'}`}><MoreHorizontal className="w-5 h-5" /></button>
+                    </div>
+                  </div>
+                );
+              })()}
             </motion.div>
           </div>
         )}

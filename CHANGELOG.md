@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.100.0] - 2027-01-04
+
+### Added
+- Showing your booking page on your own website (the "Book now" button) is now a paid plan feature. On a paid plan you list the websites that may show it and get the code with your own button label and colour; other websites can't show your page. Admins can switch it per plan in Admin → Plans.
+- Booking pages you claimed before 10 January 2027 keep working on any website, whatever your plan, and you can choose your websites at any time by upgrading. The page's own link works for everyone.
+
+### Changed
+- The invoice, quote and receipt preview on a phone is simpler: the status and amount you're owed sit at the top, there is one main action that fits where the document is (Record payment for a sent invoice, Email for a draft or quote, PDF once paid), and everything else (email, PDF, client portal, reminder, share, print, delete) is under "More". The proof-of-payment buttons no longer get cut off.
+
 ## [4.99.1] - 2027-01-04
 
 ### Changed

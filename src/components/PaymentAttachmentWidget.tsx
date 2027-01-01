@@ -212,7 +212,7 @@ export default function PaymentAttachmentWidget({
   return (
     <div id="payment-attachment-widget" className="space-y-3">
       {/* Widget Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5 text-slate-800 font-extrabold text-xs">
             <Paperclip className="w-3.5 h-3.5 text-sky-600" />
@@ -227,7 +227,7 @@ export default function PaymentAttachmentWidget({
         </div>
 
         {!readOnly && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             {allowCamera && !isCameraActive && (
               <button
                 type="button"

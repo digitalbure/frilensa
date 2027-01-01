@@ -65,6 +65,19 @@ if (scene === 'books-health') {
     }
     return <BillingView data={d} onUpdateData={set} selectedDocId="qx" onClearSelectedDocId={() => {}} />;
   }}</Stateful>);
+} else if (scene === 'invoice-sheet') {
+  // An unpaid invoice past its due date, opened in the preview sheet (phone layout).
+  const status = new URLSearchParams(location.search).get('status') || 'sent';
+  root.render(<Stateful>{(d, set) => {
+    if (!d.__prepared) {
+      const b = base();
+      b.__prepared = true;
+      b.documents = [...b.documents, { id: 'sx', type: 'invoice', status, businessId: 'b1', clientId: 'c1', documentNumber: 'INV-SHEET', issueDate: '2026-01-05', dueDate: '2026-01-20', currency: 'FJD', items: [{ id: 'l1', description: 'Day 3: Harbour shoot', quantity: 1, rate: 1683 }], subtotal: 1683, total: 1893.38, vatAmount: 210.38, vatRate: 12.5, paymentAttachments: [] }];
+      set(b);
+      return null;
+    }
+    return <BillingView data={d} onUpdateData={set} selectedDocId="sx" onClearSelectedDocId={() => {}} />;
+  }}</Stateful>);
 } else if (scene === 'receipt-other-income') {
   root.render(<Stateful>{(d, set) => {
     if (!d.__prepared) {
