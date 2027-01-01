@@ -1,9 +1,9 @@
 // Unit tests for the Marketing Brain's ideas: the calendar and the checks on what Claude returns. Run: npm run test:unit
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildBrandKit } from "../src/lib/marketingBrain";
+import { buildBrandKit } from "@marketing-core/marketingBrain";
 import { parseChangelog } from "../src/lib/changelog";
-import { briefFromIdea, cleanIdea, cleanIdeaSettings, easterSunday, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions } from "../src/lib/marketingIdeas";
+import { briefFromIdea, cleanIdea, cleanIdeaSettings, easterSunday, ideaSystemPrompt, ideaUserPrompt, upcomingOccasions } from "@marketing-core/marketingIdeas";
 
 // Calendar
 assert.equal(easterSunday(2027), "2027-03-28"); assert.equal(easterSunday(2026), "2026-04-05"); assert.equal(easterSunday(2025), "2025-04-20");

@@ -1,7 +1,7 @@
 // Unit tests for the Marketing Brain (brand kit and campaigns). Run: npm run test:unit
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { checkDraft, cleanDraft, draftSystemPrompt, draftUserPrompt, nextDraftBatch, postText, DRAFT_BATCH, DRAFT_SCHEMA, buildBrandKit, buildCampaign, campaignLink, campaignSlug, checkBrief, cleanProfile, kitAsText, parseFeatures, roundForClaim, DEFAULT_MARKETING_PROFILE } from "../src/lib/marketingBrain";
+import { checkDraft, cleanDraft, draftSystemPrompt, draftUserPrompt, nextDraftBatch, postText, DRAFT_BATCH, DRAFT_SCHEMA, buildBrandKit, buildCampaign, campaignLink, campaignSlug, checkBrief, cleanProfile, kitAsText, parseFeatures, roundForClaim, DEFAULT_MARKETING_PROFILE } from "@marketing-core/marketingBrain";
 import { parseChangelog } from "../src/lib/changelog";
 
 // Features: only ✅ items, cleaned of markdown, file paths and version tags
@@ -98,7 +98,7 @@ assert.match(up, /Write these 2 posts/); assert.match(up, /^1\. /m); assert.matc
 assert.deepEqual((DRAFT_SCHEMA as any).properties.posts.items.required, ["n", "hook", "copy", "hashtags", "altText"]);
 
 // ---------- Editing concepts by hand ----------
-import { cleanConceptEdit, checkConcept, conceptSystemPrompt, conceptUserPrompt, CONCEPT_SCHEMA } from "../src/lib/marketingBrain";
+import { cleanConceptEdit, checkConcept, conceptSystemPrompt, conceptUserPrompt, CONCEPT_SCHEMA } from "@marketing-core/marketingBrain";
 assert.equal(cleanConceptEdit({}), "Nothing to change.");
 assert.match(cleanConceptEdit({ angle: "   " }) as string, /can't be empty/);
 assert.match(cleanConceptEdit({ date: "next week" }) as string, /valid date/);

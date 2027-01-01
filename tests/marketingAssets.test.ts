@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { strToU8, zipSync } from "fflate";
-import { ASSET_ROLES, SvgRefused, assetId, checkSlot, kitAssets, logoFor, logoGuide, pngSize, sanitizeSvg, sniffAsset, validAssetId, type AssetMeta } from "../src/lib/marketingAssets";
-import { cleanPlaybook, isUtf8Text, mapSkillFiles, playbookAsText, playbookTokens, MAX_PLAYBOOK_CHARS } from "../src/lib/marketingPlaybook";
-import { STARTER_SECTIONS } from "../src/lib/marketingSkillSeed";
-import { buildSkillFiles, skillDescription, skillSlug } from "../src/lib/marketingSkill";
-import { buildBrandKit, conceptSystemPrompt, draftSystemPrompt, buildCampaign, kitAsText, type BrandKit } from "../src/lib/marketingBrain";
-import { ideaSystemPrompt } from "../src/lib/marketingIdeas";
+import { ASSET_ROLES, SvgRefused, assetId, checkSlot, kitAssets, logoFor, logoGuide, pngSize, sanitizeSvg, sniffAsset, validAssetId, type AssetMeta } from "@marketing-core/marketingAssets";
+import { cleanPlaybook, isUtf8Text, mapSkillFiles, playbookAsText, playbookTokens, MAX_PLAYBOOK_CHARS } from "@marketing-core/marketingPlaybook";
+import { STARTER_SECTIONS } from "@marketing-core/marketingSkillSeed";
+import { buildSkillFiles, skillDescription, skillSlug } from "@marketing-core/marketingSkill";
+import { buildBrandKit, conceptSystemPrompt, draftSystemPrompt, buildCampaign, kitAsText, type BrandKit } from "@marketing-core/marketingBrain";
+import { ideaSystemPrompt } from "@marketing-core/marketingIdeas";
 import { readSkillZip } from "../server/marketingAssets";
 
 const NOW = "2026-12-30T10:00:00.000Z";

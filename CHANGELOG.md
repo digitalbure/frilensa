@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.99.1] - 2027-01-04
+
+### Changed
+- The Marketing Brain's planning and checking logic now lives in its own module inside the app, so it can be reused for other platforms. Nothing changes on screen: campaigns, ideas, drafts and checks behave exactly as before.
+
 ## [4.99.0] - 2027-01-03
 
 ### Added

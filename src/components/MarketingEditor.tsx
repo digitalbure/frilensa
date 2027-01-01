@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
-import { CHANNELS, draftNeedsRewrite, type Goal, type BrandKit, type Campaign, type ConceptEdit, type DraftPost, type PlannedPost } from '../lib/marketingBrain';
+import { CHANNELS, draftNeedsRewrite, type Goal, type BrandKit, type Campaign, type ConceptEdit, type DraftPost, type PlannedPost } from '@marketing-core/marketingBrain';
 import { trackAction } from '../lib/analytics';
 import { FeaturePicker } from './MarketingFeatures';
 import { socialCall as call } from './MarketingPosting';

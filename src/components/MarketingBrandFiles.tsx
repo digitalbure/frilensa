@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Eye, EyeOff, FileText, Film, Trash2, Upload } from 'lucide-react';
-import { ASSET_ROLES, formatBytes, type AssetMeta as StoredAsset } from '../lib/marketingAssets';
-import { MAX_PLAYBOOK_CHARS, playbookTokens, type ImportPreview, type Playbook, type PlaybookSection } from '../lib/marketingPlaybook';
-import { STARTER_SECTIONS } from '../lib/marketingSkillSeed';
+import { ASSET_ROLES, formatBytes, type AssetMeta as StoredAsset } from '@marketing-core/marketingAssets';
+import { MAX_PLAYBOOK_CHARS, playbookTokens, type ImportPreview, type Playbook, type PlaybookSection } from '@marketing-core/marketingPlaybook';
+import { STARTER_SECTIONS } from '@marketing-core/marketingSkillSeed';
 import { appConfirm } from '../lib/appConfirm';
 import { trackAction } from '../lib/analytics';
-import type { BrandKit } from '../lib/marketingBrain';
+import type { BrandKit } from '@marketing-core/marketingBrain';
 
 // Admin → Marketing → Brand kit → Assets and Playbook, and the "Download skill" button. Server: server/marketingAssets.ts.
 

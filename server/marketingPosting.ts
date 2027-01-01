@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "./security";
 import { decryptSecret, encryptSecret, secretsConfigured } from "./secrets";
 import { DEFAULT_DAILY_CAP, afterFailure, dueNow, facebookRequest, fijiDay, readFacebookReply, staleClaims, type ScheduledPost, type SendFailure } from "../src/lib/marketingSchedule";
-import type { DraftPost } from "../src/lib/marketingBrain";
+import type { DraftPost } from "@marketing-core/marketingBrain";
 
 // Marketing Brain stage 3: posts approved in Admin → Marketing are scheduled and sent to the business's own
 // Facebook Page. Admin-only, server-only. The Page access token is encrypted with PAYMENT_SECRETS_KEY and never

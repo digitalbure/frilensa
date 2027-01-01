@@ -8,12 +8,12 @@ import { appUrl } from "./notify";
 import {
   ASSET_ROLES, FORMAT_MIME, MAX_OTHER_ASSETS, SvgRefused, assetId, checkSlot, kitAssets, pngSize, sanitizeSvg, sniffAsset, validAssetId,
   type AssetFormat, type AssetMeta, type KitAsset
-} from "../src/lib/marketingAssets";
+} from "@marketing-core/marketingAssets";
 import {
   MAX_IMPORT_CHARS, MAX_IMPORT_FILES, MAX_ZIP_BYTES, cleanPlaybook, isUtf8Text, mapSkillFiles, playbookTokens, type Playbook
-} from "../src/lib/marketingPlaybook";
-import type { BrandKit } from "../src/lib/marketingBrain";
-import { buildSkillFiles, skillSlug } from "../src/lib/marketingSkill";
+} from "@marketing-core/marketingPlaybook";
+import type { BrandKit } from "@marketing-core/marketingBrain";
+import { buildSkillFiles, skillSlug } from "@marketing-core/marketingSkill";
 
 // Marketing brand assets and the playbook (Admin → Marketing → Brand kit). Admin-only, server-only storage:
 // files in FILES_BUCKET under marketing/brand/, their records in `platform/marketing_assets`, and the playbook in

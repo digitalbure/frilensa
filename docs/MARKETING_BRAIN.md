@@ -56,6 +56,10 @@ interface BrandKit {
 
 `assets`, `featureIndex`, `billing` and the plans' `limits` and `features` were added without changing `kitVersion` (still 1): readers that don't know them ignore them, and an older kit without them still works (no feature ids: ids are worked out from the text; no `billing`: nothing is restricted). An app with no brand files returns an empty list (or leaves `assets` out).
 
+## The Marketing Brain as a module (4.99.1)
+
+The host-independent part lives in `packages/marketing-core/src` (kit format and builder, campaign planner, feature curation and relevance picking, plan and billing rules, ideas cleaning, playbook and skill export, the concept, draft and idea checks, brand-file roles). It is imported as `@marketing-core/<file>` (alias in `tsconfig.json`, `vite.config.ts`; esbuild and tsx read the tsconfig). It has no Firebase, Express, React, storage or network access, and `tests/marketingCoreBoundary.test.ts` fails if a core file imports anything outside the folder or a server or browser library. Everything that knows about Frilensa stays outside it: storage and routes (`server/marketing*.ts`), the posting schedule (`src/lib/marketingSchedule.ts`, which needs the country pack), and the screens (`src/components/Marketing*.tsx`). A platform plugs in by giving `buildBrandKit` its sources (`KitSources`: branding, feature list, releases, plans and billing state, help, proof totals), not by changing the core. The folder moves to its own repository once a second platform uses it; nothing else in Frilensa needs to change when it does (only the alias target).
+
 ## Marketable features (4.99.0)
 
 `docs/FEATURES.md` stays the source of what exists. The brand kit carries only **promoted** features, in customer wording; the list an admin reviews (including held-back items) is served by `GET /api/admin/marketing/features` and is never in the kit, a prompt or a skill.

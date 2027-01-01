@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Star } from 'lucide-react';
-import type { BrandKit } from '../lib/marketingBrain';
-import { kitFeatureList } from '../lib/marketingBrain';
-import type { CatalogEntry, FeatureReview } from '../lib/marketingFeatures';
+import type { BrandKit } from '@marketing-core/marketingBrain';
+import { kitFeatureList } from '@marketing-core/marketingBrain';
+import type { CatalogEntry, FeatureReview } from '@marketing-core/marketingFeatures';
 import { socialCall } from './MarketingPosting';
 
 // Admin → Marketing → Brand kit → Features. docs/FEATURES.md says what exists; here an admin decides which features
