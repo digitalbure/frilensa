@@ -189,7 +189,8 @@ export const FEATURE_NAMES: Record<FeatureKey, string> = {
   allowCustomTaxRules: 'Your own taxes and fees',
   allowDirectSupportChat: 'Support chat',
   allowExportPdf: 'PDF downloads',
-  allowApiWrites: 'Drafts and changes through the API and assistants'
+  allowApiWrites: 'Drafts and changes through the API and assistants',
+  allowEmbed: 'Your booking page on your own website'
 };
 
 /** Which plans include a feature, cheapest first. */

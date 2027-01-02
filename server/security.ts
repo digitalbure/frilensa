@@ -165,16 +165,20 @@ export function verifyPortalSession(token: string): PortalClaims | null {
 /**
  * Headers sent with every response. Browsers always use https here (HSTS; not for subdomains, which other
  * services such as mail run). Only Frilensa itself may show its pages in a frame, so another site can't
- * frame the app (sign-in, the OAuth consent page, settings) to trick a click. The one exception is the
- * hosted booking page, /book/<slug>, which businesses embed in their own websites (public/embed/booking.js).
+ * frame the app (sign-in, the OAuth consent page, settings) to trick a click. The exception is the hosted
+ * booking pages, /book/<slug> and /reserve/<slug>, which businesses on a plan with embedding show in their own
+ * websites (public/embed/booking.js). `frameSources` is what `embedPolicyFor` decided for that page (the websites
+ * allowed to frame it); without it, or when it is null, the page is blocked like every other.
  */
-export function securityHeaders(path: string): Record<string, string> {
-  const embeddable = /^\/(book|reserve)\/[^/]+\/?$/.test(path);
+export const isEmbeddablePath = (path: string) => /^\/(book|reserve)\/[^/]+\/?$/.test(path);
+
+export function securityHeaders(path: string, frameSources?: string[] | null): Record<string, string> {
+  const sources = isEmbeddablePath(path) && frameSources?.length ? frameSources.filter(s => /^(\*|'self'|https:\/\/[a-z0-9.-]+)$/i.test(s)) : [];
   return {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Strict-Transport-Security": "max-age=31536000",
-    "Content-Security-Policy": embeddable ? "frame-ancestors *" : "frame-ancestors 'self'",
-    ...(embeddable ? {} : { "X-Frame-Options": "SAMEORIGIN" })
+    "Content-Security-Policy": sources.length ? `frame-ancestors ${sources.join(" ")}` : "frame-ancestors 'self'",
+    ...(sources.length ? {} : { "X-Frame-Options": "SAMEORIGIN" })
   };
 }

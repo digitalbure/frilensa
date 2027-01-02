@@ -100,7 +100,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowCustomTaxRules: false,
         allowDirectSupportChat: true,
         allowExportPdf: true,
-        allowApiWrites: false
+        allowApiWrites: false,
+        allowEmbed: false
       }
     },
     pro: {
@@ -128,7 +129,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowCustomTaxRules: true,
         allowDirectSupportChat: true,
         allowExportPdf: true,
-        allowApiWrites: true
+        allowApiWrites: true,
+        allowEmbed: true
       }
     },
     premium: {
@@ -156,7 +158,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
         allowCustomTaxRules: true,
         allowDirectSupportChat: true,
         allowExportPdf: true,
-        allowApiWrites: true
+        allowApiWrites: true,
+        allowEmbed: true
       }
     }
   }

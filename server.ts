@@ -7,7 +7,7 @@ import zlib from "zlib";
 import { parseBankStatement } from "./src/lib/bankStatementParser";
 import { sendEmail, emailConfigured, emailProvider, emailFrom, emailFromName, explainEmailError, PROVIDER_NAMES, SendDocumentEmailPayload } from "./src/lib/transactionalEmailServer";
 import { sendDocumentEmail } from "./server/documentEmail";
-import { requireUser, rateLimit, escapeHtml, isEmail, securityHeaders } from "./server/security";
+import { requireUser, rateLimit, escapeHtml, isEmail, securityHeaders, isEmbeddablePath } from "./server/security";
 import { createPortalRouter } from "./server/portal";
 import { createDirectoryRouter } from "./server/directory";
 import { createPublicDocumentsRouter } from "./server/publicDocuments";
@@ -25,7 +25,7 @@ import { createFilesRouter } from "./server/files";
 import { createRateCardsRouter, createPublicRateCardsRouter } from "./server/rateCards";
 import { createAssistantRouter, assistantConfigured } from "./server/assistant";
 import { createPaymentsRouter } from "./server/payNow";
-import { createPublicBookingRouter, createBookingPageRouter } from "./server/bookingPage";
+import { createPublicBookingRouter, createBookingPageRouter, embedPolicyFor } from "./server/bookingPage";
 import { createWebhooksRouter, createEventsRouter, startWebhookRetries } from "./server/webhooks";
 import { createAdminRouter } from "./server/admin";
 import { createAdminMarketingRouter } from "./server/marketing";
@@ -235,8 +235,15 @@ async function startServer() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use((req, res, next) => {
-    for (const [name, value] of Object.entries(securityHeaders(req.path))) res.setHeader(name, value);
-    next();
+    // The booking pages may be framed only by the websites their owner's plan and settings allow.
+    if (!isEmbeddablePath(req.path)) {
+      for (const [name, value] of Object.entries(securityHeaders(req.path))) res.setHeader(name, value);
+      return next();
+    }
+    embedPolicyFor(req.path).catch(() => null).then(sources => {
+      for (const [name, value] of Object.entries(securityHeaders(req.path, sources))) res.setHeader(name, value);
+      next();
+    });
   });
 
   // Client portal: its own small JSON limit and session scheme.

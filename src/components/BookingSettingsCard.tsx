@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import ModuleGuard, { useModules } from './ModuleGuard';
 import { ArrowDown, ArrowUp, CalendarCheck, Copy, Plus, Trash2 } from 'lucide-react';
 import type { Business, CRMData } from '../types';
 import { QUESTION_TYPES, rateCardServices, type BookingQuestion, type BookingQuestionType, type BookingSettings, type DepositRule } from '../lib/bookings';
 import { appConfirm } from '../lib/appConfirm';
+import { cleanEmbedSites } from '../lib/embedAccess';
 
 interface BookingSettingsCardProps {
   data: CRMData;
@@ -197,6 +198,73 @@ function suggestSlug(name: string) {
   return (name || 'my-business').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'my-business';
 }
 
+/** The website widget: a paid feature. Older pages keep their existing embed; owners on a plan choose the websites. */
+function EmbedBox({ businessId, slug, sites, origin, onSites, copy, copied }: { businessId: string; slug: string; sites: string[]; origin: string; onSites: (s: string[]) => void; copy: (what: string, text: string) => void; copied: string | null }) {
+  const [access, setAccess] = useState<{ allowed: boolean; paid: boolean; grandfathered: boolean; problem: string | null } | null>(null);
+  const [typed, setTyped] = useState(sites.join('\n'));
+  const [label, setLabel] = useState('');
+  const [colour, setColour] = useState('');
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/booking-page/embed?businessId=${encodeURIComponent(businessId)}`);
+        if (res.ok && live) setAccess(await res.json());
+      } catch { /* the box stays hidden */ }
+    })();
+    return () => { live = false; };
+  }, [businessId, slug]);
+  if (!access) return null;
+  const cleaned = cleanEmbedSites(typed);
+  const attrs = [`data-frilensa-booking="${slug}"`, label.trim() ? `data-label="${label.trim().replace(/["<>&]/g, '')}"` : '', /^#[0-9a-fA-F]{3,8}$/.test(colour.trim()) ? `data-colour="${colour.trim()}"` : ''].filter(Boolean).join(' ');
+  const code = `<div ${attrs}></div>\n<script src="${origin}/embed/booking.js" async></script>`;
+  const Code = () => (
+    <>
+      <pre className="bg-zinc-900 text-zinc-100 text-[10.5px] rounded-lg p-2.5 overflow-x-auto whitespace-pre">{code}</pre>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => copy('embed', code)} className="px-2.5 py-1 rounded-lg border border-zinc-200 text-zinc-700 text-[11px] font-bold cursor-pointer flex items-center gap-1"><Copy className="w-3 h-3" /> Copy code</button>
+        {copied === 'embed' && <span className="text-[11px] text-emerald-700">Copied</span>}
+      </div>
+    </>
+  );
+  if (!access.allowed) {
+    return (
+      <div className="space-y-1 rounded-lg bg-amber-50 border border-amber-200 p-2.5" data-testid="embed-locked">
+        <p className="text-[11px] font-bold text-amber-900">Showing this page on your own website is part of a paid plan</p>
+        <p className="text-[11px] text-amber-800">{access.problem || 'Upgrade to add a Book now button to your website.'} Your booking page link above works for everyone; share it by message, email or social media.</p>
+      </div>
+    );
+  }
+  if (access.grandfathered && !access.paid && !sites.length) {
+    return (
+      <div className="space-y-1" data-testid="embed-legacy">
+        <p className="text-[11px] text-zinc-600">Your existing <strong>Book now</strong> button keeps working on your website:</p>
+        <Code />
+        <p className="text-[11px] text-zinc-500">Choosing which websites may show it, and the button's label and colour, come with a paid plan.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5" data-testid="embed-paid">
+      <p className="text-[11px] text-zinc-600">To add a <strong>Book now</strong> button to your website, first list the websites that may show it (one per line). Other websites can't show your page.</p>
+      <textarea value={typed} onChange={e => setTyped(e.target.value)} rows={3} placeholder={'https://www.yourbusiness.com'} aria-label="Websites that may show your booking page" className="w-full text-xs border border-zinc-200 rounded-lg px-2 py-1.5 font-mono" />
+      <div className="flex items-center gap-2">
+        <button type="button" disabled={JSON.stringify(cleaned) === JSON.stringify(sites)} onClick={() => { onSites(cleaned); setTyped(cleaned.join('\n')); }} className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40">Save websites</button>
+        {cleaned.length < typed.split(/[\s,;]+/).filter(Boolean).length && <span className="text-[11px] text-amber-700">Only https websites are kept.</span>}
+      </div>
+      {sites.length > 0 ? (
+        <>
+          <div className="flex gap-2">
+            <input value={label} onChange={e => setLabel(e.target.value.slice(0, 40))} placeholder="Button label (Book now)" aria-label="Button label" className="flex-1 min-w-0 text-xs border border-zinc-200 rounded-lg px-2 py-1.5" />
+            <input value={colour} onChange={e => setColour(e.target.value.slice(0, 9))} placeholder="#0f766e" aria-label="Button colour" className="w-24 text-xs border border-zinc-200 rounded-lg px-2 py-1.5 font-mono" />
+          </div>
+          <Code />
+        </>
+      ) : <p className="text-[11px] text-zinc-500">Save at least one website to get your code.</p>}
+    </div>
+  );
+}
+
 /** Hosted booking page and website widget for a business. */
 function BookingPagePanel({ business, booking, save }: { business: Business; booking: BookingSettings; save: (p: Partial<BookingSettings>) => void }) {
   const page = booking.page || {};
@@ -206,7 +274,6 @@ function BookingPagePanel({ business, booking, save }: { business: Business; boo
   const [copied, setCopied] = useState<string | null>(null);
   const origin = window.location.origin;
   const url = page.slug ? `${origin}/book/${page.slug}` : '';
-  const embed = page.slug ? `<div data-frilensa-booking="${page.slug}"></div>\n<script src="${origin}/embed/booking.js" async></script>` : '';
 
   const claim = async (enable: boolean) => {
     setBusy(true);
@@ -254,15 +321,7 @@ function BookingPagePanel({ business, booking, save }: { business: Business; boo
             <button type="button" onClick={() => copy('link', url)} className="p-1 text-zinc-500 cursor-pointer" aria-label="Copy link"><Copy className="w-3.5 h-3.5" /></button>
             {copied === 'link' && <span className="text-emerald-700">Copied</span>}
           </div>
-          <div className="space-y-1">
-            <p className="text-[11px] text-zinc-600">To add a <strong>Book now</strong> button to your website, paste this where you want it:</p>
-            <pre className="bg-zinc-900 text-zinc-100 text-[10.5px] rounded-lg p-2.5 overflow-x-auto whitespace-pre">{embed}</pre>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => copy('embed', embed)} className="px-2.5 py-1 rounded-lg border border-zinc-200 text-zinc-700 text-[11px] font-bold cursor-pointer flex items-center gap-1"><Copy className="w-3 h-3" /> Copy code</button>
-              {copied === 'embed' && <span className="text-[11px] text-emerald-700">Copied</span>}
-            </div>
-            <p className="text-[11px] text-zinc-500">Optional: add data-service="service id" to preselect a service, data-label="Book a shoot" or data-colour="#0f766e".</p>
-          </div>
+          <EmbedBox businessId={business.id} slug={page.slug} sites={page.embedSites || []} origin={origin} onSites={embedSites => save({ page: { ...page, embedSites } })} copy={copy} copied={copied} />
           <label className="flex items-start gap-2 text-xs text-zinc-700">
             <input type="checkbox" checked={Boolean(page.ackEmail)} onChange={e => save({ page: { ...page, ackEmail: e.target.checked } })} className="mt-0.5" />
             <span>Email the customer a copy of their request<span className="block text-[11px] text-zinc-500">A short "We've got your booking request" email with their answers and your after-booking message, sent in your business's name. Only for this page and the widget.</span></span>

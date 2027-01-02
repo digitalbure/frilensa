@@ -64,6 +64,42 @@ await check('Receipt that does not match its payment: reviewed first, rewritten 
   assert.equal(r.documentNumber, 'REC-T1');
 });
 
+await check('Invoice preview sheet on a phone: status and amount up top, one main action, the rest under More, nothing cut off', async page => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url('invoice-sheet'));
+  await page.getByTestId('sheet-status').waitFor();
+  assert.equal((await page.getByTestId('sheet-status').innerText()).trim(), 'Overdue');
+  assert.match(await page.getByTestId('sheet-amount').innerText(), /1,893\.38/);
+  assert.match(await page.getByTestId('sheet-primary').innerText(), /Record payment/);
+  // Every control sits inside the screen, and the old row of header buttons is gone
+  for (const loc of [page.getByRole('button', { name: 'Close' }), page.getByTestId('sheet-primary'), page.getByTestId('sheet-more'), page.getByRole('button', { name: 'Edit', exact: true }), page.getByRole('button', { name: /Take photo/ }), page.getByRole('button', { name: /Upload/ })]) {
+    await loc.scrollIntoViewIfNeeded();
+    const box = await loc.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 390.5, `inside the screen: ${JSON.stringify(box)}`);
+  }
+  assert.equal(await page.getByRole('button', { name: 'Remind' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Portal' }).count(), 0);
+  await page.getByTestId('sheet-more').click();
+  const menu = page.getByTestId('sheet-menu');
+  for (const name of ['Email to client', 'Download PDF', 'Client portal', 'Send a reminder', 'Share link', 'Print', 'Delete']) await menu.getByRole('menuitem', { name }).waitFor();
+  await page.screenshot({ path: process.env.SHEET_SHOT || '/tmp/sheet-phone.png' });
+  await page.getByTestId('sheet-more').click();
+  assert.equal(await page.getByTestId('sheet-menu').count(), 0, 'More closes');
+});
+
+await check('Invoice preview sheet: the main action follows the document (paid: PDF, draft: email)', async page => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url('invoice-sheet') + '&status=paid');
+  await page.getByTestId('sheet-primary').waitFor();
+  assert.match(await page.getByTestId('sheet-primary').innerText(), /Download PDF/);
+  assert.match(await page.getByTestId('sheet-status').innerText(), /^paid$/i);
+  await page.goto(url('invoice-sheet') + '&status=draft');
+  await page.getByTestId('sheet-primary').waitFor();
+  assert.match(await page.getByTestId('sheet-primary').innerText(), /Email to client/);
+  await page.getByTestId('sheet-more').click();
+  assert.equal(await page.getByTestId('sheet-menu').getByRole('menuitem', { name: 'Email to client' }).count(), 0, 'not repeated under More');
+});
+
 for (const r of results) console.log(r.join('  '));
 await browser.close();
 await server.close();

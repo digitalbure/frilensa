@@ -34,7 +34,7 @@ export interface PlatformConfig {
 
 export const PLAN_TIERS: PlanTier[] = ['free', 'pro', 'premium'];
 export const LIMIT_KEYS: (keyof PlanLimits)[] = ['maxInvoicesPerMonth', 'maxClients', 'maxServices', 'maxBusinesses', 'maxProjects', 'maxAiScansPerMonth', 'maxApiCallsPerMonth'];
-export const FEATURE_KEYS: (keyof PlanFeatures)[] = ['allowAiReceiptOcr', 'allowClientPortal', 'allowRecurringInvoices', 'allowMultiCurrency', 'allowCustomBranding', 'allowBankReconciliation', 'allowCustomTaxRules', 'allowDirectSupportChat', 'allowExportPdf', 'allowApiWrites'];
+export const FEATURE_KEYS: (keyof PlanFeatures)[] = ['allowAiReceiptOcr', 'allowClientPortal', 'allowRecurringInvoices', 'allowMultiCurrency', 'allowCustomBranding', 'allowBankReconciliation', 'allowCustomTaxRules', 'allowDirectSupportChat', 'allowExportPdf', 'allowApiWrites', 'allowEmbed'];
 const TAX_CATEGORIES = ['vat', 'ecal', 'stt', 'levy', 'custom'];
 const FEE_CATEGORIES = ['service', 'handling', 'processing', 'delivery', 'setup', 'custom'];
 const MAX_CHARGES = 30;
@@ -173,6 +173,7 @@ export function planHighlights(plan: PlanFeatureConfig): string[] {
   if (f.allowMultiCurrency) list.push('Invoices in FJD, AUD, USD and NZD');
   if (f.allowBankReconciliation) list.push('Bank statement import and reconciliation');
   if (f.allowExportPdf) list.push('PDF export');
+  if (f.allowEmbed) list.push('Booking page on your own website');
   const calls = l.maxApiCallsPerMonth;
   list.push(calls === 0 ? 'No assistant (MCP) or API access'
     : f.allowApiWrites ? (calls < 0 ? 'Assistant (MCP) and API access, with drafts' : `Assistant (MCP) and API access, with drafts, up to ${calls} calls a month`)

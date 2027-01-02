@@ -712,6 +712,21 @@ export default function AdminPanelView({ onClose, crmData, onUpdateCrmData, onIm
                       </button>
                     </div>
 
+                    {/* Toggle: booking page shown inside the business's own website */}
+                    <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold text-slate-200 block">Embed booking page on their website</span>
+                        <span className="text-[9px] text-slate-500">Off means the booking page can't be shown inside another website. Pages claimed before 10 Jan 2027 keep their existing embeds. Applies only once paid plans are on.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePlanFeature(selectedPlanTab, 'allowEmbed')}
+                        className={`transition-colors p-1 ${currentPlanConfig.features.allowEmbed ? 'text-emerald-400' : 'text-slate-600'}`}
+                      >
+                        {currentPlanConfig.features.allowEmbed ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
+                      </button>
+                    </div>
+
                   </div>
                 </div>
 

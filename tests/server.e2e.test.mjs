@@ -244,7 +244,7 @@ const waitHook = async (match, ms = 5000) => {
 
 // --- start the real server against the emulators ---
 try { await fetch(`${API}/api/health`); console.error('Port 3300 is already in use; stop that process and rerun.'); process.exit(1); } catch {}
-const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_MARKETING_LIMIT: '2000', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', EMBED_POLICY_TTL_MS: '0', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_MARKETING_LIMIT: '2000', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 
@@ -568,9 +568,10 @@ try {
       assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000', path);
       assert.equal(r.headers.get('x-content-type-options'), 'nosniff', path);
     }
+    // A booking page is framed only when its owner's plan and settings allow it (see the embedding check); an unknown address never is.
     const book = await fetch(`${API}/book/some-studio?embed=1`);
-    assert.equal(book.headers.get('x-frame-options'), null, 'the booking page must stay embeddable');
-    assert.equal(book.headers.get('content-security-policy'), 'frame-ancestors *');
+    assert.equal(book.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(book.headers.get('content-security-policy'), "frame-ancestors 'self'");
     assert.equal((await fetch(`${API}/book/some-studio/extra`)).headers.get('x-frame-options'), 'SAMEORIGIN', 'only /book/<slug> itself');
   });
   await check('OAuth endpoints do not change CORS for the rest of the site', async () => {
@@ -3739,6 +3740,51 @@ try {
     assert.equal((await me(uKey)).status, 200);
     // Put the platform back as it was.
     assert.equal((await fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify(cfgNow) })).status, 200);
+  });
+  await check('Embedding a booking page in another website is a paid feature: older pages keep theirs, new ones need a plan and a list of websites', async () => {
+    const cfg0 = (await j(await fetch(`${API}/api/public/platform-config`))).body.config;
+    const setBilling = enabled => fetch(`${API}/api/admin/platform-config`, { method: 'PUT', headers: auth(A), body: JSON.stringify({ ...cfg0, billing: { ...cfg0.billing, enabled } }) });
+    const csp = async slug => { const r = await fetch(`${API}/book/${slug}`); return { csp: r.headers.get('content-security-policy'), xfo: r.headers.get('x-frame-options') }; };
+    const claim = (slug, createdAt) => put(`booking_slugs/${slug}`, { uid: C.uid, businessId: 'cb1', createdAt });
+    const page = (slug, extra = {}) => withPage({ enabled: true, slug, ...extra });
+    // A page nobody may frame until its owner says so; the app itself is never framed
+    assert.equal((await csp('no-such-page')).csp, "frame-ancestors 'self'");
+    assert.equal((await fetch(`${API}/`)).headers.get('content-security-policy'), "frame-ancestors 'self'");
+    try {
+      // Free plan, paid plans on
+      assert.equal((await setBilling(true)).status, 200);
+      await claim('embed-old', '2026-12-01T00:00:00.000Z'); await page('embed-old');
+      assert.deepEqual(await csp('embed-old'), { csp: 'frame-ancestors *', xfo: null }, 'an older page keeps its embeds on Free');
+      await claim('embed-new', '2027-03-01T00:00:00.000Z'); await page('embed-new');
+      assert.deepEqual(await csp('embed-new'), { csp: "frame-ancestors 'self'", xfo: 'SAMEORIGIN' }, 'a new page is blocked on Free');
+      const st = await j(await fetch(`${API}/api/booking-page/embed?businessId=cb1`, { headers: auth(C) }));
+      assert.equal(st.status, 200); assert.equal(st.body.allowed, false); assert.match(st.body.problem, /not part of the Free/);
+      assert.equal((await fetch(`${API}/api/booking-page/embed?businessId=cb1`)).status, 401);
+      assert.equal((await fetch(`${API}/api/booking-page/embed?businessId=bb1`, { headers: auth(C) })).status, 404, "someone else's business");
+      // A booking sent from inside a website is refused for a blocked page, but the page itself still takes bookings
+      const tok = (await j(await fetch(`${BOOK}/embed-new`))).body.formToken;
+      assert.equal((await fetch(`${BOOK}/embed-new/request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...pageBody({ formToken: tok }), embed: true, hostUrl: 'https://shop.example.com/' }) })).status, 403);
+      // Paid plan: nothing until websites are listed, then exactly those
+      await put(`subscriptions/${C.uid}`, { uid: C.uid, plan: 'pro', status: 'active', method: 'admin', paidUntil: '' });
+      assert.equal((await csp('embed-new')).csp, "frame-ancestors 'self'", 'paid but no website chosen: not shown anywhere');
+      await page('embed-new', { embedSites: ['https://shop.example.com', 'http://insecure.example.com', 'https://x.example.com;frame-ancestors *'] });
+      assert.deepEqual(await csp('embed-new'), { csp: "frame-ancestors 'self' https://shop.example.com", xfo: null });
+      const paid = await j(await fetch(`${API}/api/booking-page/embed?businessId=cb1`, { headers: auth(C) }));
+      assert.ok(paid.body.allowed && paid.body.paid && paid.body.problem === null);
+      assert.deepEqual(paid.body.sites, ['https://shop.example.com'], 'a typed directive and a plain http site are dropped');
+      // An older page whose owner chose websites gets just those, even when downgraded
+      await put(`subscriptions/${C.uid}`, { uid: C.uid, plan: 'free', status: 'active', method: 'admin', paidUntil: '' });
+      await page('embed-old', { embedSites: ['https://only.example.com'] });
+      assert.equal((await csp('embed-old')).csp, "frame-ancestors 'self' https://only.example.com");
+      // Paid plans off: a new page still needs its websites listed
+      assert.equal((await setBilling(false)).status, 200);
+      await page('embed-new');
+      assert.equal((await csp('embed-new')).csp, "frame-ancestors 'self'");
+    } finally {
+      await setBilling(false);
+      await put(`subscriptions/${C.uid}`, { uid: C.uid, plan: 'free', status: 'active', method: 'admin', paidUntil: '' });
+      await withPage({ enabled: true, slug: 'carol-photo' });
+    }
   });
 } finally {
   // Kill the whole process group (npx -> tsx -> node), not just npx.
