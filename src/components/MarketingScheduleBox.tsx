@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import TypedDateInput from './TypedDateInput';
 import { CalendarClock, ExternalLink, Pause, Play, Send, X } from 'lucide-react';
 import type { DraftPost, PlannedPost } from '@marketing-core/marketingBrain';
@@ -6,6 +6,7 @@ import { POSTABLE, fijiParts, type ScheduledPost } from '../lib/marketingSchedul
 import { trackAction } from '../lib/analytics';
 import { socialCall } from './MarketingPosting';
 import { appConfirm } from '../lib/appConfirm';
+import type { ImageRecord } from '@marketing-core/marketingImages';
 
 // The schedule for one approved post (Marketing Brain stage 3): a Fiji date and time, an optional picture
 // address, and the controls to pause, cancel or post it now. Only Facebook posts can be sent from Frilensa.
@@ -27,8 +28,16 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
   const [date, setDate] = useState(item ? fijiParts(new Date(item.scheduledFor)).date : planned.date);
   const [time, setTime] = useState(item ? fijiParts(new Date(item.scheduledFor)).time : '12:00');
   const [image, setImage] = useState(item?.imageUrl || '');
+  const [pictureId, setPictureId] = useState(item?.pictureId || '');
+  const [pictures, setPictures] = useState<ImageRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const eligible = POSTABLE.includes(planned.channel) && draft.status === 'approved';
+  // Approved pictures made for this post (Pictures section of the campaign).
+  useEffect(() => {
+    if (!eligible) return;
+    socialCall<{ images: ImageRecord[] }>(`/campaigns/${encodeURIComponent(slug)}/images`).then(r => setPictures(r.images.filter(i => i.n === planned.n && i.status === 'approved'))).catch(() => undefined);
+  }, [slug, planned.n, eligible]);
   if (!POSTABLE.includes(planned.channel) || draft.status !== 'approved') return null;
 
   const base = `/campaigns/${encodeURIComponent(slug)}/schedule/${planned.n}`;
@@ -36,7 +45,7 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
     setBusy(true); setProblem(null);
     try { onItem((await fn()).item); if (done) showToast(done); } catch (e: any) { setProblem(e.message); } finally { setBusy(false); }
   };
-  const schedule = () => run(() => socialCall(base, { method: 'PUT', body: JSON.stringify({ date, time, imageUrl: image }) }), 'Scheduled.').then(() => trackAction('marketing_post_scheduled'));
+  const schedule = () => run(() => socialCall(base, { method: 'PUT', body: JSON.stringify({ date, time, ...(pictureId ? { pictureId } : { imageUrl: image }) }) }), 'Scheduled.').then(() => trackAction('marketing_post_scheduled'));
   const action = (a: string, body: object = {}) => run(() => socialCall(`${base}/${a}`, { method: 'POST', body: JSON.stringify(body) }));
   const postNow = async () => { if ((await appConfirm('Post this to the Facebook Page right now?'))) action('post-now', { confirm: true }).then(() => trackAction('marketing_post_now')); };
   const status = item ? LABEL[item.status] : null;
@@ -53,7 +62,15 @@ export default function ScheduleBox({ slug, draft, planned, item, postingOn, onI
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-[10px] text-slate-400">Date (Fiji)<TypedDateInput aria-label={`Post ${planned.n} date`} className={`${input} block`} value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="text-[10px] text-slate-400">Time<input aria-label={`Post ${planned.n} time`} type="time" className={`${input} block`} value={time} onChange={e => setTime(e.target.value)} /></label>
-          <label className="text-[10px] text-slate-400 flex-1 min-w-[10rem]">Picture address (optional, https)<input aria-label={`Post ${planned.n} picture`} className={`${input} block w-full`} value={image} onChange={e => setImage(e.target.value)} placeholder="https://…" /></label>
+          {(pictures.length > 0 || pictureId) && (
+            <label className="text-[10px] text-slate-400">Picture from Frilensa
+              <select aria-label={`Post ${planned.n} Frilensa picture`} className={`${input} block`} value={pictureId} onChange={e => { setPictureId(e.target.value); if (e.target.value) setImage(''); }}>
+                <option value="">None</option>
+                {pictureId && !pictures.some(p => p.id === pictureId) && <option value={pictureId}>Chosen picture</option>}
+                {pictures.map((p, i) => <option key={p.id} value={p.id}>Approved picture {i + 1} ({p.aspect})</option>)}
+              </select></label>
+          )}
+          {!pictureId && <label className="text-[10px] text-slate-400 flex-1 min-w-[10rem]">Picture address (optional, https)<input aria-label={`Post ${planned.n} picture`} className={`${input} block w-full`} value={image} onChange={e => setImage(e.target.value)} placeholder="https://…" /></label>}
         </div>
       )}
       {!locked && (

@@ -231,11 +231,24 @@ const fakePaypal = http.createServer((req, res) => {
 const FB_TOKEN = 'EAAgoodPageTokenGoodGoodGood123';
 const fbHits = []; let fbN = 0;
 const fakeFacebook = http.createServer((req, res) => {
-  let body = ''; req.on('data', d => body += d); req.on('end', () => {
+  const chunks = []; req.on('data', d => chunks.push(d)); req.on('end', () => {
+    const raw = Buffer.concat(chunks); let body = raw.toString('latin1');
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
     if (req.headers.authorization !== `Bearer ${FB_TOKEN}`) return send(400, { error: { code: 190, message: 'Invalid OAuth access token.' } });
-    const form = Object.fromEntries(new URLSearchParams(body));
-    fbHits.push({ method: req.method, url: req.url, form });
+    let form = {}, multipart = null;
+    const boundary = /multipart\/form-data; boundary=(.+)$/.exec(req.headers['content-type'] || '')?.[1];
+    if (boundary) {
+      // A picture upload: the text fields, and the file part's name, type and exact bytes
+      multipart = { fields: {} };
+      for (const part of body.split(`--${boundary}`).slice(1, -1)) {
+        const [head, ...rest] = part.replace(/^\r\n/, '').split('\r\n\r\n'); const content = rest.join('\r\n\r\n').replace(/\r\n$/, '');
+        const name = /name="([^"]+)"/.exec(head)?.[1];
+        if (/filename="/.test(head)) multipart.file = { name: /filename="([^"]*)"/.exec(head)[1], type: /Content-Type: (\S+)/i.exec(head)?.[1], bytes: Buffer.from(content, 'latin1') };
+        else multipart.fields[name] = Buffer.from(content, 'latin1').toString('utf8');
+      }
+      form = multipart.fields;
+    } else form = Object.fromEntries(new URLSearchParams(raw.toString('utf8')));
+    fbHits.push({ method: req.method, url: req.url, form, multipart });
     if (req.method === 'GET') return send(200, { id: '123456789', name: 'Frilensa Test Page' });
     if ((form.message || form.caption || '').includes('FAIL400')) return send(400, { error: { code: 100, message: 'Invalid parameter' } });
     send(200, req.url.endsWith('/photos') ? { id: `photo${++fbN}`, post_id: `123456789_${fbN}` } : { id: `123456789_${++fbN}` });
@@ -1987,6 +2000,55 @@ try {
     assert.equal((await mk(A, `/images/${img.id}`, 'DELETE')).status, 200); assert.equal((await mk(A, `/images/${img.id}/file`)).status, 404);
     assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
     assert.deepEqual((await j(await mk(A, `/campaigns/${slug}/images`))).body.images, []); assert.equal((await mk(A, `/images/${more[2]}/file`)).status, 404);
+  });
+  await check('Marketing pictures on posts: only this post\'s approved picture goes up, as a file, and only while it is exactly as approved', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const runJob = async () => (await j(await fetch(`${API}/api/jobs/marketing`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }))).body;
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: true } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+    assert.equal((await mk(A, '/social/facebook', 'PUT', { pageId: '123456789', token: FB_TOKEN })).status, 200);
+    await mk(A, '/social/posting', 'PUT', { enabled: true, dailyCap: 20 });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'Picture post', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-07-05', weeks: 1 } }));
+    assert.equal(made.status, 201); const slug = made.body.campaign.slug;
+    await mk(A, `/campaigns/${slug}/drafts`, 'POST', {});
+    const [n1, n2, n3] = made.body.campaign.posts.filter(p => p.channel === 'facebook').map(p => p.n);
+    for (const n of [n1, n2, n3]) assert.equal((await mk(A, `/campaigns/${slug}/drafts/${n}`, 'PATCH', { status: 'approved', checked: true })).status, 200);
+    const at = (n, over = {}) => mk(A, `/campaigns/${slug}/schedule/${n}`, 'PUT', { date: '2027-07-10', time: '09:30', ...over });
+    const pic = async n => (await j(await mk(A, `/campaigns/${slug}/posts/${n}/images`, 'POST', {}))).body.image;
+    const decide = async (id, status) => { await new Promise(r => setTimeout(r, 15)); return (await j(await mk(A, `/images/${id}`, 'PATCH', { status }))).body.image; };
+    const [p1, p2, p3] = [await pic(n1), await pic(n2), await pic(n3)];
+    // Refused: not approved yet, another post's picture, an unknown one, and a picture together with an address
+    assert.match((await j(await at(n1, { pictureId: p1.id }))).body.error, /Approve the picture/);
+    await decide(p1.id, 'approved'); await decide(p2.id, 'approved'); await decide(p3.id, 'approved');
+    assert.match((await j(await at(n1, { pictureId: p2.id }))).body.error, /isn't one of this post's pictures/);
+    assert.match((await j(await at(n1, { pictureId: 'img_0000000000000000' }))).body.error, /isn't one of this post's pictures/);
+    assert.match((await j(await at(n1, { pictureId: 'nonsense' }))).body.error, /isn't one of this post's pictures/);
+    assert.match((await j(await at(n1, { pictureId: p1.id, imageUrl: 'https://cdn.example.com/p.png' }))).body.error, /not both/);
+    // Scheduled with its own approved picture
+    const s1 = (await j(await at(n1, { pictureId: p1.id }))).body.item; assert.equal(s1.pictureId, p1.id); assert.equal(s1.imageUrl, undefined);
+    const s2 = (await j(await at(n2, { pictureId: p2.id }))).body.item; const s3 = (await j(await at(n3, { pictureId: p3.id }))).body.item;
+    assert.ok(s2.pictureDecidedAt && s3.pictureDecidedAt);
+    // It changes after scheduling: one is marked not used, one is approved again (a new decision)
+    await decide(p2.id, 'rejected'); await decide(p3.id, 'draft'); await decide(p3.id, 'approved');
+    const aged = async n => { const id = `${slug}__${n}`; const row = await get(`marketing_schedule/${id}`); await put(`marketing_schedule/${id}`, { ...row, scheduledFor: new Date(Date.now() - 600_000).toISOString() }); };
+    for (const n of [n1, n2, n3]) await aged(n);
+    fbHits.length = 0;
+    const run = await runJob(); assert.equal(run.posted, 1); assert.equal(run.held, 2);
+    const posts = fbHits.filter(h => h.method === 'POST'); assert.equal(posts.length, 1, 'a changed picture went out');
+    // The one that went out is the picture file itself, with the caption, not an address
+    const up = posts[0]; assert.equal(up.url, '/123456789/photos'); assert.ok(up.multipart.file, 'no file was sent');
+    assert.equal(up.multipart.file.type, 'image/png'); assert.equal(up.multipart.file.bytes.toString('base64'), TINY_PNG);
+    assert.match(up.form.caption, new RegExp(`utm_campaign=${slug}`)); assert.equal(up.form.published, 'true'); assert.equal(up.form.url, undefined);
+    const list = (await j(await mk(A, `/campaigns/${slug}/schedule`))).body.items; const by = n => list.find(i => i.n === n);
+    assert.equal(by(n1).status, 'posted');
+    assert.equal(by(n2).status, 'held'); assert.match(by(n2).heldReason, /picture is no longer approved/);
+    assert.equal(by(n3).status, 'held'); assert.match(by(n3).heldReason, /picture was changed after it was scheduled/);
+    // A deleted picture holds the post too
+    const p4 = await pic(n2); await decide(p4.id, 'approved'); assert.equal((await at(n2, { pictureId: p4.id })).status, 200);
+    await mk(A, `/images/${p4.id}`, 'DELETE'); await aged(n2); fbHits.length = 0;
+    assert.equal((await runJob()).held, 1); assert.equal(fbHits.length, 0); assert.match((await j(await mk(A, `/campaigns/${slug}/schedule`))).body.items.find(i => i.n === n2).heldReason, /picture was deleted/);
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: false } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+    await mk(A, '/social/posting', 'PUT', { enabled: false, dailyCap: 3 }); await mk(A, '/social/facebook', 'DELETE');
   });
   await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
     const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });

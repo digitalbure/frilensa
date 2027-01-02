@@ -55,6 +55,18 @@ export async function makePicture(prompt: string, aspect: string, fail: Deps["fa
   return { buf, mime, model };
 }
 
+/** A picture's record, or undefined. */
+export async function readPicture(id: string): Promise<ImageRecord | undefined> {
+  if (!IMAGE_ID.test(id)) return undefined;
+  const snap = await getAdminDb().collection(IMAGES).doc(id).get();
+  return snap.exists ? snap.data() as ImageRecord : undefined;
+}
+
+/** A picture's bytes from the files bucket. */
+export async function readPictureFile(rec: ImageRecord): Promise<Buffer> {
+  return (await fileBucket().file(pathFor(rec.id, rec.mime)).download())[0];
+}
+
 export function imageRoutes(router: Router, { wrap, fail, loadSaved, limit }: Deps) {
   const col = () => getAdminDb().collection(IMAGES);
   const forCampaign = async (slug: string) => (await col().where("slug", "==", slug).get()).docs.map(d => d.data() as ImageRecord).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

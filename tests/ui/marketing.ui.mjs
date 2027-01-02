@@ -30,6 +30,7 @@ const check = async (name, fn) => {
     if (path === '/kit') return json({ kit: { ...kit, assets: state.assets.filter(a => a.public).map(a => ({ role: a.role, variant: a.variant, format: a.format, url: a.url })) } });
     if (path === '/campaigns') return json({ campaigns: state.campaigns });
     if (path === '/folders') return json({ folders: state.folders });
+    if (path === '/campaigns/pic-1/schedule/1' && req.method() === 'PUT') { state.scheduled = JSON.parse(req.postData()); return json({ item: { id: 'pic-1__1', slug: 'pic-1', n: 1, status: 'scheduled', scheduledFor: '2027-06-10T21:30:00.000Z', attempts: 0, ...(state.scheduled.pictureId ? { pictureId: state.scheduled.pictureId } : {}) } }); }
     if (path === '/campaigns/pic-1/images') return json({ images: state.pics, storage: true });
     const mkpic = path.match(/^\/campaigns\/pic-1\/posts\/(\d+)\/images$/);
     if (mkpic) {
@@ -156,6 +157,21 @@ await check('Pictures: make one for a post, approve it, mark another not used, d
   state.picFail = true;
   await page.getByRole('button', { name: 'Make a picture for post 2' }).click();
   await page.getByRole('alert').waitFor(); assert.match(await page.getByRole('alert').innerText(), /Turn one on in Marketing/);
+});
+
+await check('Scheduling: choose one of the approved pictures, or type an address, not both', async (page, state) => {
+  const mkp = (id, n, status) => ({ id, slug: 'pic-1', n, status, provider: 'google', model: 'm', aspect: '4:5', mime: 'image/png', bytes: 70, prompt: 'p', createdAt: '2027-01-10T00:00:00Z' });
+  state.pics = [mkp('img_00000000000000aa', 1, 'approved'), mkp('img_00000000000000bb', 1, 'draft'), mkp('img_00000000000000cc', 2, 'approved')];
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-schedule');
+  const pick = page.getByLabel('Post 1 Frilensa picture');
+  await pick.waitFor();
+  assert.deepEqual(await pick.locator('option').allInnerTexts(), ['None', 'Approved picture 1 (4:5)'], 'only this post\'s approved pictures are offered');
+  await page.getByLabel('Post 1 picture').fill('https://cdn.example.com/a.png');
+  await pick.selectOption('img_00000000000000aa');
+  assert.equal(await page.getByLabel('Post 1 picture').count(), 0, 'the address box goes away once a picture is chosen');
+  await page.getByRole('button', { name: /^Schedule/ }).click();
+  await until(() => state.scheduled);
+  assert.equal(state.scheduled.pictureId, 'img_00000000000000aa'); assert.equal(state.scheduled.imageUrl, undefined);
 });
 
 await check('Assets: every slot is there, a file uploads, and the kit picks it up', async (page, state) => {

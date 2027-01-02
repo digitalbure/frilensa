@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
+import { attachProblem, pictureChangedProblem, ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
 
 // Ratios: known ones pass, others go to the nearest, junk is square
 for (const a of ASPECTS) assert.equal(aspectFor(a), a);
@@ -26,4 +26,12 @@ assert.equal(imageLimitProblem([...Array(MAX_IMAGES_PER_POST).fill(mk('draft')).
 assert.equal(canDecide('draft', 'approved'), true); assert.equal(canDecide('approved', 'approved'), false); assert.equal(canDecide('rejected', 'draft'), true);
 
 assert.ok(IMAGE_ID.test('img_0123456789abcdef')); assert.ok(!IMAGE_ID.test('img_../../x'));
+// Putting a picture on a scheduled post: its own post, approved; and still as approved when it goes out
+const rec = (o: any = {}) => ({ slug: 's', n: 2, status: 'approved', decidedAt: 't1', ...o });
+assert.equal(attachProblem(rec(), 's', 2), null);
+assert.match(attachProblem(rec({ n: 3 }), 's', 2) || '', /isn't one of this post's/); assert.match(attachProblem(rec({ slug: 'x' }), 's', 2) || '', /isn't one of/); assert.match(attachProblem(undefined, 's', 2) || '', /isn't one of/);
+assert.match(attachProblem(rec({ status: 'draft' }), 's', 2) || '', /Approve the picture/); assert.match(attachProblem(rec({ status: 'rejected' }), 's', 2) || '', /Approve the picture/);
+assert.equal(pictureChangedProblem(rec(), 't1'), null);
+assert.match(pictureChangedProblem(undefined, 't1') || '', /deleted/); assert.match(pictureChangedProblem(rec({ status: 'rejected' }), 't1') || '', /no longer approved/);
+assert.match(pictureChangedProblem(rec({ decidedAt: 't2' }), 't1') || '', /changed after/);
 console.log('marketing images ok');

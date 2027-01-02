@@ -20,6 +20,10 @@ export interface ScheduledPost {
   message: string;
   link: string;
   imageUrl?: string;
+  /** An approved picture made in Frilensa (marketing_images), sent as a file. Exclusive with imageUrl. */
+  pictureId?: string;
+  /** The picture's approval time when it was scheduled; approving it again or changing it holds the post. */
+  pictureDecidedAt?: string;
   /** The draft's updatedAt when it was scheduled; a later edit or re-approval holds the post. */
   draftUpdatedAt: string;
   scheduledFor: string;
@@ -133,8 +137,10 @@ export function afterFailure(item: Pick<ScheduledPost, 'attempts'>, f: SendFailu
 }
 
 /** The Facebook Graph API request for a post: text with a link, or a picture with a caption. */
-export function facebookRequest(pageId: string, item: Pick<ScheduledPost, 'message' | 'link' | 'imageUrl'>) {
+export function facebookRequest(pageId: string, item: Pick<ScheduledPost, 'message' | 'link' | 'imageUrl' | 'pictureId'>): { path: string; params: Record<string, string>; file?: true } {
   const id = encodeURIComponent(pageId);
+  // A picture made in Frilensa goes up as a file with its caption; the server adds the file.
+  if (item.pictureId) return { path: `/${id}/photos`, params: { caption: [item.message, item.link].filter(Boolean).join('\n\n'), published: 'true' }, file: true };
   if (item.imageUrl) {
     return { path: `/${id}/photos`, params: { url: item.imageUrl, caption: [item.message, item.link].filter(Boolean).join('\n\n'), published: 'true' } };
   }
