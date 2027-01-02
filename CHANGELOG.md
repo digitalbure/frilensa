@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.102.0] - 2027-01-06
+
+### Added
+- Marketing → Campaigns can now be organised: folders (with sub-folders), a working status (idea, planned, in progress, live, done), tags, search and filters by folder, status, channel and tag.
+- Archiving campaigns. An archived campaign moves to the Archive, can be restored at any time, and can't be archived while a post is still scheduled.
+- "Use as template" makes a new campaign from an earlier plan with a new start date.
+- Bulk changes on up to 50 campaigns at once: move to a folder, set the status, add a tag, archive or restore.
+
 ## [4.101.0] - 2027-01-05
 
 ### Added

@@ -22,12 +22,25 @@ const kit = {
 
 const check = async (name, fn) => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 1200 }, acceptDownloads: true });
-  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null };
+  const mkc = (slug, name, extra = {}) => ({ slug, createdAt: `2027-01-0${slug.length}`, createdBy: 'a', brief: { name, goal: 'signups', audienceId: 'x', channels: ['facebook'], startDate: '2027-01-11', weeks: 2 }, signups: { total: 0, byChannel: {} }, ...extra });
+  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null, calls: [], folders: [{ id: 'f1', name: 'Launch', createdAt: '2027-01-01' }], campaigns: [mkc('kava-1', 'Kava Bill', { tags: ['kava'] }), mkc('sign-22', 'Sign-up push'), mkc('old-333', 'Old idea', { archivedAt: '2027-01-05' })] };
   await ctx.route('**/api/admin/marketing/**', async route => {
     const req = route.request(); const url = new URL(req.url()); const path = url.pathname.replace('/api/admin/marketing', '');
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (path === '/kit') return json({ kit: { ...kit, assets: state.assets.filter(a => a.public).map(a => ({ role: a.role, variant: a.variant, format: a.format, url: a.url })) } });
-    if (path === '/campaigns') return json({ campaigns: [] });
+    if (path === '/campaigns') return json({ campaigns: state.campaigns });
+    if (path === '/folders') return json({ folders: state.folders });
+    const org = path.match(/^\/campaigns\/([^/]+)\/(organise|archive|unarchive)$/);
+    if (org) {
+      const c = state.campaigns.find(x => x.slug === org[1]); const body = req.postData() ? JSON.parse(req.postData()) : {}; state.calls.push([org[2], org[1], body]);
+      if (org[2] === 'organise') Object.assign(c, body); if (org[2] === 'archive') c.archivedAt = '2027-01-09'; if (org[2] === 'unarchive') delete c.archivedAt;
+      return json({ ok: true });
+    }
+    if (path === '/campaigns/bulk') {
+      const body = JSON.parse(req.postData()); state.calls.push(['bulk', body]);
+      for (const slug of body.slugs) { const c = state.campaigns.find(x => x.slug === slug); if (body.action === 'archive') c.archivedAt = '2027-01-09'; if (body.action === 'status') c.status = body.status; if (body.action === 'move') c.folderId = body.folderId; }
+      return json({ done: body.slugs, skipped: [] });
+    }
     if (path === '/assets' && req.method() === 'GET') return json({ assets: state.assets, storage: true });
     const put = path.match(/^\/assets\/([^/]+)\/([^/]+)\/([^/]+)$/);
     if (put && req.method() === 'PUT') {
@@ -57,6 +70,34 @@ const open = async page => {
   await page.getByRole('button', { name: 'Brand kit' }).click();
 };
 const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) : null;
+
+await check('Campaigns: folders, search, status, archive and bulk changes', async (page, state) => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-brand');
+  const list = page.getByTestId('marketing-campaigns'); await list.waitFor();
+  await page.getByTestId('campaign-kava-1').waitFor();
+  assert.equal(await page.getByTestId('campaign-old-333').count(), 0, 'archived campaigns stay out of the main list');
+  await page.getByRole('button', { name: /^Archive \d+$/ }).click();
+  await page.getByTestId('campaign-old-333').waitFor();
+  assert.equal(await page.getByTestId('campaign-kava-1').count(), 0);
+  await page.getByRole('button', { name: /^Archive \d+$/ }).click();
+  await page.getByLabel('Search campaigns').fill('kava');
+  await page.getByTestId('campaign-kava-1').waitFor(); assert.equal(await page.getByTestId('campaign-sign-22').count(), 0, 'search filters');
+  await page.getByLabel('Search campaigns').fill('');
+  await page.getByLabel('Status of Sign-up push').selectOption('live');
+  await until(() => state.calls.some(c => c[0] === 'organise' && c[1] === 'sign-22' && c[2].status === 'live'));
+  await page.getByLabel('Folder of Sign-up push').selectOption('f1');
+  await until(() => state.campaigns.find(c => c.slug === 'sign-22').folderId === 'f1');
+  await page.getByRole('button', { name: /^Launch/ }).click();
+  await page.getByTestId('campaign-sign-22').waitFor(); assert.equal(await page.getByTestId('campaign-kava-1').count(), 0, 'the folder shows only its own');
+  await page.getByRole('button', { name: /^All campaigns/ }).click();
+  await page.getByLabel('Choose Kava Bill').check(); await page.getByLabel('Choose Sign-up push').check();
+  await page.getByTestId('bulk-bar').waitFor(); assert.match(await page.getByTestId('bulk-bar').innerText(), /2 chosen/);
+  await page.getByLabel('Set status').selectOption('done');
+  await until(() => state.calls.some(c => c[0] === 'bulk' && c[1].action === 'status' && c[1].slugs.length === 2));
+  await page.getByLabel('Archive Kava Bill').click();
+  await until(() => state.campaigns.find(c => c.slug === 'kava-1').archivedAt);
+  await page.getByTestId('campaign-sign-22').waitFor(); await page.waitForFunction(() => !document.querySelector('[data-testid="campaign-kava-1"]'));
+});
 
 await check('Assets: every slot is there, a file uploads, and the kit picks it up', async (page, state) => {
   await open(page);

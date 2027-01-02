@@ -1773,6 +1773,64 @@ try {
     assert.equal((await j(await mk(A, '/social/facebook', 'DELETE'))).body.facebook, null);
     assert.equal(((await get('platform/marketing_social')).facebook || null), null);
   });
+  await check('Marketing organiser: folders, status, tags, archive, duplicate and bulk changes (admin only, plans untouched)', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await mk(B, '/folders')).status, 403, 'a non-admin read the folders');
+    assert.equal((await mk(B, '/folders', 'POST', { name: 'X' })).status, 403);
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const aud = kit.profile.audiences[0].id;
+    const make = async (name, startDate) => (await j(await mk(A, '/campaigns', 'POST', { brief: { name, goal: 'signups', audienceId: aud, channels: ['facebook'], startDate, weeks: 2 } }))).body.campaign.slug;
+    const s1 = await make('Organise one', '2027-03-01'), s2 = await make('Organise two', '2027-03-08');
+    // Folders: names, nesting, clashes
+    assert.equal((await mk(A, '/folders', 'POST', { name: '  ' })).status, 400);
+    const f1 = (await j(await mk(A, '/folders', 'POST', { name: 'Launch' }))).body.folder; assert.ok(f1.id);
+    assert.equal((await mk(A, '/folders', 'POST', { name: 'launch' })).status, 400, 'same name twice');
+    const f2 = (await j(await mk(A, '/folders', 'POST', { name: 'Facebook', parentId: f1.id }))).body.folder;
+    assert.equal((await mk(A, '/folders', 'POST', { name: 'Too deep', parentId: f2.id })).status, 400, 'folders go one level deep');
+    assert.equal((await mk(A, `/folders/${f1.id}`, 'DELETE')).status, 409, 'a folder holding folders is kept');
+    // Organise one campaign
+    assert.equal((await mk(A, `/campaigns/${s1}/organise`, 'PATCH', { folderId: 'nope' })).status, 400);
+    assert.equal((await mk(A, `/campaigns/${s1}/organise`, 'PATCH', { status: 'finished' })).status, 400);
+    assert.equal((await mk(A, `/campaigns/${s1}/organise`, 'PATCH', {})).status, 400);
+    assert.equal((await mk(A, `/campaigns/${s1}/organise`, 'PATCH', { folderId: f2.id, status: 'in_progress', tags: 'Kava, VAT' })).status, 200);
+    const row = (await j(await mk(A, '/campaigns'))).body.campaigns.find(c => c.slug === s1);
+    assert.deepEqual([row.folderId, row.status, row.tags], [f2.id, 'in_progress', ['kava', 'vat']]);
+    assert.equal(row.drafts, undefined, 'the list carries no draft copy');
+    // The plan itself is unchanged
+    const plan = (await j(await mk(A, `/campaigns/${s1}`))).body.campaign; assert.equal(plan.brief.name, 'Organise one'); assert.equal(plan.brief.startDate, '2027-03-01');
+    // Archive is refused while a post waits, allowed once it is cancelled, and is reversible
+    await put(`marketing_schedule/${s1}__1`, { slug: s1, n: 1, status: 'scheduled', scheduledFor: new Date(Date.now() + 86400000).toISOString() });
+    assert.equal((await mk(A, `/campaigns/${s1}/archive`, 'POST', {})).status, 409);
+    await put(`marketing_schedule/${s1}__1`, { slug: s1, n: 1, status: 'cancelled' });
+    assert.equal((await mk(A, `/campaigns/${s1}/archive`, 'POST', {})).status, 200);
+    assert.ok((await get(`marketing_campaigns/${s1}`)).archivedAt);
+    assert.equal((await mk(A, `/campaigns/${s1}/unarchive`, 'POST', {})).status, 200);
+    assert.equal((await get(`marketing_campaigns/${s1}`)).archivedAt ?? null, null);
+    // Duplicate: same plan, new name and start date, fresh copy, same folder; the same date twice is refused
+    const dup = await mk(A, `/campaigns/${s1}/duplicate`, 'POST', { startDate: '2027-06-07' });
+    assert.equal(dup.status, 201); const ds = (await dup.json()).slug;
+    const drow = await get(`marketing_campaigns/${ds}`);
+    assert.deepEqual([drow.brief.name, drow.brief.startDate, drow.folderId, drow.duplicatedFrom, drow.status], ['Organise one (copy)', '2027-06-07', f2.id, s1, 'planned']);
+    assert.equal(drow.drafts, undefined); assert.equal((await mk(A, `/campaigns/${s1}/duplicate`, 'POST', { startDate: '2027-06-07' })).status, 409);
+    assert.equal((await mk(A, `/campaigns/nope/duplicate`, 'POST', {})).status, 404);
+    assert.equal((await mk(B, `/campaigns/${s1}/archive`, 'POST', {})).status, 403);
+    // Bulk: each one reported, a bad one doesn't stop the rest
+    assert.equal((await mk(A, '/campaigns/bulk', 'POST', { slugs: [], action: 'archive' })).status, 400);
+    assert.equal((await mk(A, '/campaigns/bulk', 'POST', { slugs: Array.from({ length: 51 }, (_, i) => `s${i}`), action: 'archive' })).status, 400);
+    assert.equal((await mk(A, '/campaigns/bulk', 'POST', { slugs: [s1], action: 'delete' })).status, 400, 'bulk cannot delete');
+    const moved = (await j(await mk(A, '/campaigns/bulk', 'POST', { slugs: [s1, s2, 'missing'], action: 'move', folderId: f1.id }))).body;
+    assert.deepEqual(moved.done.sort(), [s1, s2].sort()); assert.equal(moved.skipped[0].slug, 'missing');
+    await put(`marketing_schedule/${s2}__1`, { slug: s2, n: 1, status: 'scheduled', scheduledFor: new Date(Date.now() + 86400000).toISOString() });
+    const arch = (await j(await mk(A, '/campaigns/bulk', 'POST', { slugs: [s1, s2], action: 'archive' }))).body;
+    assert.deepEqual(arch.done, [s1]); assert.match(arch.skipped[0].reason, /still scheduled/);
+    const tagged = (await j(await mk(A, '/campaigns/bulk', 'POST', { slugs: [s2], action: 'tag', tag: 'Spring Sale' }))).body; assert.deepEqual(tagged.done, [s2]);
+    assert.deepEqual((await get(`marketing_campaigns/${s2}`)).tags, ['spring-sale']);
+    // Deleting a folder unfiles its campaigns and keeps them
+    assert.equal((await mk(A, `/folders/${f2.id}`, 'DELETE')).status, 200);
+    assert.equal((await get(`marketing_campaigns/${ds}`)).folderId, null);
+    assert.ok(await get(`marketing_campaigns/${ds}`), 'deleting a folder deleted a campaign');
+    assert.equal((await mk(A, `/folders/${f2.id}`, 'PATCH', { name: 'Gone' })).status, 404);
+  });
   await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
     const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const mk = (path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });

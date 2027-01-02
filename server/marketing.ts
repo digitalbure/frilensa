@@ -17,6 +17,7 @@ import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
+import { organiseRoutes } from "./marketingOrganise";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
 import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "@marketing-core/marketingBrain";
@@ -99,6 +100,9 @@ export function createAdminMarketingRouter() {
   const router = express.Router();
   router.use(requireUser, requireAdmin, rateLimit({ name: "admin-marketing", max: Number(process.env.ADMIN_MARKETING_LIMIT) || 120, windowMs: 60_000 }));
 
+  // Folders, status, tags, archive, duplicate and bulk changes. Mounted first so /campaigns/bulk isn't read as a slug.
+  organiseRoutes(router, { wrap, fail: (status, message) => new MarketingError(status, message), loadKit: currentBrandKit });
+
   router.get("/kit", wrap(async (_req, res) => { res.json({ kit: await currentBrandKit() }); }));
 
   // The marketing skill, built now from the live kit, the playbook and the asset list (no user data in it).
@@ -161,8 +165,8 @@ export function createAdminMarketingRouter() {
   }));
 
   router.get("/campaigns", wrap(async (_req, res) => {
-    const snap = await getAdminDb().collection(CAMPAIGNS).orderBy("createdAt", "desc").limit(100).get();
-    const rows = snap.docs.map(d => d.data() as { slug: string; brief: CampaignBrief; createdAt: string; createdBy: string });
+    const snap = await getAdminDb().collection(CAMPAIGNS).orderBy("createdAt", "desc").limit(200).get();
+    const rows = snap.docs.map(d => { const { drafts, concepts, ...rest } = d.data() as any; return { ...rest, slug: rest.slug || d.id } as { slug: string; brief: CampaignBrief; createdAt: string; createdBy: string; folderId?: string | null; status?: string; tags?: string[]; archivedAt?: string | null }; });
     const results = await Promise.all(rows.map(r => signupsFor(r.slug, r.brief.channels || [])));
     res.json({ campaigns: rows.map((r, i) => ({ ...r, signups: results[i] })) });
   }));
