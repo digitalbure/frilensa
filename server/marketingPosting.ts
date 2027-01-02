@@ -3,6 +3,8 @@ import { getAdminDb } from "./security";
 import { decryptSecret, encryptSecret, secretsConfigured } from "./secrets";
 import { DEFAULT_DAILY_CAP, afterFailure, dueNow, facebookRequest, fijiDay, readFacebookReply, staleClaims, type ScheduledPost, type SendFailure } from "../src/lib/marketingSchedule";
 import type { DraftPost } from "@marketing-core/marketingBrain";
+import { pictureChangedProblem } from "@marketing-core/marketingImages";
+import { readPicture, readPictureFile } from "./marketingImages";
 
 // Marketing Brain stage 3: posts approved in Admin → Marketing are scheduled and sent to the business's own
 // Facebook Page. Admin-only, server-only. The Page access token is encrypted with PAYMENT_SECRETS_KEY and never
@@ -36,11 +38,20 @@ export function publicSocial(s: SocialSettings) {
   };
 }
 
-async function graph(path: string, token: string, init: { method: "GET" | "POST"; params?: Record<string, string> }) {
+async function graph(path: string, token: string, init: { method: "GET" | "POST"; params?: Record<string, string>; file?: { bytes: Buffer; mime: string } }) {
+  let body: string | FormData | undefined;
+  if (init.method === "POST") {
+    if (init.file) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(init.params || {})) form.append(k, v);
+      form.append("source", new Blob([new Uint8Array(init.file.bytes)], { type: init.file.mime }), `picture.${init.file.mime === "image/png" ? "png" : init.file.mime === "image/webp" ? "webp" : "jpg"}`);
+      body = form; // the content type (with its boundary) is set by fetch
+    } else body = new URLSearchParams(init.params || {}).toString();
+  }
   const r = await fetch(`${graphBase()}${path}`, {
     method: init.method,
-    headers: { Authorization: `Bearer ${token}`, ...(init.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
-    ...(init.method === "POST" ? { body: new URLSearchParams(init.params || {}).toString() } : {}),
+    headers: { Authorization: `Bearer ${token}`, ...(init.method === "POST" && !init.file ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+    ...(body !== undefined ? { body } : {}),
     signal: AbortSignal.timeout(25_000)
   });
   return { status: r.status, body: await r.json().catch(() => ({})) as any };
@@ -74,6 +85,10 @@ async function whyNotApproved(item: ScheduledPost): Promise<string | null> {
   const draft = ((snap.data() as any).drafts?.posts || []).find((d: DraftPost) => d.n === item.n);
   if (!draft || draft.status !== "approved") return "The post is no longer approved.";
   if (draft.updatedAt !== item.draftUpdatedAt) return "The post was changed after it was scheduled.";
+  if (item.pictureId) {
+    const problem = pictureChangedProblem(await readPicture(item.pictureId), item.pictureDecidedAt);
+    if (problem) return problem;
+  }
   return null;
 }
 
@@ -105,7 +120,14 @@ async function deliver(item: ScheduledPost, fb: NonNullable<SocialSettings["face
   let outcome: { id: string } | SendFailure;
   try {
     const req = facebookRequest(fb.pageId, item);
-    const r = await graph(req.path, decryptSecret(fb.token), { method: "POST", params: req.params });
+    let file: { bytes: Buffer; mime: string } | undefined;
+    if (req.file) {
+      const rec = await readPicture(item.pictureId!);
+      const bytes = rec && await readPictureFile(rec).catch(() => null);
+      if (!rec || !bytes) { await patch(item.id, { status: "held", heldReason: "The picture file is missing. Choose a picture and schedule it again." }); return "held"; }
+      file = { bytes, mime: rec.mime };
+    }
+    const r = await graph(req.path, decryptSecret(fb.token), { method: "POST", params: req.params, ...(file ? { file } : {}) });
     outcome = readFacebookReply(r.status, r.body);
   } catch {
     // A timeout can happen after Facebook has the post, so this is never retried automatically.

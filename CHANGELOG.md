@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.108.0] - 2027-01-12
+
+### Added
+- Scheduled Facebook posts can now carry one of their own approved pictures: when scheduling a post, choose from its approved pictures instead of typing a picture address. The picture goes up as the photo itself, and the post is held, with the reason shown, if the picture was marked not used, approved again or deleted after scheduling.
+
 ## [4.107.0] - 2027-01-11
 
 ### Added

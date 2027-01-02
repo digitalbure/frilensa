@@ -24,6 +24,7 @@ import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import BudgetsCard from '../../src/components/BudgetsCard';
 import WhoOwesCard from '../../src/components/WhoOwesCard';
 import AdminMarketingView from '../../src/components/AdminMarketingView';
+import ScheduleBox from '../../src/components/MarketingScheduleBox';
 import MarketingImages from '../../src/components/MarketingImages';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
@@ -125,6 +126,12 @@ if (scene === 'marketing-brand') {
 if (scene === 'marketing-images') {
   const post = (n: number, ratio: string) => ({ n, date: `2027-06-0${n}`, channel: 'facebook', format: { label: 'Feed image', ratio }, angle: `Idea ${n}`, angleBrief: '', feature: 'Invoices', visualPrompt: 'A calm feed image of a market stall owner.' });
   root.render(<MarketingImages campaign={{ slug: 'pic-1', posts: [post(1, '4:5'), post(2, '9:16')] } as any} showToast={m => { (window as any).__toast = m; }} />);
+}
+
+if (scene === 'marketing-schedule') {
+  const planned = { n: 1, date: '2027-06-01', channel: 'facebook', format: { label: 'Feed image', ratio: '4:5' }, angle: 'Idea', angleBrief: '', feature: 'Invoices', visualPrompt: '', link: 'https://frilensa.example/?utm=1' };
+  const draft = { n: 1, copy: 'Hello', hashtags: [], status: 'approved', updatedAt: '2027-01-01T00:00:00Z' };
+  root.render(<ScheduleBox slug="pic-1" draft={draft as any} planned={planned as any} postingOn onItem={i => { (window as any).__item = i; }} showToast={m => { (window as any).__toast = m; }} />);
 }
 
 if (scene === 'ledger-edit') {

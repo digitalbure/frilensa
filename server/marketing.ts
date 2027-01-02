@@ -18,7 +18,8 @@ import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { organiseRoutes } from "./marketingOrganise";
-import { imageRoutes, removeCampaignImages } from "./marketingImages";
+import { imageRoutes, readPicture, removeCampaignImages } from "./marketingImages";
+import { attachProblem } from "@marketing-core/marketingImages";
 import { AiRefused, audit, gate, overview, saveMarketingAi } from "./marketingAi";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
@@ -434,12 +435,20 @@ export function createAdminMarketingRouter() {
     if (problem) throw new MarketingError(400, problem);
     const imageUrl = cleanImageUrl(req.body?.imageUrl);
     if (imageUrl === null) throw new MarketingError(400, "The picture must be a public https address.");
+    // A picture made in Frilensa: it must be this post's own and approved, and it can't be combined with an address.
+    const pictureId = typeof req.body?.pictureId === "string" ? req.body.pictureId.trim() : "";
+    const picture = pictureId ? await readPicture(pictureId) : undefined;
+    if (pictureId) {
+      if (imageUrl) throw new MarketingError(400, "Use either a picture from Frilensa or a picture address, not both.");
+      const bad = attachProblem(picture, campaign.slug, n);
+      if (bad) throw new MarketingError(400, bad);
+    }
     const ref = getAdminDb().collection(SCHEDULE).doc(scheduleId(campaign.slug, n));
     const existing = (await ref.get()).data() as ScheduledPost | undefined;
     if (existing && (existing.status === "posting" || existing.status === "posted")) throw new MarketingError(409, existing.status === "posted" ? "This post has already been posted." : "This post is being sent right now.");
     const item: ScheduledPost = {
       id: ref.id, slug: campaign.slug, n, channel: planned!.channel, campaignName: campaign.brief.name,
-      message: facebookMessage(draft!), link: planned!.link, ...(imageUrl ? { imageUrl } : {}),
+      message: facebookMessage(draft!), link: planned!.link, ...(imageUrl ? { imageUrl } : {}), ...(picture ? { pictureId: picture.id, pictureDecidedAt: picture.decidedAt || "" } : {}),
       draftUpdatedAt: draft!.updatedAt, scheduledFor: iso!, scheduledBy: req.user!.email || "", scheduledAt: new Date().toISOString(),
       status: "scheduled", attempts: 0
     };

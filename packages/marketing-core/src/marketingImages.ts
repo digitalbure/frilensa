@@ -71,3 +71,18 @@ export function canDecide(from: ImageStatus, to: ImageStatus): boolean {
 }
 
 export const IMAGE_ID = /^img_[0-9a-f]{16}$/;
+
+/** Why a picture can't go on a scheduled post, or null when it can: it must be that post's own, and approved. */
+export function attachProblem(rec: Pick<ImageRecord, 'slug' | 'n' | 'status'> | undefined, slug: string, n: number): string | null {
+  if (!rec || rec.slug !== slug || rec.n !== n) return "That picture isn't one of this post's pictures.";
+  if (rec.status !== 'approved') return 'Approve the picture before putting it on a post.';
+  return null;
+}
+
+/** Why a picture chosen at scheduling may no longer go out, or null when it is still exactly what was approved. */
+export function pictureChangedProblem(rec: Pick<ImageRecord, 'status' | 'decidedAt'> | undefined, decidedAtWhenScheduled: string | undefined): string | null {
+  if (!rec) return 'The picture was deleted.';
+  if (rec.status !== 'approved') return 'The picture is no longer approved.';
+  if ((rec.decidedAt || '') !== (decidedAtWhenScheduled || '')) return 'The picture was changed after it was scheduled.';
+  return null;
+}

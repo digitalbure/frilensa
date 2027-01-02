@@ -41,6 +41,7 @@ assert.equal(afterFailure({ attempts: 0 }, { message: "no", retry: false }, t).s
 // The Facebook request and its reply
 assert.deepEqual(facebookRequest("123", { message: "Hi", link: "https://x/?a=1" }), { path: "/123/feed", params: { message: "Hi", link: "https://x/?a=1" } });
 assert.deepEqual(facebookRequest("123", { message: "Hi", link: "https://x", imageUrl: "https://i/p.png" }), { path: "/123/photos", params: { url: "https://i/p.png", caption: "Hi\n\nhttps://x", published: "true" } });
+assert.deepEqual(facebookRequest("123", { message: "Hi", link: "https://x", pictureId: "img_0123456789abcdef" }), { path: "/123/photos", params: { caption: "Hi\n\nhttps://x", published: "true" }, file: true }, "a picture from Frilensa goes up as a file, not an address");
 assert.deepEqual(readFacebookReply(200, { id: "123_456" }), { id: "123_456" });
 assert.deepEqual(readFacebookReply(200, { id: "p1", post_id: "123_9" }), { id: "123_9" });
 const bad = readFacebookReply(400, { error: { code: 190, message: "Token expired" } }) as any;
