@@ -26,6 +26,7 @@ const OWNED: [collection: string, field: string][] = [
   ["webhooks", "uid"],
   ["webhook_deliveries", "uid"],
   ["api_keys", "uid"],
+  ["embed_keys", "uid"],
   ["oauth_grants", "uid"],
   ["oauth_tokens", "uid"],
   ["oauth_codes", "uid"],

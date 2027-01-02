@@ -240,7 +240,7 @@ async function startServer() {
       for (const [name, value] of Object.entries(securityHeaders(req.path))) res.setHeader(name, value);
       return next();
     }
-    embedPolicyFor(req.path).catch(() => null).then(sources => {
+    embedPolicyFor(req.path, req.query.key).catch(() => null).then(sources => {
       for (const [name, value] of Object.entries(securityHeaders(req.path, sources))) res.setHeader(name, value);
       next();
     });

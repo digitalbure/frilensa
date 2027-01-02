@@ -11,6 +11,7 @@ import { formatMoney } from "../src/lib/payNow";
 import { PACK_CURRENCY } from "../src/lib/countryPack";
 import { embedAccess, frameSources, type EmbedAccess } from "../src/lib/embedAccess";
 import { serverFeatureProblem } from "./billing";
+import { cleanKey, keyBelongsTo, keyOf, revokeKey, rotateKey } from "./embedKeys";
 
 // Hosted booking page (/book/<slug>) and the website widget that opens it in an overlay
 // (/embed/booking.js). Both are public, so they carry spam guards: IP limits, a honeypot field,
@@ -81,15 +82,27 @@ export async function embedAccessFor(uid: string, business: any, claimedAt?: str
   return embedAccess({ planProblem: await serverFeatureProblem(uid, "allowEmbed"), claimedAt, sites: business?.booking?.page?.embedSites });
 }
 
+/**
+ * Whether an embed may run: the plan allows it (or the page is an older one, which keeps working without a key), and
+ * for every other page the embed key in the snippet is this owner's current key for this business.
+ */
+export async function embedUsable(uid: string, business: any, claimedAt: string | undefined, key: unknown): Promise<{ access: EmbedAccess; usable: boolean }> {
+  const access = await embedAccessFor(uid, business, claimedAt);
+  if (!access.allowed) return { access, usable: false };
+  if (access.grandfathered) return { access, usable: true };
+  return { access, usable: await keyBelongsTo(cleanKey(key), uid, business.id) };
+}
+
 // Which websites may frame /book/<slug> and /reserve/<slug>. Decided on the server from the owner's plan, never the
 // browser; kept a minute so a busy page doesn't read the workspace on every view. Any failure blocks framing.
 const policyCache = new Map<string, { at: number; sources: string[] | null }>();
 const POLICY_TTL_MS = () => Number(process.env.EMBED_POLICY_TTL_MS ?? 60_000);
 
-export async function embedPolicyFor(path: string): Promise<string[] | null> {
+export async function embedPolicyFor(path: string, rawKey?: unknown): Promise<string[] | null> {
   const m = /^\/(book|reserve)\/([^/]+)\/?$/.exec(path);
   if (!m || !SLUG_RE.test(m[2])) return null;
-  const key = `${m[1]}:${m[2]}`;
+  const embedKey = cleanKey(rawKey);
+  const key = `${m[1]}:${m[2]}:${embedKey}`;
   const hit = policyCache.get(key);
   if (hit && Date.now() - hit.at < POLICY_TTL_MS()) return hit.sources;
   let sources: string[] | null = null;
@@ -100,7 +113,10 @@ export async function embedPolicyFor(path: string): Promise<string[] | null> {
       if (owner) {
         const ws = await readWorkspaceLists(owner.uid, ["businesses"]);
         const business = ws?.data.businesses.find(b => b.id === owner.businessId);
-        if (business?.booking?.page?.enabled && business.booking.page.slug === m[2]) sources = frameSources(await embedAccessFor(owner.uid, business, owner.createdAt));
+        if (business?.booking?.page?.enabled && business.booking.page.slug === m[2]) {
+          const { access, usable } = await embedUsable(owner.uid, business, owner.createdAt, embedKey);
+          sources = usable ? frameSources(access) : null;
+        }
       }
     } else {
       // The Bookings module's page: paid plans only, no older pages, and no website list yet.
@@ -151,7 +167,7 @@ export function createPublicBookingRouter() {
     const found = await loadPage(slug);
     if (!found) return res.status(404).json({ error: "This booking page isn't available." });
     const body = req.body || {};
-    if (body.embed === true && !(await embedAccessFor(found.uid, found.business, found.claimedAt)).allowed) throw new PageError(403, "This booking page can't be used inside another website. Use its own link instead.");
+    if (body.embed === true && !(await embedUsable(found.uid, found.business, found.claimedAt, body.key)).usable) throw new PageError(403, "This booking page can't be used inside another website. Use its own link instead.");
     // Bots fill in every field; people never see this one. Pretend it worked.
     if (body.website) return res.json({ ok: true, ref: `QR-${crypto.randomBytes(3).toString("hex").toUpperCase()}` });
     checkFormToken(slug, body.formToken);
@@ -239,7 +255,30 @@ export function createBookingPageRouter() {
     const mine = claimed?.uid === uid && claimed?.businessId === businessId ? claimed.createdAt : undefined;
     const a = await embedAccessFor(uid, business, mine);
     res.setHeader("Cache-Control", "no-store");
-    res.json({ allowed: a.allowed, paid: a.paid, grandfathered: a.grandfathered, sites: a.sites, problem: a.problem });
+    res.json({ allowed: a.allowed, paid: a.paid, grandfathered: a.grandfathered, sites: a.sites, problem: a.problem, key: a.paid ? await keyOf(uid, businessId) : null });
+  }));
+
+  // POST /api/booking-page/embed-key: make (or replace) this business's embed key. Paid plans only.
+  router.post("/embed-key", asyncHandler(async (req: AuthedRequest, res) => {
+    const uid = req.user!.uid;
+    const businessId = String(req.body?.businessId || "");
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
+    const business = ws?.data.businesses.find(b => b.id === businessId);
+    if (!business) throw new PageError(404, "Business not found.");
+    const problem = await serverFeatureProblem(uid, "allowEmbed");
+    if (problem) throw new PageError(402, problem);
+    if (!business.booking?.page?.enabled || !business.booking.page.slug) throw new PageError(400, "Turn on your booking page first.");
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ key: await rotateKey(uid, businessId) });
+  }));
+
+  // DELETE /api/booking-page/embed-key?businessId=: the embed stops working at once (within a minute for a page already open).
+  router.delete("/embed-key", asyncHandler(async (req: AuthedRequest, res) => {
+    const uid = req.user!.uid;
+    const businessId = String(req.query.businessId || "");
+    const ws = await readWorkspaceLists(uid, ["businesses"]);
+    if (!ws?.data.businesses.some(b => b.id === businessId)) throw new PageError(404, "Business not found.");
+    res.json({ revoked: await revokeKey(uid, businessId) });
   }));
 
   router.put("/", asyncHandler(async (req: AuthedRequest, res) => {

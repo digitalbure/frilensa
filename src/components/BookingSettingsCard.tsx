@@ -200,7 +200,9 @@ function suggestSlug(name: string) {
 
 /** The website widget: a paid feature. Older pages keep their existing embed; owners on a plan choose the websites. */
 function EmbedBox({ businessId, slug, sites, origin, onSites, copy, copied }: { businessId: string; slug: string; sites: string[]; origin: string; onSites: (s: string[]) => void; copy: (what: string, text: string) => void; copied: string | null }) {
-  const [access, setAccess] = useState<{ allowed: boolean; paid: boolean; grandfathered: boolean; problem: string | null } | null>(null);
+  const [access, setAccess] = useState<{ allowed: boolean; paid: boolean; grandfathered: boolean; problem: string | null; key: string | null } | null>(null);
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyError, setKeyError] = useState('');
   const [typed, setTyped] = useState(sites.join('\n'));
   const [label, setLabel] = useState('');
   const [colour, setColour] = useState('');
@@ -215,8 +217,26 @@ function EmbedBox({ businessId, slug, sites, origin, onSites, copy, copied }: { 
     return () => { live = false; };
   }, [businessId, slug]);
   if (!access) return null;
+  const makeKey = async () => {
+    setKeyBusy(true); setKeyError('');
+    try {
+      const res = await fetch('/api/booking-page/embed-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ businessId }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || 'Couldn’t make a key.');
+      setAccess(a => a && { ...a, key: body.key });
+    } catch (err: any) { setKeyError(err.message); } finally { setKeyBusy(false); }
+  };
+  const revokeKey = async () => {
+    if (!(await appConfirm('Turn off this embed key? Your website stops showing the booking button until you make a new key and update the code.'))) return;
+    setKeyBusy(true); setKeyError('');
+    try {
+      const res = await fetch(`/api/booking-page/embed-key?businessId=${encodeURIComponent(businessId)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Couldn’t turn the key off.');
+      setAccess(a => a && { ...a, key: null });
+    } catch (err: any) { setKeyError(err.message); } finally { setKeyBusy(false); }
+  };
   const cleaned = cleanEmbedSites(typed);
-  const attrs = [`data-frilensa-booking="${slug}"`, label.trim() ? `data-label="${label.trim().replace(/["<>&]/g, '')}"` : '', /^#[0-9a-fA-F]{3,8}$/.test(colour.trim()) ? `data-colour="${colour.trim()}"` : ''].filter(Boolean).join(' ');
+  const attrs = [`data-frilensa-booking="${slug}"`, access.paid && !access.grandfathered || access.key ? `data-key="${access.key || 'emb_…'}"` : '', label.trim() ? `data-label="${label.trim().replace(/["<>&]/g, '')}"` : '', /^#[0-9a-fA-F]{3,8}$/.test(colour.trim()) ? `data-colour="${colour.trim()}"` : ''].filter(Boolean).join(' ');
   const code = `<div ${attrs}></div>\n<script src="${origin}/embed/booking.js" async></script>`;
   const Code = () => (
     <>
@@ -254,11 +274,24 @@ function EmbedBox({ businessId, slug, sites, origin, onSites, copy, copied }: { 
       </div>
       {sites.length > 0 ? (
         <>
+          <div className="rounded-lg border border-zinc-200 p-2 space-y-1.5" data-testid="embed-key">
+            <p className="text-[11px] text-zinc-600"><strong>Embed key</strong>: ties the button on your website to your paid account. Keep it in the code below; make a new one if you think it was copied.</p>
+            {access.key ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="text-[11px] font-mono bg-zinc-100 rounded px-1.5 py-0.5 break-all">{access.key}</code>
+                <button type="button" disabled={keyBusy} onClick={async () => { if (await appConfirm('Make a new key? The old one stops working, so update the code on your website.')) makeKey(); }} className="text-[11px] font-bold text-zinc-700 cursor-pointer disabled:opacity-50">Make a new key</button>
+                <button type="button" disabled={keyBusy} onClick={revokeKey} className="text-[11px] font-bold text-rose-600 cursor-pointer disabled:opacity-50">Turn off</button>
+              </div>
+            ) : (
+              <button type="button" disabled={keyBusy} onClick={makeKey} className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">{keyBusy ? 'Making…' : 'Make my embed key'}</button>
+            )}
+            {keyError && <p className="text-[11px] text-rose-600">{keyError}</p>}
+          </div>
           <div className="flex gap-2">
             <input value={label} onChange={e => setLabel(e.target.value.slice(0, 40))} placeholder="Button label (Book now)" aria-label="Button label" className="flex-1 min-w-0 text-xs border border-zinc-200 rounded-lg px-2 py-1.5" />
             <input value={colour} onChange={e => setColour(e.target.value.slice(0, 9))} placeholder="#0f766e" aria-label="Button colour" className="w-24 text-xs border border-zinc-200 rounded-lg px-2 py-1.5 font-mono" />
           </div>
-          <Code />
+          {access.key ? <Code /> : <p className="text-[11px] text-zinc-500">Make your embed key to get the code.</p>}
         </>
       ) : <p className="text-[11px] text-zinc-500">Save at least one website to get your code.</p>}
     </div>

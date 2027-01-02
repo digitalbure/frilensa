@@ -30,12 +30,14 @@ interface BookingPageViewProps {
   service?: string | null;
   /** Page the widget is on, recorded with the booking. */
   host?: string | null;
+  /** The owner's embed key from the widget (data-key); sent back with the booking. */
+  embedKey?: string | null;
 }
 
 const money = (currency: string, n: number) => formatMoney(n, currency);
 const INTERVAL: Record<string, string> = { monthly: ' / month', annual: ' / year' };
 
-export default function BookingPageView({ slug, embed, service, host }: BookingPageViewProps) {
+export default function BookingPageView({ slug, embed, service, host, embedKey }: BookingPageViewProps) {
   const [form, setForm] = useState<BookingForm | null>(null);
   const [token, setToken] = useState('');
   const [siteKey, setSiteKey] = useState<string | null>(null);
@@ -141,7 +143,7 @@ export default function BookingPageView({ slug, embed, service, host }: BookingP
           items: chosen.map(s => ({ serviceId: s.id, quantity: qty[s.id] })),
           answers: visibleQuestions.filter(q => answers[q.id] !== undefined && answers[q.id] !== '').map(q => ({ questionId: q.id, value: answers[q.id] })),
           ...(condition ? { conditionId: condition.id } : {}),
-          formToken: token, turnstileToken, embed, hostUrl: host || undefined
+          formToken: token, turnstileToken, embed, hostUrl: host || undefined, ...(embed && embedKey ? { key: embedKey } : {})
         })
       });
       const b = await res.json().catch(() => ({}));

@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.101.0] - 2027-01-05
+
+### Added
+- Embed key for your website's booking button. On a paid plan, Settings → Booking page makes a key that belongs to your account alone. The code you paste on your website carries it, and the button works only while the key is yours, your plan includes it and the website is on your list. You can make a new key (the old one stops) or turn it off at any time, and downgrading a plan stops the button straight away.
+
+### Changed
+- Booking pages claimed before 10 January 2027 still work without a key, as before.
+
 ## [4.100.0] - 2027-01-04
 
 ### Added
