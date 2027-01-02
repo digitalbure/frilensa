@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.105.0] - 2027-01-09
+
+### Changed
+- The Marketing Brain now has its routing and spending rules for AI providers written and tested (writing, images, voice and video, with a limit per job and per month, fallback to another switched-on provider, and a record of what was used that never keeps what was asked or made). Nothing changes on screen yet.
+
 ## [4.104.0] - 2027-01-08
 
 ### Added
