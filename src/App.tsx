@@ -155,7 +155,7 @@ export default function App() {
     const m = window.location.pathname.match(/^\/book\/([a-z0-9-]{3,40})\/?$/);
     if (!m) return null;
     const q = new URLSearchParams(window.location.search);
-    return { slug: m[1], embed: q.get('embed') === '1', service: q.get('service'), host: q.get('host') };
+    return { slug: m[1], embed: q.get('embed') === '1', service: q.get('service'), host: q.get('host'), embedKey: q.get('key') };
   });
 
   // Bookings module pages: /reserve/<slug> (?embed=1 inside the website widget)
@@ -735,7 +735,7 @@ export default function App() {
     return <ReservePageView slug={reservePage.slug} embed={reservePage.embed} host={reservePage.host} />;
   }
   if (bookingPage) {
-    return <BookingPageView slug={bookingPage.slug} embed={bookingPage.embed} service={bookingPage.service} host={bookingPage.host} />;
+    return <BookingPageView slug={bookingPage.slug} embed={bookingPage.embed} service={bookingPage.service} host={bookingPage.host} embedKey={bookingPage.embedKey} />;
   }
 
   if (rateCardToken) {

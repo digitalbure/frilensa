@@ -2159,6 +2159,7 @@ try {
     await put(`consultants/${z.uid}/clients/zc1`, { id: 'zc1', name: 'Their client' });
     await put(`documents/${z.uid}_zd1`, { id: 'zd1', consultantId: z.uid, status: 'sent', total: 10 });
     await put(`api_keys/zkey`, { uid: z.uid, name: 'Old app' });
+    await put(`embed_keys/emb_zzzzzzzzzzzzzzzzzzzzzzzz`, { uid: z.uid, businessId: 'zb1', createdAt: '2027-01-02T00:00:00Z' });
     await put(`synced_gear/${z.uid}_packer_tools_x`, { uid: z.uid, source: 'packer_tools', externalId: 'x', name: 'Camera' });
     await put(`workspace_members/${z.uid}_someone`, { ownerUid: z.uid, memberUid: 'someone', role: 'viewer' });
     await put(`workspace_members/someone_${z.uid}`, { ownerUid: 'someone', memberUid: z.uid, role: 'viewer' });
@@ -2188,6 +2189,7 @@ try {
     assert.equal((await listRecords(`consultants/${z.uid}`, 'clients')).length, 0, 'records left behind');
     assert.equal(await get(`documents/${z.uid}_zd1`), null, 'online copy left behind');
     assert.equal(await get(`api_keys/zkey`), null, 'API key left behind');
+    assert.equal(await get(`embed_keys/emb_zzzzzzzzzzzzzzzzzzzzzzzz`), null, 'embed key left behind');
     assert.equal(await get(`synced_gear/${z.uid}_packer_tools_x`), null, 'synced gear left behind');
     assert.equal(await get(`workspace_members/${z.uid}_someone`), null, 'their team left behind');
     assert.equal(await get(`workspace_members/someone_${z.uid}`), null, 'access to others left behind');
@@ -3768,12 +3770,41 @@ try {
       await put(`subscriptions/${C.uid}`, { uid: C.uid, plan: 'pro', status: 'active', method: 'admin', paidUntil: '' });
       assert.equal((await csp('embed-new')).csp, "frame-ancestors 'self'", 'paid but no website chosen: not shown anywhere');
       await page('embed-new', { embedSites: ['https://shop.example.com', 'http://insecure.example.com', 'https://x.example.com;frame-ancestors *'] });
-      assert.deepEqual(await csp('embed-new'), { csp: "frame-ancestors 'self' https://shop.example.com", xfo: null });
+      assert.equal((await csp('embed-new')).csp, "frame-ancestors 'self'", 'paid with websites but no embed key: still not shown');
+      // The embed key: only a paid owner can make one; it is theirs alone
+      const keyReq = (who, method = 'POST', body = { businessId: 'cb1' }) => fetch(`${API}/api/booking-page/embed-key${method === 'DELETE' ? '?businessId=cb1' : ''}`, { method, headers: auth(who), ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) });
+      assert.equal((await fetch(`${API}/api/booking-page/embed-key`, { method: 'POST' })).status, 401);
+      assert.equal((await keyReq(C, 'POST', { businessId: 'bb1' })).status, 404, "someone else's business");
+      const k1 = (await j(await keyReq(C))).body.key;
+      assert.match(k1, /^emb_[A-Za-z0-9_-]{24}$/);
+      const withKey = async (slug, key) => { const r = await fetch(`${API}/book/${slug}?embed=1&key=${key}`); return { csp: r.headers.get('content-security-policy'), xfo: r.headers.get('x-frame-options') }; };
+      assert.deepEqual(await withKey('embed-new', k1), { csp: "frame-ancestors 'self' https://shop.example.com", xfo: null }, 'the right key and a listed website');
+      assert.equal((await withKey('embed-new', 'emb_' + 'A'.repeat(24))).csp, "frame-ancestors 'self'", 'a made-up key');
+      assert.equal((await withKey('embed-new', 'nope')).csp, "frame-ancestors 'self'", 'a malformed key');
+      // Another owner's key does not open this page
+      const otherKey = (await j(await fetch(`${API}/api/booking-page/embed-key`, { method: 'POST', headers: auth(B), body: JSON.stringify({ businessId: 'bb1' }) }))).body;
+      assert.ok(otherKey.key === undefined, 'a free account cannot make a key');
+      // A booking from inside the website needs the key too
+      const tok2 = (await j(await fetch(`${BOOK}/embed-new`))).body.formToken;
+      const sendEmb = key => fetch(`${BOOK}/embed-new/request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...pageBody({ formToken: tok2 }), embed: true, hostUrl: 'https://shop.example.com/', ...(key ? { key } : {}) }) });
+      assert.equal((await sendEmb()).status, 403, 'no key');
+      assert.equal((await sendEmb('emb_' + 'B'.repeat(24))).status, 403, 'wrong key');
+      assert.notEqual((await sendEmb(k1)).status, 403, 'the right key passes the embed check');
+      // Making a new key stops the old one
+      const k2 = (await j(await keyReq(C))).body.key;
+      assert.notEqual(k1, k2);
+      assert.equal((await withKey('embed-new', k1)).csp, "frame-ancestors 'self'", 'the old key stopped working');
+      assert.equal((await withKey('embed-new', k2)).csp, "frame-ancestors 'self' https://shop.example.com");
       const paid = await j(await fetch(`${API}/api/booking-page/embed?businessId=cb1`, { headers: auth(C) }));
+      assert.equal(paid.body.key, k2);
       assert.ok(paid.body.allowed && paid.body.paid && paid.body.problem === null);
       assert.deepEqual(paid.body.sites, ['https://shop.example.com'], 'a typed directive and a plain http site are dropped');
-      // An older page whose owner chose websites gets just those, even when downgraded
+      // Downgrade: the key no longer opens anything, and a free account can't make a new one
       await put(`subscriptions/${C.uid}`, { uid: C.uid, plan: 'free', status: 'active', method: 'admin', paidUntil: '' });
+      assert.equal((await withKey('embed-new', k2)).csp, "frame-ancestors 'self'", 'a downgraded plan stops the embed');
+      assert.equal((await keyReq(C)).status, 402);
+      assert.equal((await (await keyReq(C, 'DELETE')).json()).revoked, 1, 'the owner can turn the key off');
+      // An older page whose owner chose websites gets just those, even when downgraded
       await page('embed-old', { embedSites: ['https://only.example.com'] });
       assert.equal((await csp('embed-old')).csp, "frame-ancestors 'self' https://only.example.com");
       // Paid plans off: a new page still needs its websites listed

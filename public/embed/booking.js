@@ -1,5 +1,5 @@
 /*! Frilensa booking widget. Paste on any website:
- *   <div data-frilensa-booking="your-business"></div>
+ *   <div data-frilensa-booking="your-business" data-key="emb_..."></div>   (your embed key, from Settings)
  *   <script src="https://frilensa.com/embed/booking.js" async></script>
  * For the Bookings module (things to hire, stays, rides) add data-page="reserve".
  * Optional attributes: data-service="<serviceId>" (preselect), data-label="Book now", data-colour="#0f766e".
@@ -34,6 +34,8 @@
     var params = new URLSearchParams({ embed: '1', host: location.href.slice(0, 2000) });
     var service = el.getAttribute('data-service');
     if (service) params.set('service', service.slice(0, 200));
+    var key = el.getAttribute('data-key');
+    if (key && /^emb_[A-Za-z0-9_-]{24}$/.test(key)) params.set('key', key);
 
     overlay = document.createElement('div');
     overlay.setAttribute('role', 'dialog');

@@ -27,7 +27,7 @@ One container serves the web app, the API and the public pages. There is no sepa
 ## Where data lives (Firestore, one database)
 
 - **A person's workspace**: `consultants/{uid}` (head) plus one record per item for the growing lists (`SPLIT_LISTS`). The browser reads and writes only its own, as the rules allow. The server touches workspaces only through `server/workspace.ts`.
-- **Server-only collections** (browser cannot read them): subscriptions and payments, API keys and OAuth grants, PayPal credentials (secret encrypted), booking requests, the bookings module, marketplace, concierge requests, transfers, AI usage, analytics, sign-up access, platform configuration. The list kept per person is `OWNED`/`KEYED_BY_UID` in `server/account.ts`.
+- **Server-only collections** (browser cannot read them): subscriptions and payments, API keys and OAuth grants, website embed keys (`embed_keys`: the public identifier in a paid owner's embed snippet, one per business; removed in account deletion), PayPal credentials (secret encrypted), booking requests, the bookings module, marketplace, concierge requests, transfers, AI usage, analytics, sign-up access, platform configuration. The list kept per person is `OWNED`/`KEYED_BY_UID` in `server/account.ts`.
 - **Files** (logos, photos, attachments) in the Cloud Storage bucket.
 - **Sign-ins** in Firebase Auth (not part of a Firestore export).
 
