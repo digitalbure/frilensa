@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getAdminDb } from "./security";
 import { assertAiBudget, metered } from "./aiMeter";
+import { AiRefused, audit, gate } from "./marketingAi";
 import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { fijiDay } from "../src/lib/marketingSchedule";
 import { readPlaybook } from "./marketingAssets";
@@ -79,6 +80,7 @@ async function ask(kit: BrandKit, user: string, search: boolean, feature: string
 export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?: string; useNews: boolean; count?: number; now?: Date; feature?: string }): Promise<{ ideas: Idea[]; searched: boolean }> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new IdeaError(503, "Ideas need the Claude API key on the server (the same key the assistant uses).");
   await assertAiBudget();
+  const plan = await gate("text").catch(err => { throw err instanceof AiRefused ? new IdeaError(err.status, err.message) : err; });
   const feature = opts.feature || "marketing_ideas";
   const now = opts.now || new Date();
   const today = fijiDay(now);
@@ -112,6 +114,7 @@ export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?
   const writer = db.batch();
   for (const i of ideas) writer.set(db.collection(IDEAS).doc(i.id), i);
   await writer.commit();
+  audit({ actor: "ideas", kind: "text", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: opts.feature || "ideas" });
   return { ideas, searched };
 }
 

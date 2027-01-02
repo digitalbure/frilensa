@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.106.0] - 2027-01-10
+
+### Added
+- Spending limits for the marketing tools: choose which writing, image, voice and video services may be used, set a limit for one job and for each month, and see this month's estimated spend and a record of recent jobs. A job stops before it starts if the service is switched off or a limit would be passed.
+
 ## [4.105.0] - 2027-01-09
 
 ### Changed

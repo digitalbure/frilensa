@@ -1874,6 +1874,39 @@ try {
     const after = await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/consultants/demo-owner/documents/demo-invoice1`, { headers: { Authorization: `Bearer ${V.token}` } });
     assert.equal(after.status, 403, 'access stayed open after the demo was switched off');
   });
+  await check('Marketing AI: providers and limits gate every Claude job, and each job is recorded by name and number only', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'Gate test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-05-03', weeks: 1 } }));
+    assert.equal(made.status, 201); const slug = made.body.campaign.slug;
+    assert.equal((await mk(B, '/ai')).status, 403); assert.equal((await mk(B, '/ai', 'PUT', {})).status, 403);
+    let o = (await j(await mk(A, '/ai'))).body;
+    assert.deepEqual(o.providers.filter(p => p.enabled).map(p => p.id), ['claude'], 'Claude is on by default, nothing else');
+    assert.deepEqual(o.providers.filter(p => p.callable).map(p => p.id), ['claude']);
+    assert.deepEqual([o.caps.perJobMicro, o.caps.monthMicro], [2_000_000, 50_000_000]);
+    // A provider that can't be called yet can't be switched on, and bad limits are cleaned
+    o = (await j(await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: true }, nope: { enabled: true } }, caps: { perJobMicro: -1, monthMicro: 'x' } }))).body;
+    assert.equal(o.providers.find(p => p.id === 'openai').enabled, false); assert.equal(o.caps.perJobMicro, 2_000_000);
+    // A job is recorded without what was written
+    const before = (await j(await mk(A, '/ai'))).body.audit.length;
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [1] })).status, 200);
+    let log; for (let i = 0; i < 20; i++) { log = (await j(await mk(A, '/ai'))).body.audit; if (log.length > before) break; await new Promise(r => setTimeout(r, 100)); }
+    assert.ok(log.length > before, 'the job was not recorded'); assert.deepEqual([log[0].kind, log[0].provider, log[0].outcome, log[0].note, log[0].actor], ['text', 'claude', 'done', 'drafts', 'admin']);
+    assert.ok(!JSON.stringify(log).includes('revolutionary') && !JSON.stringify(log).includes(A.email), 'the audit holds text or an email');
+    // Over the one-job limit: refused before Claude is called
+    const calls = claudeCalls.length;
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true } }, caps: { perJobMicro: 100_000, monthMicro: 50_000_000 } });
+    let r = await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [1] }); assert.equal(r.status, 429); assert.match((await r.json()).error, /limit for one job/);
+    assert.equal(claudeCalls.length, calls, 'Claude was called despite the limit');
+    // Switched off: refused, and the same for concepts
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: false } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+    r = await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [1] }); assert.equal(r.status, 503); assert.match((await r.json()).error, /Turn one on in Marketing/);
+    r = await mk(A, `/campaigns/${slug}/concepts/1/enhance`, 'POST', {}); assert.equal(r.status, 503);
+    assert.equal(claudeCalls.length, calls);
+    // Back on, it works again
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+    assert.equal((await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [1] })).status, 200);
+  });
   await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
     const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const mk = (path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });

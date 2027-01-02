@@ -23,13 +23,17 @@ const kit = {
 const check = async (name, fn) => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 1200 }, acceptDownloads: true });
   const mkc = (slug, name, extra = {}) => ({ slug, createdAt: `2027-01-0${slug.length}`, createdBy: 'a', brief: { name, goal: 'signups', audienceId: 'x', channels: ['facebook'], startDate: '2027-01-11', weeks: 2 }, signups: { total: 0, byChannel: {} }, ...extra });
-  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null, calls: [], folders: [{ id: 'f1', name: 'Launch', createdAt: '2027-01-01' }], campaigns: [mkc('kava-1', 'Kava Bill', { tags: ['kava'] }), mkc('sign-22', 'Sign-up push'), mkc('old-333', 'Old idea', { archivedAt: '2027-01-05' })] };
+  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null, calls: [], ai: { providers: [{ id: 'claude', name: 'Claude (Anthropic)', kinds: ['text'], enabled: true, callable: true, ready: ['text'] }, { id: 'openai', name: 'ChatGPT (OpenAI)', kinds: ['text', 'image'], enabled: false, callable: false, ready: [] }], caps: { perJobMicro: 2000000, monthMicro: 50000000 }, spentMicro: 12500000, audit: [{ at: '2027-01-09T01:00:00Z', actor: 'admin', kind: 'text', provider: 'claude', model: 'm', estimateMicro: 250000, outcome: 'done', note: 'drafts' }] }, folders: [{ id: 'f1', name: 'Launch', createdAt: '2027-01-01' }], campaigns: [mkc('kava-1', 'Kava Bill', { tags: ['kava'] }), mkc('sign-22', 'Sign-up push'), mkc('old-333', 'Old idea', { archivedAt: '2027-01-05' })] };
   await ctx.route('**/api/admin/marketing/**', async route => {
     const req = route.request(); const url = new URL(req.url()); const path = url.pathname.replace('/api/admin/marketing', '');
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (path === '/kit') return json({ kit: { ...kit, assets: state.assets.filter(a => a.public).map(a => ({ role: a.role, variant: a.variant, format: a.format, url: a.url })) } });
     if (path === '/campaigns') return json({ campaigns: state.campaigns });
     if (path === '/folders') return json({ folders: state.folders });
+    if (path === '/ai') {
+      if (req.method() === 'PUT') { const b = JSON.parse(req.postData()); state.aiPut = b; state.ai.caps = b.caps; state.ai.providers.forEach(p => { if (p.callable && b.providers[p.id]) p.enabled = b.providers[p.id].enabled; }); }
+      return json(state.ai);
+    }
     const org = path.match(/^\/campaigns\/([^/]+)\/(organise|archive|unarchive)$/);
     if (org) {
       const c = state.campaigns.find(x => x.slug === org[1]); const body = req.postData() ? JSON.parse(req.postData()) : {}; state.calls.push([org[2], org[1], body]);
@@ -97,6 +101,21 @@ await check('Campaigns: folders, search, status, archive and bulk changes', asyn
   await page.getByLabel('Archive Kava Bill').click();
   await until(() => state.campaigns.find(c => c.slug === 'kava-1').archivedAt);
   await page.getByTestId('campaign-sign-22').waitFor(); await page.waitForFunction(() => !document.querySelector('[data-testid="campaign-kava-1"]'));
+});
+
+await check('AI tab: providers, limits, spend and the job record', async (page, state) => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-brand');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByTestId('marketing-ai').waitFor();
+  assert.match(await page.getByTestId('ai-spend').innerText(), /US\$12\.50 of US\$50\.00/);
+  assert.equal(await page.getByLabel('ChatGPT (OpenAI)').isDisabled(), true, 'a provider that is not connected can not be switched on');
+  assert.match(await page.getByTestId('provider-openai').innerText(), /not connected yet/i);
+  assert.match(await page.getByTestId('marketing-ai').innerText(), /Writing \(drafts\) · claude · US\$0\.25 · done/);
+  await page.getByLabel('One job limit').fill('1');
+  await page.getByRole('button', { name: 'Save limits' }).click();
+  await until(() => state.aiPut && state.aiPut.caps.perJobMicro === 1000000 && state.aiPut.providers.claude.enabled === true);
+  await page.getByLabel('Claude (Anthropic)').click();
+  await until(() => state.aiPut.providers.claude.enabled === false);
 });
 
 await check('Assets: every slot is there, a file uploads, and the kit picks it up', async (page, state) => {
