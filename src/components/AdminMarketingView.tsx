@@ -14,6 +14,7 @@ import { appConfirm } from '../lib/appConfirm';
 import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFiles';
 import FeaturesTab, { FeaturePicker } from './MarketingFeatures';
 import { audienceFlags } from '@marketing-core/marketingIdeas';
+import MarketingCampaigns, { type SavedCampaign } from './MarketingCampaigns';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
 // kit. The admin copies the prompts into Claude (with Higgsfield, Adobe Express, Canva…), reviews every post, and
@@ -26,7 +27,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return b as T;
 }
 
-type Saved = { slug: string; brief: CampaignBrief; createdAt: string; createdBy: string; signups: { total: number; byChannel: Record<string, number> } };
+type Saved = { slug: string; brief: CampaignBrief; createdAt: string; createdBy: string; folderId?: string | null; status?: string; tags?: string[]; archivedAt?: string | null; signups: { total: number; byChannel: Record<string, number> } };
 
 const box = 'bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3';
 const input = 'w-full bg-slate-950 border border-slate-700 rounded-xl py-2 px-3 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500';
@@ -59,11 +60,6 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
     try { const r = await call<{ campaign: Campaign; signups: Saved['signups']; drafts: DraftPost[]; concepts: Record<string, ConceptEdit> }>(`/campaigns/${encodeURIComponent(slug)}`); setOpen(r); }
     catch (e: any) { showToast(e.message); }
   };
-  const remove = async (slug: string) => {
-    if (!(await appConfirm('Delete this campaign? Its links keep working, but its results disappear from here.'))) return;
-    await call(`/campaigns/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => {});
-    setSaved(list => (list || []).filter(c => c.slug !== slug)); if (open?.campaign.slug === slug) setOpen(null);
-  };
 
   if (open) return <CampaignView campaign={open.campaign} kit={kit} signups={open.signups} drafts={open.drafts || []} concepts={open.concepts || {}} showToast={showToast} onBack={() => setOpen(null)} />;
 
@@ -76,31 +72,7 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
       </div>
       {error && <p className="text-xs text-rose-300">{error}</p>}
 
-      {tab === 'campaigns' && (
-        <div className="space-y-2">
-          <p className="text-[11px] text-slate-400">Each campaign has its own links; sign-ups that arrive through them are counted here.</p>
-          {!saved && <p className="text-xs text-slate-400">Loading…</p>}
-          {saved && !saved.length && (
-            <div className={box}>
-              <p className="text-sm text-slate-200 font-semibold flex items-center gap-2"><Megaphone className="w-4 h-4 text-sky-300" /> No campaigns yet</p>
-              <p className="text-xs text-slate-400">Plan one: pick a goal, an audience and the channels, and get a posting plan with copy and design prompts on brand.</p>
-              <button type="button" onClick={() => setTab('new')} className="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Plus className="w-3.5 h-3.5" /> New campaign</button>
-            </div>
-          )}
-          {(saved || []).map(c => (
-            <div key={c.slug} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
-              <button type="button" onClick={() => openSaved(c.slug)} className="flex-1 min-w-0 text-left cursor-pointer">
-                <span className="block text-sm font-semibold text-slate-100">{c.brief.name}</span>
-                <span className="block text-[11px] text-slate-400">{GOALS[c.brief.goal]} · from {c.brief.startDate} for {c.brief.weeks} week{c.brief.weeks === 1 ? '' : 's'} · {c.brief.channels.map(ch => CHANNELS[ch].name).join(', ')}</span>
-              </button>
-              <div className="flex items-center gap-3">
-                <span className="text-center"><span className="block text-lg font-black text-slate-100 font-mono" data-testid={`signups-${c.slug}`}>{c.signups.total}</span><span className="block text-[9px] uppercase text-slate-500">sign-ups</span></span>
-                <button type="button" onClick={() => remove(c.slug)} aria-label={`Delete ${c.brief.name}`} className="p-2 rounded-lg text-slate-500 hover:text-rose-300 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'campaigns' && <MarketingCampaigns saved={saved as SavedCampaign[] | null} setSaved={setSaved as any} reload={loadSaved} onOpen={openSaved} onNew={() => setTab('new')} showToast={showToast} />}
 
       {tab === 'ideas' && <MarketingIdeas kit={kit} showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id, title: idea.title }); setTab('new'); }} />}
       {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} fromIdea={prefill ? prefill.title : undefined} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}

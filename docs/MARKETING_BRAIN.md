@@ -60,6 +60,14 @@ interface BrandKit {
 
 The host-independent part lives in `packages/marketing-core/src` (kit format and builder, campaign planner, feature curation and relevance picking, plan and billing rules, ideas cleaning, playbook and skill export, the concept, draft and idea checks, brand-file roles). It is imported as `@marketing-core/<file>` (alias in `tsconfig.json`, `vite.config.ts`; esbuild and tsx read the tsconfig). It has no Firebase, Express, React, storage or network access, and `tests/marketingCoreBoundary.test.ts` fails if a core file imports anything outside the folder or a server or browser library. Everything that knows about Frilensa stays outside it: storage and routes (`server/marketing*.ts`), the posting schedule (`src/lib/marketingSchedule.ts`, which needs the country pack), and the screens (`src/components/Marketing*.tsx`). A platform plugs in by giving `buildBrandKit` its sources (`KitSources`: branding, feature list, releases, plans and billing state, help, proof totals), not by changing the core. The folder moves to its own repository once a second platform uses it; nothing else in Frilensa needs to change when it does (only the alias target).
 
+## Organising campaigns (4.102.0)
+Admin → Marketing → Campaigns keeps campaigns in folders (`marketing_folders`, one level of sub-folders), with a working status (idea, planned, in progress, live, done), up to 8 tags, and reversible archiving. The logic that decides what a folder, tag or filter means is `packages/marketing-core/src/marketingOrganise.ts` (host-independent, tested in `tests/marketingOrganise.test.ts`); storage and routes are `server/marketingOrganise.ts`, the screen is `src/components/MarketingCampaigns.tsx`.
+- Search matches the name, notes, offer, focus, goal, channels, tags and folder path. Filters: folder (with its sub-folders), status, channel, tag, archived.
+- Archiving hides a campaign from the main list and is refused while any post is still scheduled, paused or held (cancel or send it first). Restoring puts it back. Deleting a campaign stays a separate, confirmed action.
+- "Use as template" (duplicate) makes a new campaign from an old plan: same audience, channels, length, features and notes, a new start date and name, status Planned, the same folder and tags. Copy, edits and schedule start fresh.
+- Bulk changes (up to 50): move, status, add a tag, archive, restore. Each campaign is reported, so one that can't change doesn't stop the others. Bulk never deletes.
+- Nothing here changes a plan, its copy, its approval or its schedule.
+
 ## Marketable features (4.99.0)
 
 `docs/FEATURES.md` stays the source of what exists. The brand kit carries only **promoted** features, in customer wording; the list an admin reviews (including held-back items) is served by `GET /api/admin/marketing/features` and is never in the kit, a prompt or a skill.
