@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.111.0] - 2027-01-15
+
+### Changed
+- "+ Logo" on a marketing picture now saves the copy with your logo as a new picture of the same post, instead of only downloading it. Approve it like any picture, then download it or schedule it with a post, so the logo version can be the one that goes out. It costs nothing, and the original picture is not changed. A post still holds up to four pictures, copies included.
+
 ## [4.110.0] - 2027-01-14
 
 ### Added
