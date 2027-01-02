@@ -86,3 +86,27 @@ export function pictureChangedProblem(rec: Pick<ImageRecord, 'status' | 'decided
   if ((rec.decidedAt || '') !== (decidedAtWhenScheduled || '')) return 'The picture was changed after it was scheduled.';
   return null;
 }
+
+// ---- Putting the brand logo on a picture (done in the browser for a download; the stored picture is never changed) ----
+
+export const LOGO_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+export type LogoCorner = typeof LOGO_CORNERS[number];
+export const LOGO_CORNER_NAMES: Record<LogoCorner, string> = { 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left', 'bottom-right': 'Bottom right' };
+/** The logo is this share of the picture's width (16% is clear without taking over), kept inside a margin of 4% of the shorter side. */
+export const LOGO_WIDTH_SHARE = 0.16;
+export const LOGO_MARGIN_SHARE = 0.04;
+
+/** Where to draw a logo of the given size on a picture: its size and top-left point, always fully inside the picture. */
+export function logoPlacement(pictureW: number, pictureH: number, logoW: number, logoH: number, corner: LogoCorner = 'bottom-right', share = LOGO_WIDTH_SHARE):
+  { x: number; y: number; w: number; h: number } | null {
+  if (![pictureW, pictureH, logoW, logoH].every(n => Number.isFinite(n) && n > 0)) return null;
+  const margin = Math.round(Math.min(pictureW, pictureH) * LOGO_MARGIN_SHARE);
+  let w = Math.round(pictureW * Math.min(Math.max(share, 0.05), 0.4));
+  let h = Math.round(w * logoH / logoW);
+  // A very tall logo must not fill the picture's height.
+  const maxH = Math.round(pictureH * 0.3);
+  if (h > maxH) { h = maxH; w = Math.round(h * logoW / logoH); }
+  w = Math.max(1, Math.min(w, pictureW - 2 * margin)); h = Math.max(1, Math.min(h, pictureH - 2 * margin));
+  const left = corner.endsWith('left'), top = corner.startsWith('top');
+  return { x: left ? margin : pictureW - margin - w, y: top ? margin : pictureH - margin - h, w, h };
+}
