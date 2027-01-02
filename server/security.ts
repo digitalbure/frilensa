@@ -45,6 +45,12 @@ export async function requireUser(req: AuthedRequest, res: Response, next: NextF
   }
   try {
     const decoded = await getAuth(getAdminApp()).verifyIdToken(match[1]);
+    // The demo visitor (server/demo.ts) signs in with a custom token that has no email. It may read, never change anything.
+    if ((decoded as any).demo === true && decoded.uid === "demo-viewer") {
+      if (req.method !== "GET" && req.method !== "HEAD") return res.status(403).json({ error: "The demo is look-only. Sign up to try this yourself." });
+      req.user = decoded;
+      return next();
+    }
     if (!decoded.email_verified) {
       return res.status(403).json({ error: "Please verify your email address first." });
     }

@@ -41,3 +41,8 @@ Tick these before showing the business to a buyer. I (the developer assistant) c
 - [ ] Rotate every secret and remove personal accounts from services before the hand-over
 - [ ] Run `npm audit` and update flagged packages; regenerate LICENSES.md
 - [ ] Practise one restore into a scratch project
+
+## Demo workspace (optional)
+
+- [ ] Before switching the demo on (Admin → Access → Demo workspace), the Cloud Run service account must be allowed to sign Firebase custom tokens: grant it `roles/iam.serviceAccountTokenCreator` on itself. Without it, "Look around with demo data" answers with an error (nothing else is affected).
+- [ ] After switching it on, open the sign-in page in a private window and press "Look around with demo data"; check the banner says it is demo data and that saving, sending and AI are refused.

@@ -194,14 +194,16 @@ export async function listWorkspacePage(opts: { limit: number; cursor?: string; 
 export async function workspaceStats(since: { monthAgo: string; weekAgo: string }) {
   const db = getAdminDb();
   const n = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
-  const [workspaces, activeMonth, signupsWeek, paid, documents] = await Promise.all([
+  const [allWorkspaces, activeMonth, demos, signupsWeek, paid, documents] = await Promise.all([
     n(db.collection("consultants")),
     n(db.collection("consultants").where("updatedAt", ">=", since.monthAgo)),
+    n(db.collection("consultants").where("demo", "==", true)),
     n(db.collection("account_access").where("approvedAt", ">=", since.weekAgo)),
     n(db.collection("subscriptions").where("plan", "in", ["pro", "premium"])),
     n(db.collection("documents"))
   ]);
-  return { workspaces, activeMonth, signupsWeek, paid, documents };
+  // The made-up demo workspace (server/demo.ts) is never counted as a customer.
+  return { workspaces: Math.max(0, allWorkspaces - demos), activeMonth: Math.max(0, activeMonth - demos), signupsWeek, paid, documents };
 }
 
 async function summarize(docs: FirebaseFirestore.QueryDocumentSnapshot[]): Promise<WorkspaceSummary[]> {
