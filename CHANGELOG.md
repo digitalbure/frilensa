@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.112.0] - 2027-01-16
+
+### Added
+- ChatGPT can now make the pictures for marketing posts, alongside Gemini. Switch it on under Marketing → AI (it needs its key on the server); each post asks for the size that fits its channel, at medium quality, and the picture goes through the same approval as before. If one picture service fails, the next one that is switched on tries.
+- The ChatGPT writing and picture models now come filled in (with an estimated cost per job and their prices), so switching it on is the only step. You can still change any of them on that screen.
+
 ## [4.111.0] - 2027-01-15
 
 ### Changed

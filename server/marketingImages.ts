@@ -5,11 +5,11 @@ import { getAdminDb, type AuthedRequest } from "./security";
 import { assertAiBudget, metered } from "./aiMeter";
 import { fileBucket, filesConfigured } from "./files";
 import { AiRefused, IMAGE_MODEL, audit, gate } from "./marketingAi";
-import { fromGeminiUsage } from "../src/lib/aiCost";
+import { fromGeminiUsage, fromOpenAiUsage } from "../src/lib/aiCost";
 import { sniffImage } from "../src/lib/mediaInput";
 import type { Campaign } from "@marketing-core/marketingBrain";
 import {
-  IMAGE_ID, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, type ImageRecord, type ImageStatus
+  IMAGE_ID, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, openAiSizeFor, type ImageRecord, type ImageStatus
 } from "@marketing-core/marketingImages";
 
 // Pictures for a campaign's posts (Admin → Marketing → a post → Pictures). The picture is made from the post's own
@@ -34,9 +34,39 @@ const gemini = () => (client ||= new GoogleGenAI({
   ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {})
 }));
 
-/** Asks the image model for one picture. Returns the bytes, checked by their magic bytes (PNG, JPEG or WebP only). */
-export async function makePicture(prompt: string, aspect: string, fail: Deps["fail"]) {
-  const model = IMAGE_MODEL();
+/** Asks OpenAI's image model for one picture (medium quality, base64 back). Same rules for the bytes as any picture. */
+async function makeOpenAiPicture(prompt: string, aspect: string, model: string, fail: Deps["fail"]) {
+  const base = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+  const data: any = await metered({ provider: "openai", model, feature: "marketing_images" }, async () => {
+    const r = await fetch(`${base}/images/generations`, {
+      method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model, prompt, size: openAiSizeFor(aspect), quality: "medium", complexity: "medium", output_format: "png", n: 1 }),
+      signal: AbortSignal.timeout(300_000)
+    }).catch(() => { throw fail(502, "The image service couldn't be reached. Try again in a minute."); });
+    const json: any = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.warn("[marketing images] OpenAI error", r.status, String(json?.error?.code || json?.error?.type || ""));
+      if (r.status === 401 || r.status === 403) throw fail(503, "The ChatGPT key on the server was refused, or this project can't use that image model.");
+      if (r.status === 429) throw fail(429, "The image service is busy right now. Wait a minute and try again.");
+      if (json?.error?.code === "moderation_blocked" || json?.error?.type === "image_generation_user_error") throw fail(422, "The image service declined this brief. Change the visual brief under Concept and try again.");
+      if (r.status === 400 || r.status === 404) throw fail(502, "The image service couldn't take this request. Check the model name under Marketing → AI.");
+      throw fail(502, `The image service couldn't be reached (error ${r.status}). Try again in a minute.`);
+    }
+    return json;
+  }, d => ({ model, ...fromOpenAiUsage(d?.usage) }));
+  const b64 = data?.data?.[0]?.b64_json;
+  if (!b64) throw fail(422, "The image service didn't return a picture for this brief. Change the visual brief and try again.");
+  const buf = Buffer.from(String(b64), "base64");
+  const mime = sniffImage(buf);
+  if (!mime) throw fail(502, "The image service's reply wasn't a picture. Try again.");
+  if (buf.length > 10 * 1024 * 1024) throw fail(502, "The picture came back too large. Try again.");
+  return { buf, mime, model };
+}
+
+/** Asks the chosen provider for one picture. Returns the bytes, checked by their magic bytes (PNG, JPEG or WebP only). */
+export async function makePicture(prompt: string, aspect: string, fail: Deps["fail"], provider = "google", chosenModel?: string) {
+  if (provider === "openai") return makeOpenAiPicture(prompt, aspect, chosenModel || "gpt-image-2.6-flare", fail);
+  const model = chosenModel || IMAGE_MODEL();
   const response: any = await metered({ provider: "gemini", model, feature: "marketing_images" }, () => gemini().models.generateContent({
     model, contents: prompt, config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: aspect } }
   }), r => fromGeminiUsage((r as any)?.usageMetadata)).catch((err: any) => {
@@ -94,14 +124,18 @@ export function imageRoutes(router: Router, { wrap, fail, loadSaved, limit }: De
     const plan = await gate("image").catch(err => { throw err instanceof AiRefused ? fail(err.status, err.message) : err; });
     const prompt = imagePrompt(post.visualPrompt, post.format.ratio);
     const aspect = aspectFor(post.format.ratio);
-    let made;
-    try { made = await makePicture(prompt, aspect, fail); }
-    catch (err: any) { audit({ actor: "admin", kind: "image", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "failed", note: "pictures" }); throw err; }
+    // The planned provider first, then any other switched-on one that fits the limits.
+    let made, used = plan.attempts[0], lastErr: unknown = null;
+    for (const a of plan.attempts) {
+      try { made = await makePicture(prompt, aspect, fail, a.id, a.model); used = a; break; }
+      catch (err: any) { lastErr = err; audit({ actor: "admin", kind: "image", provider: a.id, model: a.model, units: 1, estimateMicro: a.estimateMicro, outcome: "failed", note: "pictures" }); }
+    }
+    if (!made) throw lastErr;
     const id = `img_${crypto.randomBytes(8).toString("hex")}`;
     await fileBucket().file(pathFor(id, made.mime)).save(made.buf, { contentType: made.mime, resumable: false, metadata: { cacheControl: "private, max-age=0" } });
-    const record: ImageRecord = { id, slug, n, status: "draft", provider: plan.provider, model: made.model, aspect, mime: made.mime, bytes: made.buf.length, prompt, createdAt: new Date().toISOString() };
+    const record: ImageRecord = { id, slug, n, status: "draft", provider: used.id, model: made.model, aspect, mime: made.mime, bytes: made.buf.length, prompt, createdAt: new Date().toISOString() };
     await col().doc(id).set(record);
-    audit({ actor: "admin", kind: "image", provider: plan.provider, model: made.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "pictures" });
+    audit({ actor: "admin", kind: "image", provider: used.id, model: made.model, units: 1, estimateMicro: used.estimateMicro, outcome: "done", note: "pictures" });
     res.status(201).json({ image: record });
   }));
 

@@ -35,6 +35,13 @@ export const DEFAULT_PRICES: PriceTable = {
   haiku: { in: 1, out: 5, cacheRead: 0.1, cacheWrite: 1.25 },
   // Image models bill each picture as output tokens (about 1,290 for one), so the output price is high.
   'flash-image': { in: 0.3, out: 30, cacheRead: 0.075, cacheWrite: 0 },
+  // OpenAI (list prices, US$ per million tokens). The image models bill each picture as output tokens.
+  luna: { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0 },
+  terra: { in: 1, out: 5, cacheRead: 0.05, cacheWrite: 0 },
+  sol: { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 0 },
+  astra: { in: 8, out: 40, cacheRead: 0.4, cacheWrite: 0 },
+  flare: { in: 5, out: 30, cacheRead: 1.25, cacheWrite: 0 },
+  sunburst: { in: 5, out: 30, cacheRead: 1.25, cacheWrite: 0 },
   'flash-lite': { in: 0.1, out: 0.4, cacheRead: 0.025, cacheWrite: 0 },
   flash: { in: 0.3, out: 2.5, cacheRead: 0.075, cacheWrite: 0 },
   pro: { in: 1.25, out: 10, cacheRead: 0.31, cacheWrite: 0 }
@@ -63,6 +70,12 @@ export const dollars = (micro: number) => micro / 1_000_000;
 /** Anthropic's usage block: input_tokens excludes cached tokens. */
 export function fromAnthropicUsage(u: any): Pick<AiEvent, 'inTokens' | 'outTokens' | 'cacheRead' | 'cacheWrite' | 'searches'> {
   return { inTokens: n(u?.input_tokens), outTokens: n(u?.output_tokens), cacheRead: n(u?.cache_read_input_tokens), cacheWrite: n(u?.cache_creation_input_tokens), searches: n(u?.server_tool_use?.web_search_requests) };
+}
+
+/** OpenAI's usage block (chat and images): input_tokens or prompt_tokens include any cached tokens. */
+export function fromOpenAiUsage(u: any): Pick<AiEvent, 'inTokens' | 'outTokens' | 'cacheRead' | 'cacheWrite' | 'searches'> {
+  const cached = n(u?.prompt_tokens_details?.cached_tokens ?? u?.input_tokens_details?.cached_tokens);
+  return { inTokens: Math.max(0, n(u?.prompt_tokens ?? u?.input_tokens) - cached), outTokens: n(u?.completion_tokens ?? u?.output_tokens), cacheRead: cached, cacheWrite: 0, searches: 0 };
 }
 
 /** Gemini's usageMetadata: the prompt count includes cached tokens, and thinking tokens are billed as output. */

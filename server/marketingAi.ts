@@ -23,8 +23,9 @@ export const MODEL = () => process.env.ANTHROPIC_MARKETING_MODEL || "claude-opus
 export const specs = (): ProviderSpec[] => [
   // One text job is one Claude call (a batch of drafts, a concept, an idea list). The estimate is deliberately generous.
   { id: "claude", name: "Claude (Anthropic)", kinds: ["text"], models: { text: MODEL() }, unitCostMicro: { text: 250_000 }, priority: 10 },
-  // No model or cost until an admin enters them (for example "Astra 6.3 light"): it can't be used before that.
-  { id: "openai", name: "ChatGPT (OpenAI)", kinds: ["text"], models: {}, unitCostMicro: {}, priority: 20 },
+  // Built-in ids and estimates (editable in Marketing → AI). Text: gpt-6.1-terra, about US$0.05 for a batch of drafts. Picture:
+  // gpt-image-2.6-flare at medium quality, about US$0.05 each. Off until an admin switches it on and the server has the key.
+  { id: "openai", name: "ChatGPT (OpenAI)", kinds: ["text", "image"], models: { text: "gpt-6.1-terra", image: "gpt-image-2.6-flare" }, unitCostMicro: { text: 50_000, image: 60_000 }, priority: 20 },
   // One picture costs about US$0.04; the estimate is a little over so the limits err on the safe side. Text from Gemini isn't used by the marketing tools.
   { id: "google", name: "Gemini (Google)", kinds: ["image"], models: { image: IMAGE_MODEL() }, unitCostMicro: { image: 45_000 }, priority: 30 },
   { id: "elevenlabs", name: "ElevenLabs", kinds: ["voice"], models: {}, unitCostMicro: {} },
@@ -32,7 +33,7 @@ export const specs = (): ProviderSpec[] => [
   { id: "seedance", name: "Seedance", kinds: ["video"], models: {}, unitCostMicro: {} }
 ];
 /** The kinds each provider can actually be called for. */
-export const CALLABLE_KINDS: Record<string, Kind[]> = { claude: ["text"], openai: ["text"], google: ["image"] };
+export const CALLABLE_KINDS: Record<string, Kind[]> = { claude: ["text"], openai: ["text", "image"], google: ["image"] };
 const CALLABLE = new Set(Object.keys(CALLABLE_KINDS));
 /** Whether the server has what a provider needs to be called (its key). A provider without it is treated as unhealthy. */
 const CONFIGURED: Record<string, () => boolean> = {
