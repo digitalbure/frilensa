@@ -30,7 +30,7 @@ function PictureCard({ image, onChange, onRemove, onBrand, busy }: { key?: React
         {image.status === 'draft' && <button type="button" disabled={busy} onClick={() => onChange('rejected')} className={quiet}><X className="w-3 h-3" /> Not used</button>}
         {image.status !== 'draft' && <button type="button" disabled={busy} onClick={() => onChange('draft')} className={quiet}><RotateCcw className="w-3 h-3" /> Undo</button>}
         <a href={`/api/admin/marketing/images/${image.id}/file?download=1`} className={quiet} aria-label={`Download picture for post ${image.n}`}><Download className="w-3 h-3" /></a>
-        {onBrand && <button type="button" disabled={busy} onClick={onBrand} className={quiet} aria-label={`Download picture for post ${image.n} with the logo`}>+ Logo</button>}
+        {onBrand && <button type="button" disabled={busy} onClick={onBrand} className={quiet} aria-label={`Save picture for post ${image.n} with the logo`}>+ Logo</button>}
         <button type="button" disabled={busy} onClick={onRemove} className={quiet} aria-label={`Delete picture for post ${image.n}`}><Trash2 className="w-3 h-3" /></button>
       </div>
     </figure>
@@ -39,16 +39,15 @@ function PictureCard({ image, onChange, onRemove, onBrand, busy }: { key?: React
 
 const loadBitmap = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('A file could not be loaded.'); return createImageBitmap(await r.blob()); };
 
-/** Draws the logo on a copy of the picture in the browser and downloads it. The stored picture, its approval and any scheduled post are untouched. */
-async function downloadWithLogo(image: ImageRecord, logo: AssetMeta, corner: LogoCorner) {
+/** Draws the logo on a copy of the picture in the browser and returns it as PNG. The stored picture is untouched. */
+async function pictureWithLogo(image: ImageRecord, logo: AssetMeta, corner: LogoCorner): Promise<Blob> {
   const [pic, mark] = await Promise.all([loadBitmap(`/api/admin/marketing/images/${image.id}/file`), loadBitmap(`/api/public/marketing/assets/${logo.id}?v=${logo.version}`)]);
   const at = logoPlacement(pic.width, pic.height, mark.width, mark.height, corner);
   if (!at) throw new Error('That logo could not be placed.');
   const canvas = document.createElement('canvas'); canvas.width = pic.width; canvas.height = pic.height;
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('This browser cannot draw the picture.');
   ctx.drawImage(pic, 0, 0); ctx.drawImage(mark, at.x, at.y, at.w, at.h);
-  const blob: Blob = await new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/png'));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `post-${image.n}-with-logo.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/png'));
 }
 
 /** The logo files a picture can carry: PNGs in the public logo slots. */
@@ -64,7 +63,16 @@ export default function MarketingImages({ campaign, showToast }: { campaign: Cam
   const base = `/campaigns/${encodeURIComponent(campaign.slug)}`;
   useEffect(() => { call<{ assets: AssetMeta[] }>('/assets').then(r => { const l = logoChoices(r.assets); setLogos(l); setLogoId(l[0]?.id || ''); }).catch(() => undefined); }, []);
   const logo = logos.find(l => l.id === logoId);
-  const brand = async (i: ImageRecord) => { if (!logo) return; try { await downloadWithLogo(i, logo, corner); } catch (e: any) { setProblem(e.message || 'The picture could not be made.'); } };
+  // Saves the copy with the logo as a new draft of the same post: approve it like any picture, then schedule or download it.
+  const brand = async (i: ImageRecord) => {
+    if (!logo) return; setBusy('x'); setProblem(null);
+    try {
+      const blob = await pictureWithLogo(i, logo, corner);
+      const r = await fetch(`/api/admin/marketing/images/${i.id}/with-logo`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob });
+      const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || 'The picture could not be saved.');
+      setImages(list => [...(list || []), b.image]); showToast('Saved a copy with the logo. Approve it to use it.');
+    } catch (e: any) { setProblem(e.message || 'The picture could not be made.'); } finally { setBusy(null); }
+  };
   useEffect(() => { call<{ images: ImageRecord[] }>(`${base}/images`).then(r => setImages(r.images)).catch(e => setProblem(e.message)); }, [campaign.slug]);
 
   const make = async (n: number) => {
@@ -90,9 +98,9 @@ export default function MarketingImages({ campaign, showToast }: { campaign: Cam
         <p className="text-[11px] text-slate-400">A picture is made from the post's own picture brief, with your brand colours and a calm corner for the logo. It never has words or people's faces in it: add the logo and headline yourself. Each picture costs a few cents and counts towards the limits under AI. Up to {MAX_IMAGES_PER_POST} per post.</p>
         {logos.length > 0 && (
           <div className="flex flex-wrap items-end gap-3" data-testid="logo-choice">
-            <label className="text-[10px] text-slate-400">Logo for "+ Logo" downloads<select aria-label="Logo for downloads" value={logoId} onChange={e => setLogoId(e.target.value)} className="block bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-100">{logos.map(l => <option key={l.id} value={l.id}>{l.role.replace('logo-', 'Logo ')} · {l.variant}</option>)}</select></label>
+            <label className="text-[10px] text-slate-400">Logo for "+ Logo" copies<select aria-label="Logo for copies" value={logoId} onChange={e => setLogoId(e.target.value)} className="block bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-100">{logos.map(l => <option key={l.id} value={l.id}>{l.role.replace('logo-', 'Logo ')} · {l.variant}</option>)}</select></label>
             <label className="text-[10px] text-slate-400">Corner<select aria-label="Logo corner" value={corner} onChange={e => setCorner(e.target.value as LogoCorner)} className="block bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-100">{LOGO_CORNERS.map(c => <option key={c} value={c}>{LOGO_CORNER_NAMES[c]}</option>)}</select></label>
-            <span className="text-[10px] text-slate-500">Makes a copy to download. The picture you approved is not changed.</span>
+            <span className="text-[10px] text-slate-500">Saves a copy as a new picture to approve. The original is not changed.</span>
           </div>
         )}
         {problem && <p className="text-xs text-rose-300" role="alert">{problem}</p>}

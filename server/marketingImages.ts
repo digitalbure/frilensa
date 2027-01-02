@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { Router, Response } from "express";
+import express, { type Router, type Response } from "express";
 import { GoogleGenAI } from "@google/genai";
 import { getAdminDb, type AuthedRequest } from "./security";
 import { assertAiBudget, metered } from "./aiMeter";
@@ -102,6 +102,23 @@ export function imageRoutes(router: Router, { wrap, fail, loadSaved, limit }: De
     const record: ImageRecord = { id, slug, n, status: "draft", provider: plan.provider, model: made.model, aspect, mime: made.mime, bytes: made.buf.length, prompt, createdAt: new Date().toISOString() };
     await col().doc(id).set(record);
     audit({ actor: "admin", kind: "image", provider: plan.provider, model: made.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "pictures" });
+    res.status(201).json({ image: record });
+  }));
+
+  // A copy of a picture with the brand logo on it, drawn in the browser and sent here as PNG. It is a new draft of the same
+  // post (so it is approved, or not, like any other picture), costs nothing and calls no AI; the original is not changed.
+  router.post("/images/:id/with-logo", limit({ name: "marketing-logo", max: 30, windowMs: 60 * 60_000 }), express.raw({ type: () => true, limit: "12mb" }), wrap(async (req, res) => {
+    if (!filesConfigured()) throw fail(503, "File storage isn't set up yet (FILES_BUCKET), so pictures can't be kept here.");
+    const from = await load(req.params.id);
+    const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (sniffImage(buf) !== "image/png") throw fail(400, "Send the picture with the logo as a PNG.");
+    if (buf.length > 10 * 1024 * 1024) throw fail(413, "That picture is too large.");
+    const problem = imageLimitProblem((await forCampaign(from.slug)).filter(i => i.n === from.n));
+    if (problem) throw fail(409, problem);
+    const id = `img_${crypto.randomBytes(8).toString("hex")}`;
+    await fileBucket().file(pathFor(id, "image/png")).save(buf, { contentType: "image/png", resumable: false, metadata: { cacheControl: "private, max-age=0" } });
+    const record: ImageRecord = { id, slug: from.slug, n: from.n, status: "draft", provider: "logo", model: "browser", aspect: from.aspect, mime: "image/png", bytes: buf.length, prompt: from.prompt, createdAt: new Date().toISOString(), fromId: from.id };
+    await col().doc(id).set(record);
     res.status(201).json({ image: record });
   }));
 

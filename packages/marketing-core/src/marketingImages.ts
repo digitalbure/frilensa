@@ -19,6 +19,8 @@ export interface ImageRecord {
   /** The exact prompt used, so the picture can be understood and redone. It is the post's brief, never a person's data. */
   prompt: string;
   createdAt: string; decidedAt?: string;
+  /** Set on a copy made from another picture (the brand logo drawn on it). */
+  fromId?: string;
 }
 
 /** Aspect ratios the image providers accept. */

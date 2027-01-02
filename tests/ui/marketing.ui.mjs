@@ -40,6 +40,11 @@ const check = async (name, fn) => {
     }
     const picFile = path.match(/^\/images\/([^/]+)\/file$/);
     if (picFile) return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+    const withLogo = path.match(/^\/images\/([^/]+)\/with-logo$/);
+    if (withLogo && req.method() === 'POST') {
+      const buf = req.postDataBuffer(); state.calls.push(['logo', withLogo[1], buf && buf.slice(1, 4).toString()]);
+      const from = state.pics.find(x => x.id === withLogo[1]); const pic = { ...from, id: 'img_00000000000000bb', status: 'draft', provider: 'logo', fromId: from.id }; state.pics.push(pic); return json({ image: pic }, 201);
+    }
     const picOne = path.match(/^\/images\/([^/]+)$/);
     if (picOne) {
       const pic = state.pics.find(x => x.id === picOne[1]);
@@ -147,7 +152,7 @@ await check('AI tab: providers, limits, spend and the job record', async (page, 
   await until(() => state.aiPut.providers.openai.enabled === true && state.aiPut.providers.openai.models.text === 'Astra 6.3 light');
 });
 
-await check('Pictures: download a copy with the brand logo in a corner, leaving the picture as it was', async (page, state) => {
+await check('Pictures: save a copy with the brand logo as a new draft, leaving the picture as it was', async (page, state) => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   await page.route('**/api/public/marketing/assets/**', r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   state.assets = [{ id: 'logo1', role: 'logo-horizontal', variant: 'color', label: '', format: 'png', mime: 'image/png', size: 70, version: 'v1', public: true }, { id: 'logo2', role: 'logo-horizontal', variant: 'color', label: '', format: 'svg', mime: 'image/svg+xml', size: 70, version: 'v1', public: true }];
@@ -155,11 +160,13 @@ await check('Pictures: download a copy with the brand logo in a corner, leaving 
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
   await page.locator('summary', { hasText: 'Pictures' }).click();
   await page.getByTestId('logo-choice').waitFor();
-  assert.equal(await page.getByLabel('Logo for downloads').locator('option').count(), 1, 'only PNG logos are offered');
+  assert.equal(await page.getByLabel('Logo for copies').locator('option').count(), 1, 'only PNG logos are offered');
   await page.getByLabel('Logo corner').selectOption('top-left');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download picture for post 1 with the logo' }).click()]);
-  assert.equal(download.suggestedFilename(), 'post-1-with-logo.png');
-  assert.equal(state.calls.filter(c => c[0] === 'decide' || c[0] === 'remove').length, 0, 'downloading changed the stored picture');
+  await page.getByRole('button', { name: 'Save picture for post 1 with the logo' }).click();
+  await page.getByTestId('picture-img_00000000000000bb').waitFor();
+  const sent = state.calls.find(c => c[0] === 'logo'); assert.equal(sent[1], 'img_00000000000000aa'); assert.equal(sent[2], 'PNG', 'a PNG was sent');
+  assert.match(await page.getByTestId('picture-img_00000000000000bb').innerText(), /Waiting for you/i);
+  assert.equal(state.calls.filter(c => c[0] === 'decide' || c[0] === 'remove').length, 0, 'saving a copy changed the stored picture');
   state.assets = []; state.pics = [];
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
   await page.locator('summary', { hasText: 'Pictures' }).click();

@@ -2019,6 +2019,32 @@ try {
     assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
     assert.deepEqual((await j(await mk(A, `/campaigns/${slug}/images`))).body.images, []); assert.equal((await mk(A, `/images/${more[2]}/file`)).status, 404);
   });
+  await check('Marketing pictures with the logo: a browser-made PNG copy is a new draft, free, and the original is untouched', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: true } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'Logo copy test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-06-07', weeks: 1 } }));
+    const slug = made.body.campaign.slug; const n = made.body.campaign.posts[0].n;
+    const orig = (await j(await mk(A, `/campaigns/${slug}/posts/${n}/images`, 'POST', {}))).body.image;
+    const png = Buffer.from(TINY_PNG, 'base64');
+    const send = (who, id, body, type = 'image/png') => fetch(`${API}/api/admin/marketing/images/${id}/with-logo`, { method: 'POST', headers: { ...auth(who), 'Content-Type': type }, body });
+    assert.equal((await send(B, orig.id, png)).status, 403, 'only admins');
+    assert.equal((await send(A, 'img_0123456789abcdef', png)).status, 404);
+    assert.equal((await send(A, orig.id, Buffer.from('not a picture'))).status, 400); assert.equal((await send(A, orig.id, Buffer.from('/9j/4AAQSkZJRg==', 'base64'), 'image/jpeg')).status, 400, 'PNG only');
+    const gemBefore = geminiCalls.length;
+    const r = await j(await send(A, orig.id, png)); assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual([r.body.image.status, r.body.image.provider, r.body.image.fromId, r.body.image.n, r.body.image.aspect], ['draft', 'logo', orig.id, n, orig.aspect]);
+    assert.equal(geminiCalls.length, gemBefore, 'the logo copy called the image service');
+    const file = await fetch(`${API}/api/admin/marketing/images/${r.body.image.id}/file`, { headers: auth(A) }); assert.equal(file.status, 200); assert.deepEqual(Buffer.from(await file.arrayBuffer()), png);
+    const list = (await j(await mk(A, `/campaigns/${slug}/images`))).body.images; assert.equal(list.find(i => i.id === orig.id).status, 'draft'); assert.equal(list.length, 2);
+    // It is held to the same limit per post as any picture
+    let last = 201; for (let i = 0; i < 4 && last === 201; i++) last = (await send(A, orig.id, png)).status; assert.equal(last, 409);
+    // It is approved like any other picture, and goes with the campaign when it is deleted
+    assert.equal((await j(await mk(A, `/images/${r.body.image.id}`, 'PATCH', { status: 'approved' }))).body.image.status, 'approved');
+    assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
+    assert.equal((await fetch(`${API}/api/admin/marketing/images/${r.body.image.id}/file`, { headers: auth(A) })).status, 404);
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: false } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
+  });
   await check('Marketing pictures on posts: only this post\'s approved picture goes up, as a file, and only while it is exactly as approved', async () => {
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const runJob = async () => (await j(await fetch(`${API}/api/jobs/marketing`, { method: 'POST', headers: { 'X-Job-Secret': 'e2e-jobs-secret' } }))).body;
