@@ -10,6 +10,7 @@
 | Google Cloud Scheduler | Daily job and 5-minute marketing job | Created by `deploy.sh` | | Re-run `deploy.sh` in the new project |
 | Anthropic (Claude) | Assistant, marketing drafts and ideas | `ANTHROPIC_API_KEY` | | Buyer's own API key; usage and budget are in Admin → AI usage |
 | Google (Gemini) | Document and receipt reading, some AI features, and (marketing, when switched on) pictures for campaign posts | `GEMINI_API_KEY` | | Buyer's own key |
+| OpenAI-compatible writing service (optional, marketing) | Campaign drafts and concept suggestions when an admin switches it on in Marketing → AI and enters a model name; only the brand kit and post briefs are sent, never a person's or business's data | `OPENAI_API_KEY`, optional `OPENAI_BASE_URL` | | Buyer's own key |
 | Resend (or SendGrid) | All transactional email | `RESEND_API_KEY` / `SENDGRID_API_KEY`, `EMAIL_FROM` | | Buyer's account; the sending domain must be verified with the provider (DNS) |
 | PayPal | Plan payments (Frilensa's own app) and each business's own Pay now | `FRILENSA_PAYPAL_*` | | Buyer's PayPal REST app. Customers' own keys stay in their records, encrypted with `PAYMENT_SECRETS_KEY` which must be carried over unchanged |
 | Cloudflare Turnstile | Bot check on public forms (optional) | `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY` | | Buyer's site key |

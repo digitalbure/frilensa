@@ -153,6 +153,7 @@ const fakeClaude = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const r = JSON.parse(body || '{}'); claudeCalls.push(r);
     const last = r.messages[r.messages.length - 1];
+    if (/CLAUDEDOWN/.test(typeof last.content === 'string' ? last.content : JSON.stringify(last.content))) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'down for the test' } })); }
     const results = Array.isArray(last.content) ? last.content.filter(c => c.type === 'tool_result') : [];
     let out;
     if (r.output_config?.format?.schema?.properties?.ideas) {
@@ -189,6 +190,23 @@ const fakeClaude = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out));
   });
 }).listen(3398);
+
+// Fake ChatGPT-style API (OpenAI-compatible chat completions): writes drafts or a concept, records each request.
+const openaiCalls = [];
+const fakeOpenAi = http.createServer((req, res) => {
+  let body = ''; req.on('data', d => body += d); req.on('end', () => {
+    const r = JSON.parse(body || '{}'); openaiCalls.push({ url: req.url, auth: req.headers.authorization, body: r });
+    const sys = r.messages[0].content, user = r.messages[1].content;
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    if (/OPENAIDOWN/.test(user)) return send(500, { error: { message: 'down for the test' } });
+    const usage = { prompt_tokens: 1000, completion_tokens: 500, prompt_tokens_details: { cached_tokens: 0 } };
+    if (/REFUSE/.test(user)) return send(200, { model: r.model, choices: [{ message: { role: 'assistant', content: null, refusal: 'no' }, finish_reason: 'stop' }], usage });
+    let content;
+    if (/"angleBrief"/.test(sys) && !/"posts"/.test(sys)) content = { angle: 'Paid before Christmas', angleBrief: 'Get your last invoices out and paid.', feature: 'Invoices', visualPrompt: 'A calm feed image of a desk with an invoice being sent.' };
+    else content = { posts: [...user.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1])).map(n => ({ n, hook: `Hook ${n}`, copy: `Hook ${n}\nSend a quote and get paid.`, hashtags: ['#Fiji'], altText: `Visual ${n}` })) };
+    send(200, { model: r.model, choices: [{ message: { role: 'assistant', content: JSON.stringify(content) }, finish_reason: 'stop' }], usage });
+  });
+}).listen(3392);
 
 // Fake Gemini image API: returns a tiny PNG (or a blocked-brief answer) and records each request.
 const geminiCalls = [];
@@ -270,7 +288,7 @@ const waitHook = async (match, ms = 5000) => {
 
 // --- start the real server against the emulators ---
 try { await fetch(`${API}/api/health`); console.error('Port 3300 is already in use; stop that process and rerun.'); process.exit(1); } catch {}
-const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', EMBED_POLICY_TTL_MS: '0', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', GOOGLE_API_KEY: 'test-key', GEMINI_BASE_URL: 'http://127.0.0.1:3393', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_MARKETING_LIMIT: '2000', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const server = spawn('npx', ['tsx', 'server.ts'], { cwd: process.argv[2], env: { ...process.env, PORT: '3300', EMBED_POLICY_TTL_MS: '0', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: P, FIRESTORE_DATABASE_ID: '(default)', GCLOUD_PROJECT: P, PORTAL_SESSION_SECRET: 'e2e', SENDGRID_API_KEY: 'test-key', SENDGRID_API_URL: 'http://127.0.0.1:3399/v3/mail/send', APP_URL: 'https://frilensa.example', JOBS_SECRET: 'e2e-jobs-secret', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199', FILES_BUCKET: 'frilensa-e2e-files', GOOGLE_API_KEY: 'test-key', OPENAI_API_KEY: 'test-key', OPENAI_BASE_URL: 'http://127.0.0.1:3392', GEMINI_BASE_URL: 'http://127.0.0.1:3393', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:3398', PAYPAL_API_BASE: 'http://127.0.0.1:3397', FACEBOOK_GRAPH_URL: 'http://127.0.0.1:3395', PAYMENT_SECRETS_KEY: 'e2e-payment-secrets', BOOKING_MIN_FILL_MS: '300', BETA_MIN_FILL_MS: '300', BETA_IP_LIMIT: '100', BOOKING_PAGE_DAILY_CAP: '4', BOOKING_PAGE_IP_LIMIT: '50', WEBHOOK_ALLOW_PRIVATE: '1', ADMIN_MARKETING_LIMIT: '2000', ADMIN_EMAILS: 'alice@studio.fj', FRILENSA_PAYPAL_CLIENT_ID: PP_ID, FRILENSA_PAYPAL_SECRET: PP_SECRET, FRILENSA_PAYPAL_ENV: 'sandbox' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 
@@ -1908,11 +1926,11 @@ try {
     assert.equal((await mk(B, '/ai')).status, 403); assert.equal((await mk(B, '/ai', 'PUT', {})).status, 403);
     let o = (await j(await mk(A, '/ai'))).body;
     assert.deepEqual(o.providers.filter(p => p.enabled).map(p => p.id), ['claude'], 'Claude is on by default, nothing else');
-    assert.deepEqual(o.providers.filter(p => p.callable).map(p => p.id), ['claude', 'google']);
+    assert.deepEqual(o.providers.filter(p => p.callable).map(p => p.id), ['claude', 'openai', 'google']);
     assert.deepEqual([o.caps.perJobMicro, o.caps.monthMicro], [2_000_000, 50_000_000]);
     // A provider that can't be called yet can't be switched on, and bad limits are cleaned
-    o = (await j(await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: true }, nope: { enabled: true } }, caps: { perJobMicro: -1, monthMicro: 'x' } }))).body;
-    assert.equal(o.providers.find(p => p.id === 'openai').enabled, false); assert.equal(o.caps.perJobMicro, 2_000_000);
+    o = (await j(await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, elevenlabs: { enabled: true }, nope: { enabled: true } }, caps: { perJobMicro: -1, monthMicro: 'x' } }))).body;
+    assert.equal(o.providers.find(p => p.id === 'elevenlabs').enabled, false); assert.equal(o.caps.perJobMicro, 2_000_000);
     // A job is recorded without what was written
     const before = (await j(await mk(A, '/ai'))).body.audit.length;
     assert.equal((await mk(A, `/campaigns/${slug}/drafts`, 'POST', { redo: [1] })).status, 200);
@@ -2049,6 +2067,61 @@ try {
     assert.equal((await runJob()).held, 1); assert.equal(fbHits.length, 0); assert.match((await j(await mk(A, `/campaigns/${slug}/schedule`))).body.items.find(i => i.n === n2).heldReason, /picture was deleted/);
     await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: false } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
     await mk(A, '/social/posting', 'PUT', { enabled: false, dailyCap: 3 }); await mk(A, '/social/facebook', 'DELETE');
+  });
+  await check('Marketing writing providers: a ChatGPT-style model is a setting, needs a price, and Claude falls back to it', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const ai = (path, method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const caps = { perJobMicro: 2_000_000, monthMicro: 50_000_000 };
+    const setAi = (claude, openai, model = 'Astra 6.3 light', cost = 0.06) => mk(A, '/ai', 'PUT', { providers: { claude: { enabled: claude }, openai: { enabled: openai, models: model ? { text: model } : {}, costMicro: { text: Math.round(cost * 1e6) } } }, caps });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'Provider test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-08-02', weeks: 1 } }));
+    assert.equal(made.status, 201); const slug = made.body.campaign.slug; const ns = made.body.campaign.posts.map(p => p.n);
+    const drafts = (body = {}) => mk(A, `/campaigns/${slug}/drafts`, 'POST', body);
+    // Listed with no model and no cost, off, and not usable until it has a model, a cost, a price and its key
+    let o = (await j(await mk(A, '/ai'))).body; let g = o.providers.find(p => p.id === 'openai');
+    assert.deepEqual([g.enabled, g.callable, g.configured, g.callableKinds, g.models, g.ready], [false, true, true, ['text'], {}, []]);
+    // The model name is plain text an admin types; junk is dropped
+    o = (await j(await setAi(false, true, '<script>'))).body; assert.deepEqual(o.providers.find(p => p.id === 'openai').models, {});
+    // A model with no price row is not used (so its spend could never be counted)
+    o = (await j(await setAi(false, true))).body; g = o.providers.find(p => p.id === 'openai');
+    assert.deepEqual([g.models, g.costMicro, g.priced, g.healthy], [{ text: 'Astra 6.3 light' }, { text: 60_000 }, false, false]);
+    let r = await drafts(); assert.equal(r.status, 503); assert.match((await r.json()).error, /No writing provider is switched on/); assert.equal(openaiCalls.length, 0);
+    // With a price row it is usable
+    assert.equal((await ai('/settings', 'PUT', { prices: { astra: { in: 1, out: 4, cacheRead: 0, cacheWrite: 0 } } })).status, 200);
+    o = (await j(await mk(A, '/ai'))).body; g = o.providers.find(p => p.id === 'openai'); assert.deepEqual([g.priced, g.healthy, g.ready], [true, true, ['text']]);
+    // Claude off, ChatGPT-style on: the drafts come from it, with the typed model, and Claude is never called
+    const claudeBefore = claudeCalls.length;
+    r = await j(await drafts()); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.written, ns.length);
+    assert.equal(claudeCalls.length, claudeBefore, 'Claude was called while switched off');
+    const call = openaiCalls[0]; assert.equal(call.url, '/chat/completions'); assert.equal(call.auth, 'Bearer test-key'); assert.equal(call.body.model, 'Astra 6.3 light');
+    assert.deepEqual(call.body.response_format, { type: 'json_object' }); assert.match(call.body.messages[0].content, /brand kit/i); assert.match(call.body.messages[0].content, /JSON schema/);
+    assert.ok(!JSON.stringify(call.body).includes(A.email), "someone's data sent to the writing service");
+    assert.ok(r.body.drafts.every(d => d.status === 'draft' && d.copy.includes('Send a quote')));
+    let line = (await j(await mk(A, '/ai'))).body.audit[0]; assert.deepEqual([line.provider, line.model, line.outcome, line.note], ['openai', 'Astra 6.3 light', 'done', 'drafts']);
+    // Counted by feature and model, and priced from the row (not free)
+    let usage; for (let i = 0; i < 40; i++) { usage = (await j(await ai('?days=7'))).body; if (usage.report.byModel.some(m => m.name === 'astra_6_3_light')) break; await new Promise(x => setTimeout(x, 150)); }
+    const m = usage.report.byModel.find(x => x.name === 'astra_6_3_light'); assert.ok(m && m.costMicro > 0, 'the ChatGPT-style call was not priced');
+    // Refusals are reported as its own, and concepts work the same way
+    r = await drafts({ redo: [ns[0]], note: 'REFUSE please' }); assert.equal(r.status, 422); assert.match((await r.json()).error, /ChatGPT declined/);
+    const enh = await j(await mk(A, `/campaigns/${slug}/concepts/${ns[0]}/enhance`, 'POST', {})); assert.equal(enh.status, 200, JSON.stringify(enh.body)); assert.equal(enh.body.suggestion.angle, 'Paid before Christmas');
+    // Idea suggestions need Claude's web search: refused while Claude is off
+    r = await mk(A, '/ideas/generate', 'POST', { useNews: false }); assert.equal(r.status, 503); assert.match((await r.json()).error, /needs Claude .*switched on/);
+    // Both on: Claude goes first, and when it fails the job moves to the next one and both attempts are recorded
+    await setAi(true, true);
+    const openaiBefore = openaiCalls.length;
+    r = await j(await drafts({ redo: [ns[0]], note: 'CLAUDEDOWN' })); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(openaiCalls.length, openaiBefore + 1, 'the fallback was not used');
+    const lines = (await j(await mk(A, '/ai'))).body.audit.slice(0, 2); assert.deepEqual(lines.map(l => [l.provider, l.outcome]).sort(), [['claude', 'failed'], ['openai', 'done']]);
+    r = await drafts({ redo: [ns[0]], note: 'fine' }); assert.equal(r.status, 200); assert.equal(openaiCalls.length, openaiBefore + 1, 'the second provider was used when the first was fine');
+    // Every provider failing is an error that says so, and never a success
+    r = await drafts({ redo: [ns[0]], note: 'CLAUDEDOWN OPENAIDOWN' }); assert.equal(r.status, 502);
+    // Over the one-job limit: refused before either is called
+    const all = claudeCalls.length + openaiCalls.length;
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true, costMicro: { text: 3_000_000 } }, openai: { enabled: true, models: { text: 'Astra 6.3 light' }, costMicro: { text: 3_000_000 } } }, caps });
+    r = await drafts({ redo: [ns[0]] }); assert.equal(r.status, 429); assert.equal(claudeCalls.length + openaiCalls.length, all, 'a provider was called despite the limit');
+    // Put everything back
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: false } }, caps });
+    await ai('/settings', 'PUT', { prices: {} });
+    assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
   });
   await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
     const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -4100,6 +4173,7 @@ try {
   fakeSendGrid.close();
   fakeClaude.close();
   fakeGemini.close();
+  fakeOpenAi.close();
   fakePaypal.close();
   fakeFacebook.close();
   fakeHooks.close();

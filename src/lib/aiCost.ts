@@ -3,7 +3,7 @@
 // admin can edit, and added to a daily total. Prices are ESTIMATES from published list prices: they are the admin's
 // to keep in line with the real bill, and a price change only affects calls made after it.
 
-export type AiProvider = 'anthropic' | 'gemini';
+export type AiProvider = 'anthropic' | 'gemini' | 'openai';
 
 export interface AiEvent {
   provider: AiProvider;

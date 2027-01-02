@@ -27,7 +27,9 @@ export interface ProviderSpec {
   priority?: number;
 }
 
-export interface ProviderSetting { enabled: boolean; healthy?: boolean }
+/** What an admin can set per provider. `models` and `costMicro` override the built-in entry, so a new model (or a
+ *  renamed one) is a setting, not a code change. */
+export interface ProviderSetting { enabled: boolean; healthy?: boolean; models?: Partial<Record<Kind, string>>; costMicro?: Partial<Record<Kind, number>> }
 export interface Caps { perJobMicro: number; monthMicro: number }
 export const DEFAULT_CAPS: Caps = { perJobMicro: 2_000_000, monthMicro: 50_000_000 };
 
@@ -36,12 +38,27 @@ export interface Job { kind: Kind; units: number; /** Prefer this provider if it
 export interface Plan { ok: true; provider: string; model: string; estimateMicro: number; fallbacks: string[] }
 export interface Refusal { ok: false; reason: 'no_provider' | 'too_costly' | 'over_month' | 'bad_job'; message: string }
 
+/** The specs with each provider's settings applied: a model id or cost the admin set replaces the built-in one. */
+export function effectiveSpecs(specs: ProviderSpec[], settings: Record<string, ProviderSetting>): ProviderSpec[] {
+  return specs.map(s => {
+    const set = settings[s.id];
+    if (!set?.models && !set?.costMicro) return s;
+    const models = { ...s.models }, unitCostMicro = { ...s.unitCostMicro };
+    for (const k of s.kinds) {
+      const m = set.models?.[k]; if (typeof m === 'string' && m) models[k] = m;
+      const c = set.costMicro?.[k]; if (typeof c === 'number' && Number.isFinite(c) && c >= 0) unitCostMicro[k] = c;
+    }
+    return { ...s, models, unitCostMicro };
+  });
+}
+
 export const estimateMicro = (spec: ProviderSpec, kind: Kind, units: number) => Math.ceil((spec.unitCostMicro[kind] ?? 0) * Math.max(0, units));
 
 const dollars = (micro: number) => `US$${(micro / 1_000_000).toFixed(2)}`;
 
 /** Chooses a provider for a job, or says why not. `spentMicro` is this month's spend so far. */
-export function planJob(job: Job, specs: ProviderSpec[], settings: Record<string, ProviderSetting>, caps: Caps, spentMicro: number): Plan | Refusal {
+export function planJob(job: Job, rawSpecs: ProviderSpec[], settings: Record<string, ProviderSetting>, caps: Caps, spentMicro: number): Plan | Refusal {
+  const specs = effectiveSpecs(rawSpecs, settings);
   if (!KINDS.includes(job.kind) || !Number.isFinite(job.units) || job.units <= 0) return { ok: false, reason: 'bad_job', message: 'That job is not valid.' };
   const usable = specs
     .filter(s => s.kinds.includes(job.kind) && !!s.models[job.kind] && settings[s.id]?.enabled === true && settings[s.id]?.healthy !== false && s.unitCostMicro[job.kind] !== undefined)
@@ -67,13 +84,14 @@ export async function runJob<T>(job: Job, ctx: { specs: ProviderSpec[]; settings
   const audit: AuditEntry[] = [];
   const entry = (p: { provider: string; model: string; estimateMicro: number }, outcome: AuditEntry['outcome'], note?: string) =>
     audit.push({ at: now(), actor: ctx.actor, kind: job.kind, provider: p.provider, model: p.model, units: job.units, estimateMicro: p.estimateMicro, outcome, ...(note ? { note } : {}) });
+  const specs = effectiveSpecs(ctx.specs, ctx.settings);
   const plan = planJob(job, ctx.specs, ctx.settings, ctx.caps, ctx.spentMicro);
   if (plan.ok === false) { const no = plan as Refusal; entry({ provider: '', model: '', estimateMicro: 0 }, 'refused', no.reason); return { ok: false, message: no.message, audit }; }
   const yes = plan as Plan;
   const order = [yes.provider, ...yes.fallbacks];
   let spent = ctx.spentMicro;
   for (const id of order) {
-    const spec = ctx.specs.find(s => s.id === id)!;
+    const spec = specs.find(s => s.id === id)!;
     const model = spec.models[job.kind]!, est = estimateMicro(spec, job.kind, job.units);
     if (est > ctx.caps.perJobMicro || spent + est > ctx.caps.monthMicro) continue;
     try {
@@ -90,16 +108,34 @@ export async function runJob<T>(job: Job, ctx: { specs: ProviderSpec[]; settings
 }
 
 /** What the admin screen shows: each provider, what it can do, and whether it is usable right now. */
-export function providerOverview(specs: ProviderSpec[], settings: Record<string, ProviderSetting>) {
-  return specs.map(s => ({ id: s.id, name: s.name, kinds: s.kinds, enabled: settings[s.id]?.enabled === true, healthy: settings[s.id]?.healthy !== false,
-    ready: s.kinds.filter(k => !!s.models[k] && s.unitCostMicro[k] !== undefined) }));
+export function providerOverview(rawSpecs: ProviderSpec[], settings: Record<string, ProviderSetting>) {
+  return effectiveSpecs(rawSpecs, settings).map(s => ({ id: s.id, name: s.name, kinds: s.kinds, enabled: settings[s.id]?.enabled === true, healthy: settings[s.id]?.healthy !== false,
+    models: s.models, costMicro: s.unitCostMicro, ready: s.kinds.filter(k => !!s.models[k] && s.unitCostMicro[k] !== undefined) }));
 }
 
-/** Cleans settings that came from a request: only known providers, only booleans. */
+/** A model id typed by an admin ("astra-6.3-light", "gemini-2.5-flash-image", "vendor/model:tag"): trimmed, plain characters only, or "". */
+export function cleanModelId(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s.length > 0 && s.length <= 80 && /^[A-Za-z0-9][A-Za-z0-9 ._:/@+-]*$/.test(s) ? s : '';
+}
+
+/** Cleans settings that came from a request: only known providers, switches as booleans, and model ids and costs only
+ *  for the kinds a provider can make. An empty model or a missing cost means "use the built-in one". */
 export function cleanProviderSettings(input: unknown, specs: ProviderSpec[]): Record<string, ProviderSetting> {
   const out: Record<string, ProviderSetting> = {};
   const raw = input && typeof input === 'object' ? input as Record<string, any> : {};
-  for (const s of specs) out[s.id] = { enabled: raw[s.id]?.enabled === true };
+  for (const s of specs) {
+    const one: ProviderSetting = { enabled: raw[s.id]?.enabled === true };
+    const models: Partial<Record<Kind, string>> = {}, costMicro: Partial<Record<Kind, number>> = {};
+    for (const k of s.kinds) {
+      const m = cleanModelId(raw[s.id]?.models?.[k]); if (m) models[k] = m;
+      const c = raw[s.id]?.costMicro?.[k];
+      if (typeof c === 'number' && Number.isFinite(c) && c >= 0) costMicro[k] = Math.min(Math.round(c), 50_000_000);
+    }
+    if (Object.keys(models).length) one.models = models;
+    if (Object.keys(costMicro).length) one.costMicro = costMicro;
+    out[s.id] = one;
+  }
   return out;
 }
 
