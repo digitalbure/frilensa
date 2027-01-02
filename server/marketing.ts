@@ -18,6 +18,7 @@ import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { organiseRoutes } from "./marketingOrganise";
+import { AiRefused, audit, gate, overview, saveMarketingAi } from "./marketingAi";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
 import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "@marketing-core/marketingBrain";
@@ -42,7 +43,7 @@ class MarketingError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const wrap = (h: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) =>
-  h(req, res).catch(err => err instanceof MarketingError || err instanceof IdeaError || err instanceof AiPausedError ? res.status(err.status).json({ error: err.message }) : next(err));
+  h(req, res).catch(err => err instanceof MarketingError || err instanceof IdeaError || err instanceof AiPausedError || err instanceof AiRefused ? res.status(err.status).json({ error: err.message }) : next(err));
 
 /** A file shipped next to the server (the Dockerfile copies the docs in), or "" when it isn't there. */
 function readDoc(relative: string) {
@@ -102,6 +103,10 @@ export function createAdminMarketingRouter() {
 
   // Folders, status, tags, archive, duplicate and bulk changes. Mounted first so /campaigns/bulk isn't read as a slug.
   organiseRoutes(router, { wrap, fail: (status, message) => new MarketingError(status, message), loadKit: currentBrandKit });
+
+  // Which AI providers may be used, their limits, this month's spend and the record of jobs (names and numbers only).
+  router.get("/ai", wrap(async (_req, res) => { res.json(await overview()); }));
+  router.put("/ai", wrap(async (req, res) => { await saveMarketingAi({ providers: req.body?.providers, caps: req.body?.caps }, req.user!.email || ""); res.json(await overview()); }));
 
   router.get("/kit", wrap(async (_req, res) => { res.json({ kit: await currentBrandKit() }); }));
 
@@ -233,6 +238,7 @@ export function createAdminMarketingRouter() {
     if (!post) throw new MarketingError(404, "No such post in this campaign.");
     const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim().slice(0, 500) : "";
     await assertAiBudget();
+    const plan = await gate("text");
     const playbook = await readPlaybook();
     const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_concepts" }, () => anthropic().beta.messages.create({
       model: DRAFT_MODEL(),
@@ -248,6 +254,7 @@ export function createAdminMarketingRouter() {
       if (err instanceof Anthropic.APIError) throw new MarketingError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}). Try again in a minute.`);
       throw err;
     });
+    audit({ actor: "admin", kind: "text", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "concepts" });
     if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to change this concept. Change the instruction and try again.");
     let parsed: any;
     try { parsed = JSON.parse(response.content.map((c: any) => c.type === "text" ? c.text : "").join("")); } catch { throw new MarketingError(502, "Claude's reply couldn't be read. Try again."); }
@@ -269,6 +276,7 @@ export function createAdminMarketingRouter() {
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
 
     await assertAiBudget();
+    const plan = await gate("text");
     const playbook = await readPlaybook();
     const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_drafts" }, () => anthropic().beta.messages.create({
       model: DRAFT_MODEL(),
@@ -288,6 +296,7 @@ export function createAdminMarketingRouter() {
       }
       throw err;
     });
+    audit({ actor: "admin", kind: "text", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "drafts" });
     if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to write these posts. Change the campaign notes or offer and try again.");
     if (response.stop_reason === "max_tokens") throw new MarketingError(502, "The drafts were cut off. Try again.");
     const text = response.content.map((c: any) => c.type === "text" ? c.text : "").join("");

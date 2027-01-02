@@ -14,6 +14,7 @@ import { appConfirm } from '../lib/appConfirm';
 import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFiles';
 import FeaturesTab, { FeaturePicker } from './MarketingFeatures';
 import { audienceFlags } from '@marketing-core/marketingIdeas';
+import MarketingAi from './MarketingAi';
 import MarketingCampaigns, { type SavedCampaign } from './MarketingCampaigns';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
@@ -44,7 +45,7 @@ function CopyButton({ text, what, big }: { text: string; what: string; big?: boo
 }
 
 export default function AdminMarketingView({ showToast, onOpenBranding }: { showToast: (msg: string) => void; onOpenBranding?: () => void }) {
-  const [tab, setTab] = useState<'campaigns' | 'ideas' | 'new' | 'kit' | 'posting'>('campaigns');
+  const [tab, setTab] = useState<'campaigns' | 'ideas' | 'new' | 'kit' | 'ai' | 'posting'>('campaigns');
   const [prefill, setPrefill] = useState<{ brief: Partial<CampaignBrief>; ideaId: string; title: string } | null>(null);
   const [autopost, setAutopost] = useState(autopostVisible());
   const [kit, setKit] = useState<BrandKit | null>(null);
@@ -66,7 +67,7 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
   return (
     <div className="space-y-4" data-testid="admin-marketing">
       <div className="flex gap-1.5 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full sm:w-fit">
-        {([['campaigns', 'Campaigns'], ['ideas', 'Ideas'], ['new', 'New campaign'], ['kit', 'Brand kit'], ...(autopost ? [['posting', 'Posting'] as const] : [])] as const).map(([id, name]) => (
+        {([['campaigns', 'Campaigns'], ['ideas', 'Ideas'], ['new', 'New campaign'], ['kit', 'Brand kit'], ['ai', 'AI'], ...(autopost ? [['posting', 'Posting'] as const] : [])] as const).map(([id, name]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold cursor-pointer ${tab === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>{name}</button>
         ))}
       </div>
@@ -76,6 +77,7 @@ export default function AdminMarketingView({ showToast, onOpenBranding }: { show
 
       {tab === 'ideas' && <MarketingIdeas kit={kit} showToast={showToast} onPlan={(idea: Idea) => { if (!kit) return; setPrefill({ brief: briefFromIdea(idea, kit, new Date().toISOString().slice(0, 10)), ideaId: idea.id, title: idea.title }); setTab('new'); }} />}
       {tab === 'new' && (kit ? <NewCampaign kit={kit} initial={prefill?.brief} fromIdea={prefill ? prefill.title : undefined} onSaved={c => { if (prefill) socialCall(`/ideas/${encodeURIComponent(prefill.ideaId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'used', campaignSlug: c.slug }) }).catch(() => {}); setPrefill(null); loadSaved(); setOpen({ campaign: c, signups: { total: 0, byChannel: {} }, drafts: [] }); showToast('Campaign saved.'); }} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
+      {tab === 'ai' && <MarketingAi showToast={showToast} />}
       {tab === 'posting' && autopost && <MarketingPosting showToast={showToast} />}
       {tab === 'kit' && (kit ? <KitView kit={kit} showToast={showToast} onOpenBranding={onOpenBranding} onSaved={p => { setKit({ ...kit, profile: p }); showToast('Brand voice saved.'); }} onReload={loadKit} /> : <p className="text-xs text-slate-400">Loading the brand kit…</p>)}
       <label className="flex items-center gap-2 text-[11px] text-slate-500 pt-2"><input type="checkbox" checked={autopost} onChange={e => { setAutopostVisible(e.target.checked); setAutopost(e.target.checked); if (!e.target.checked && tab === 'posting') setTab('campaigns'); }} /> Show auto-posting to Facebook (off: posts are copied and posted by hand)</label>
