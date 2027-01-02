@@ -8,6 +8,7 @@ import {
 import { UserProfile, PlatformSettings } from '../types';
 import { fetchRegistrationMode, checkInviteCode, rememberInviteCode, requestSignInLink, rememberCountry, rememberedCountry, fetchOpenRegions } from '../lib/api';
 import BetaRequestForm from './BetaRequestForm';
+import DemoEntry from './DemoEntry';
 import CountrySelect from './CountrySelect';
 import UpdatesForm from './UpdatesForm';
 import { DEFAULT_PLATFORM_SETTINGS } from '../data/mockData';
@@ -783,6 +784,7 @@ export default function AuthView({
                     <span>Continue with Google</span>
                   </button>
 
+                  <DemoEntry />
                   <div className="relative my-4">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-slate-100" />

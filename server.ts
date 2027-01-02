@@ -17,6 +17,7 @@ import { createPendingChangesRouter } from "./server/pendingChanges";
 import { createApiV1Router } from "./server/apiV1";
 import { createGearRouter } from "./server/gearSync";
 import { createTeamRouter } from "./server/team";
+import { createAdminDemoRouter, createPublicDemoRouter } from "./server/demo";
 import { createTransferRouter } from "./server/transfer";
 import { createConciergeRouter, createAdminConciergeRouter } from "./server/concierge";
 import { createMcpRouter } from "./server/mcp";
@@ -319,6 +320,8 @@ async function startServer() {
   app.use("/api/v1", express.json({ limit: "400kb" }), createApiV1Router());
   app.use("/api/gear", express.json({ limit: "2kb" }), createGearRouter());
   app.use("/api/team", express.json({ limit: "4kb" }), createTeamRouter());
+  app.use("/api/public/demo", express.json({ limit: "1kb" }), createPublicDemoRouter());
+  app.use("/api/admin/demo", express.json({ limit: "1kb" }), createAdminDemoRouter());
   app.use("/api/concierge", moduleGate("concierge"), express.json({ limit: "16kb" }), createConciergeRouter());
   app.use("/api/admin/concierge", express.json({ limit: "16kb" }), createAdminConciergeRouter());
   app.use("/api/transfers", express.json({ limit: "4kb" }), createTransferRouter());

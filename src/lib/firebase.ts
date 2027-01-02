@@ -16,7 +16,8 @@ import {
   updateProfile,
   sendPasswordResetEmail,
   isSignInWithEmailLink,
-  signInWithEmailLink
+  signInWithEmailLink,
+  signInWithCustomToken
 } from 'firebase/auth';
 import { 
   getFirestore, 
@@ -249,6 +250,7 @@ export const sendUserPasswordResetEmail = async (emailAddress: string): Promise<
 };
 
 export { 
+  signInWithCustomToken,
   signOut, 
   onAuthStateChanged,
   isSignInWithEmailLink,

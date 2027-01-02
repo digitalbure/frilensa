@@ -1831,6 +1831,49 @@ try {
     assert.ok(await get(`marketing_campaigns/${ds}`), 'deleting a folder deleted a campaign');
     assert.equal((await mk(A, `/folders/${f2.id}`, 'PATCH', { name: 'Gone' })).status, 404);
   });
+  await check('Demo workspace: off by default, admin-controlled, look-only for visitors, never counted as a customer', async () => {
+    const dm = (who, method = 'GET', body) => fetch(`${API}/api/admin/demo`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const pub = path => fetch(`${API}/api/public/demo${path || ''}`, { method: path ? 'POST' : 'GET' });
+    assert.equal((await dm(B)).status, 403, 'a non-admin read the demo settings'); assert.equal((await dm(B, 'PUT', { enabled: true })).status, 403);
+    assert.equal((await fetch(`${API}/api/admin/demo`)).status, 401);
+    assert.equal((await j(await pub())).body.enabled, false, 'the demo is off by default');
+    assert.equal((await pub('/session')).status, 404, 'no demo session while it is off');
+    // An admin switches it on: the workspace is made and the viewer may open it
+    assert.equal((await dm(A, 'PUT', { enabled: true })).status, 200);
+    assert.equal((await j(await pub())).body.enabled, true);
+    const head = await get('consultants/demo-owner'); assert.equal(head.demo, true);
+    assert.ok(await get('workspace_members/demo-owner_demo-viewer'));
+    const docs = await get('consultants/demo-owner/documents/demo-invoice1'); assert.equal(docs.documentNumber, 'INV-0001');
+    const tok = (await j(await pub('/session'))).body; assert.ok(tok.token && tok.ownerUid === 'demo-owner');
+    const si = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=x`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok.token, returnSecureToken: true }) })).json();
+    const V = { token: si.idToken, uid: 'demo-viewer' };
+    const asV = (path, method = 'GET', body) => fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${V.token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    // Visitors can read: the team list shows the demo books, and the database lets a viewer read them
+    const team = (await j(await asV('/api/team'))).body; assert.equal(team.sharedWithMe[0].ownerUid, 'demo-owner'); assert.equal(team.sharedWithMe[0].role, 'viewer');
+    const rd = await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/consultants/demo-owner/documents/demo-invoice1`, { headers: { Authorization: `Bearer ${V.token}` } });
+    assert.equal(rd.status, 200, 'the viewer could not read the demo books');
+    const other = await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/consultants/${C.uid}`, { headers: { Authorization: `Bearer ${V.token}` } });
+    assert.equal(other.status, 403, "the demo visitor read someone else's books");
+    // ...but cannot change or send anything, through the server or the database
+    for (const [path, body] of [['/api/team/invites', { email: 'x@example.com', role: 'viewer' }], ['/api/account/register', {}], ['/api/booking-page/embed-key', { businessId: 'demo-biz' }], ['/api/ai/assistant', { message: 'hi' }]]) {
+      const w = await asV(path, 'POST', body); assert.equal(w.status, 403, `${path} was not refused for the demo visitor`);
+    }
+    assert.equal((await asV('/api/admin/demo', 'PUT', { enabled: false })).status, 403, 'the demo visitor is not an admin');
+    const wr = await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/consultants/demo-owner/documents/demo-invoice1?updateMask.fieldPaths=notes`, { method: 'PATCH', headers: { Authorization: `Bearer ${V.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { notes: { stringValue: 'changed' } } }) });
+    assert.equal(wr.status, 403, 'the demo visitor wrote to the demo books');
+    // It is not a customer
+    const stats = (await j(await fetch(`${API}/api/admin/marketing/kit`, { headers: auth(A) }))).body;
+    assert.ok(stats.kit, 'kit still builds with a demo workspace present');
+    // Rebuilding puts it back; switching it off closes the door
+    await put('consultants/demo-owner/documents/demo-invoice1', { ...docs, notes: 'drift' });
+    assert.equal((await fetch(`${API}/api/admin/demo/rebuild`, { method: 'POST', headers: auth(A) })).status, 200);
+    assert.equal((await get('consultants/demo-owner/documents/demo-invoice1')).notes, 'Demo data. Nothing here is real.');
+    assert.equal((await dm(A, 'PUT', { enabled: false })).status, 200);
+    assert.equal(await get('workspace_members/demo-owner_demo-viewer'), null);
+    assert.equal((await pub('/session')).status, 404);
+    const after = await fetch(`${FS}/v1/projects/${P}/databases/(default)/documents/consultants/demo-owner/documents/demo-invoice1`, { headers: { Authorization: `Bearer ${V.token}` } });
+    assert.equal(after.status, 403, 'access stayed open after the demo was switched off');
+  });
   await check('AI usage monitor: every AI call is counted by feature and model, priced, budgeted and can be paused', async () => {
     const ai = (who, path = '', method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const mk = (path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });

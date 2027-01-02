@@ -49,6 +49,8 @@ Plans are charged and activated only on the server (`server/billing.ts`): manual
 
 ## AI
 
+Demo workspace (`server/demo.ts`, off until an admin switches it on in Admin → Access): `platform/demo` holds the switch, `consultants/demo-owner` is a made-up studio (`src/lib/demoWorkspace.ts`, marked `demo: true`, left out of platform totals), and `workspace_members/demo-owner_demo-viewer` exists only while the demo is on. Visitors sign in as the fixed `demo-viewer` with a Firebase custom token carrying `demo: true`; `requireUser` lets that token use GET routes only, and the rules give it the same look-only access as an accountant. No customer data is in it.
+
 Marketing folders (`marketing_folders`, admin-only: name, optional parent, one level deep) organise saved campaigns; a campaign carries `folderId`, `status`, `tags` and `archivedAt` next to its brief. No customer data is stored in either.
 
 Marketing brand files (logos, icon, reveal videos) are kept in the files bucket under `marketing/brand/` with their records in `platform/marketing_assets`; the marketing playbook and the admin's choices about which features to promote (`features`) are in `platform/marketing` and its last three versions in `platform/marketing_playbook_history`. All admin-only except the public logo, icon and profile-picture files at `/api/public/marketing/assets/:id`. `GET /api/admin/marketing/skill.zip` builds the marketing skill on demand.

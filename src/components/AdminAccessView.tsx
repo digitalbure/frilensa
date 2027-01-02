@@ -3,6 +3,27 @@ import AdminRegionsSection from './AdminRegionsSection';
 import { Ban, Copy, KeyRound, Lock, Mail, Send, Sparkles, Trash2, Unlock, UserPlus } from 'lucide-react';
 import { appConfirm } from '../lib/appConfirm';
 
+function DemoCard({ showToast }: { showToast: (m: string) => void }) {
+  const [s, setS] = useState<{ enabled: boolean; rebuiltAt: string; seeded: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const call = async (path: string, init?: RequestInit) => { const r = await fetch(`/api/admin/demo${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }); const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || 'Request failed'); return b; };
+  useEffect(() => { call('').then(setS).catch(e => showToast(e.message)); }, []);
+  const run = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { setS(await fn()); showToast(ok); } catch (e: any) { showToast(e.message); } finally { setBusy(false); } };
+  return (
+    <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3" data-testid="demo-card">
+      <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Sparkles className="w-4 h-4 text-sky-400" /> Demo workspace</h3>
+      <p className="text-[11px] text-slate-400">A made-up design studio (clients, quotes, invoices, payments, expenses) that anyone can open, look only, from the sign-in page: for presentations and testing. It is never counted as a customer, and visitors can't change, send or pay anything.</p>
+      {s && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer"><input type="checkbox" checked={s.enabled} disabled={busy} onChange={e => run(() => call('', { method: 'PUT', body: JSON.stringify({ enabled: e.target.checked }) }), e.target.checked ? 'Demo is on.' : 'Demo is off.')} /> Show "Look around with demo data" on the sign-in page</label>
+          <button type="button" disabled={busy || !s.seeded} onClick={() => run(() => call('/rebuild', { method: 'POST' }), 'Demo rebuilt with today\'s dates.')} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50">Rebuild with today's dates</button>
+          {s.rebuiltAt && <span className="text-[11px] text-slate-500">Last built {new Date(s.rebuiltAt).toLocaleDateString()}</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 type Mode = 'open' | 'invite_only' | 'disabled';
 interface Invite {
   code: string; email?: string; name?: string; emailedAt?: string; plan: string; notes?: string; maxUses: number; uses: number;
@@ -137,6 +158,8 @@ export default function AdminAccessView({ showToast }: { showToast: (msg: string
           </div>
         </form>
       </section>
+
+      <DemoCard showToast={showToast} />
 
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2"><Sparkles className="w-4 h-4 text-sky-400" /> Beta sign-up form</h3>

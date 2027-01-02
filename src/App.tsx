@@ -926,8 +926,10 @@ export default function App() {
 
         {sharedBooks && (
           <div className="bg-sky-700 text-white px-4 py-2 text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0 z-20" data-testid="shared-banner">
-            <span className="truncate">{sharedBooks.ownerName}'s books · {ROLE_NAMES[sharedBooks.role].name.toLowerCase()}. Sending to clients, online payments, AI and the marketplace stay with the owner.</span>
-            <button type="button" onClick={() => openBooks(null)} className="bg-white text-sky-800 font-bold rounded-lg px-2.5 py-1 shrink-0 cursor-pointer">My books</button>
+            <span className="truncate">{sharedBooks.ownerUid === 'demo-owner' ? 'Demo data: a made-up studio, look only. Nothing here is real or saved.' : `${sharedBooks.ownerName}'s books · ${ROLE_NAMES[sharedBooks.role].name.toLowerCase()}. Sending to clients, online payments, AI and the marketplace stay with the owner.`}</span>
+            {sharedBooks.ownerUid === 'demo-owner'
+              ? <button type="button" onClick={() => { try { sessionStorage.removeItem('frilensa_shared_books'); } catch {} signOut(auth).finally(() => window.location.assign('/?app=1')); }} className="bg-white text-sky-800 font-bold rounded-lg px-2.5 py-1 shrink-0 cursor-pointer">Leave the demo</button>
+              : <button type="button" onClick={() => openBooks(null)} className="bg-white text-sky-800 font-bold rounded-lg px-2.5 py-1 shrink-0 cursor-pointer">My books</button>}
           </div>
         )}
         {teamNotice && (

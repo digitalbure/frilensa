@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.104.0] - 2027-01-08
+
+### Added
+- A look-only demo workspace for presentations and testing: a made-up design studio with clients, quotes, invoices, payments and expenses that anyone can explore without changing, sending or paying anything. It is never counted as a customer, and can be refreshed with today's dates.
+
 ## [4.103.0] - 2027-01-07
 
 ### Changed
