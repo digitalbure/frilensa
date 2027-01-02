@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { LOGO_CORNERS, logoPlacement, attachProblem, pictureChangedProblem, ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
+import { openAiSizeFor, LOGO_CORNERS, logoPlacement, attachProblem, pictureChangedProblem, ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
 
 // Ratios: known ones pass, others go to the nearest, junk is square
 for (const a of ASPECTS) assert.equal(aspectFor(a), a);
@@ -49,3 +49,16 @@ console.log('marketing images ok');
   assert.equal(logoPlacement(0, 1000, 10, 10), null); assert.equal(logoPlacement(1000, 1000, 10, NaN), null);
 }
 console.log('logo placement ok');
+
+// ---- OpenAI image sizes obey the model's rules, and every aspect we offer has one ----
+{
+  for (const a of ASPECTS) {
+    const [w, h] = openAiSizeFor(a).split('x').map(Number);
+    assert.ok(w % 16 === 0 && h % 16 === 0 && w <= 3840 && h <= 3840, `${a} edges`);
+    assert.ok(w * h >= 655_360 && w * h <= 8_294_400, `${a} pixels`);
+    assert.ok(w / h >= 1 / 3 && w / h <= 3, `${a} ratio`);
+    assert.ok(Math.abs(w / h - Number(a.split(':')[0]) / Number(a.split(':')[1])) < 0.02, `${a} is close to its own ratio`);
+  }
+  assert.equal(openAiSizeFor('nope'), '1088x1088');
+}
+console.log('openai sizes ok');

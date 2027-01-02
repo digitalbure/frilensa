@@ -112,3 +112,11 @@ export function logoPlacement(pictureW: number, pictureH: number, logoW: number,
   const left = corner.endsWith('left'), top = corner.startsWith('top');
   return { x: left ? margin : pictureW - margin - w, y: top ? margin : pictureH - margin - h, w, h };
 }
+
+/** The size to ask OpenAI's image models for, by the post's aspect ratio. Every entry has both edges a multiple of 16, at most
+ *  3840, between 1:3 and 3:1, and between 655,360 and 8,294,400 pixels (the rules for these models). */
+export const OPENAI_SIZES: Record<string, string> = {
+  '1:1': '1088x1088', '4:5': '1152x1440', '3:4': '1152x1536', '2:3': '1024x1536', '9:16': '1152x2048',
+  '16:9': '1536x864', '4:3': '1536x1152', '3:2': '1536x1024', '21:9': '1792x768'
+};
+export const openAiSizeFor = (aspect: string) => OPENAI_SIZES[aspect] || OPENAI_SIZES['1:1'];

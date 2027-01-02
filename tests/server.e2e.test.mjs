@@ -196,8 +196,13 @@ const openaiCalls = [];
 const fakeOpenAi = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const r = JSON.parse(body || '{}'); openaiCalls.push({ url: req.url, auth: req.headers.authorization, body: r });
-    const sys = r.messages[0].content, user = r.messages[1].content;
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    if (req.url === '/images/generations') {
+      if (/OPENAIDOWN/.test(r.prompt)) return send(500, { error: { message: 'down for the test' } });
+      if (/OPENAIBLOCK/.test(r.prompt)) return send(400, { error: { code: 'moderation_blocked', type: 'image_generation_user_error', message: 'blocked' } });
+      return send(200, { created: 1, data: [{ b64_json: TINY_PNG }], usage: { input_tokens: 200, output_tokens: 824, total_tokens: 1024, input_tokens_details: { text_tokens: 200, image_tokens: 0 } } });
+    }
+    const sys = r.messages[0].content, user = r.messages[1].content;
     if (/OPENAIDOWN/.test(user)) return send(500, { error: { message: 'down for the test' } });
     const usage = { prompt_tokens: 1000, completion_tokens: 500, prompt_tokens_details: { cached_tokens: 0 } };
     if (/REFUSE/.test(user)) return send(200, { model: r.model, choices: [{ message: { role: 'assistant', content: null, refusal: 'no' }, finish_reason: 'stop' }], usage });
@@ -2019,6 +2024,34 @@ try {
     assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
     assert.deepEqual((await j(await mk(A, `/campaigns/${slug}/images`))).body.images, []); assert.equal((await mk(A, `/images/${more[2]}/file`)).status, 404);
   });
+  await check('Marketing pictures from ChatGPT: the size comes from the post, it is metered and priced, and Gemini stays the fallback', async () => {
+    const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
+    const caps = { perJobMicro: 2_000_000, monthMicro: 50_000_000 };
+    const setAi = (openai, google) => mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: openai }, google: { enabled: google } }, caps });
+    const kit = (await j(await mk(A, '/kit'))).body.kit;
+    const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'OpenAI picture test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-06-07', weeks: 1 } }));
+    const slug = made.body.campaign.slug; const n = made.body.campaign.posts[0].n;
+    const pic = () => mk(A, `/campaigns/${slug}/posts/${n}/images`, 'POST', {});
+    await setAi(true, false);
+    const before = openaiCalls.filter(c => c.url === '/images/generations').length, gemBefore = geminiCalls.length;
+    let r = await j(await pic()); assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual([r.body.image.provider, r.body.image.model, r.body.image.mime], ['openai', 'gpt-image-2.6-flare', 'image/png']);
+    const call = openaiCalls.filter(c => c.url === '/images/generations')[before];
+    assert.equal(call.auth, 'Bearer test-key'); assert.equal(call.body.size, '1152x1440', 'a 4:5 post asks for 1152x1440'); assert.deepEqual([call.body.quality, call.body.n, call.body.output_format], ['medium', 1, 'png']);
+    assert.match(call.body.prompt, /no words, letters, numbers, logos/i); assert.equal(geminiCalls.length, gemBefore, 'Gemini was called while off');
+    // Counted by model and priced (200 in, 824 out at the flare row), never free
+    let m; for (let i = 0; i < 40; i++) { const u = (await j(await fetch(`${API}/api/admin/ai-usage?days=7`, { headers: auth(A) }))).body; m = u.report.byModel.find(x => x.name === 'gpt-image-2_6-flare' || x.name === 'gpt-image-2.6-flare' || /flare/.test(x.name)); if (m) break; await new Promise(x => setTimeout(x, 150)); }
+    assert.ok(m && m.costMicro > 0, 'the ChatGPT picture was not priced');
+    // A declined brief is a clear 422
+    await mk(A, `/campaigns/${slug}/concepts/${n}`, 'PUT', { visualPrompt: 'A tidy desk by a window. OPENAIBLOCK' });
+    r = await pic(); assert.equal(r.status, 422); assert.match((await r.json()).error, /declined this brief/);
+    // Both on: ChatGPT fails, Gemini makes it, both attempts are in the record
+    await setAi(true, true); await mk(A, `/campaigns/${slug}/concepts/${n}`, 'PUT', { visualPrompt: 'A tidy desk by a window. OPENAIDOWN' });
+    r = await j(await pic()); assert.equal(r.status, 201, JSON.stringify(r.body)); assert.equal(r.body.image.provider, 'google');
+    const lines = (await j(await mk(A, '/ai'))).body.audit.slice(0, 2); assert.deepEqual(lines.map(l => [l.provider, l.outcome]).sort(), [['google', 'done'], ['openai', 'failed']]);
+    await setAi(false, false); await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: false }, google: { enabled: false } }, caps });
+    assert.equal((await mk(A, `/campaigns/${slug}`, 'DELETE')).status, 200);
+  });
   await check('Marketing pictures with the logo: a browser-made PNG copy is a new draft, free, and the original is untouched', async () => {
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, google: { enabled: true } }, caps: { perJobMicro: 2_000_000, monthMicro: 50_000_000 } });
@@ -2098,35 +2131,35 @@ try {
     const mk = (who, path, method = 'GET', body) => fetch(`${API}/api/admin/marketing${path}`, { method, headers: auth(who), ...(body ? { body: JSON.stringify(body) } : {}) });
     const ai = (path, method = 'GET', body) => fetch(`${API}/api/admin/ai-usage${path}`, { method, headers: auth(A), ...(body ? { body: JSON.stringify(body) } : {}) });
     const caps = { perJobMicro: 2_000_000, monthMicro: 50_000_000 };
-    const setAi = (claude, openai, model = 'Astra 6.3 light', cost = 0.06) => mk(A, '/ai', 'PUT', { providers: { claude: { enabled: claude }, openai: { enabled: openai, models: model ? { text: model } : {}, costMicro: { text: Math.round(cost * 1e6) } } }, caps });
+    const setAi = (claude, openai, model = 'Nova 1 light', cost = 0.06) => mk(A, '/ai', 'PUT', { providers: { claude: { enabled: claude }, openai: { enabled: openai, models: model ? { text: model } : {}, costMicro: { text: Math.round(cost * 1e6) } } }, caps });
     const kit = (await j(await mk(A, '/kit'))).body.kit;
     const made = await j(await mk(A, '/campaigns', 'POST', { brief: { name: 'Provider test', goal: 'signups', audienceId: kit.profile.audiences[0].id, channels: ['facebook'], startDate: '2027-08-02', weeks: 1 } }));
     assert.equal(made.status, 201); const slug = made.body.campaign.slug; const ns = made.body.campaign.posts.map(p => p.n);
     const drafts = (body = {}) => mk(A, `/campaigns/${slug}/drafts`, 'POST', body);
     // Listed with no model and no cost, off, and not usable until it has a model, a cost, a price and its key
     let o = (await j(await mk(A, '/ai'))).body; let g = o.providers.find(p => p.id === 'openai');
-    assert.deepEqual([g.enabled, g.callable, g.configured, g.callableKinds, g.models, g.ready], [false, true, true, ['text'], {}, []]);
+    assert.deepEqual([g.enabled, g.callable, g.configured, g.callableKinds, g.models, g.ready], [false, true, true, ['text', 'image'], { text: 'gpt-6.1-terra', image: 'gpt-image-2.6-flare' }, ['text', 'image']]);
     // The model name is plain text an admin types; junk is dropped
-    o = (await j(await setAi(false, true, '<script>'))).body; assert.deepEqual(o.providers.find(p => p.id === 'openai').models, {});
+    o = (await j(await setAi(false, true, '<script>'))).body; assert.equal(o.providers.find(p => p.id === 'openai').models.text, 'gpt-6.1-terra', 'junk is dropped and the built-in name stays');
     // A model with no price row is not used (so its spend could never be counted)
     o = (await j(await setAi(false, true))).body; g = o.providers.find(p => p.id === 'openai');
-    assert.deepEqual([g.models, g.costMicro, g.priced, g.healthy], [{ text: 'Astra 6.3 light' }, { text: 60_000 }, false, false]);
-    let r = await drafts(); assert.equal(r.status, 503); assert.match((await r.json()).error, /No writing provider is switched on/); assert.equal(openaiCalls.length, 0);
+    assert.deepEqual([g.models.text, g.costMicro.text, g.priced, g.healthy], ['Nova 1 light', 60_000, false, false]);
+    let r = await drafts(); assert.equal(r.status, 503); assert.match((await r.json()).error, /No writing provider is switched on/); assert.equal(openaiCalls.filter(c => c.url === '/chat/completions').length, 0);
     // With a price row it is usable
-    assert.equal((await ai('/settings', 'PUT', { prices: { astra: { in: 1, out: 4, cacheRead: 0, cacheWrite: 0 } } })).status, 200);
-    o = (await j(await mk(A, '/ai'))).body; g = o.providers.find(p => p.id === 'openai'); assert.deepEqual([g.priced, g.healthy, g.ready], [true, true, ['text']]);
+    assert.equal((await ai('/settings', 'PUT', { prices: { nova: { in: 1, out: 4, cacheRead: 0, cacheWrite: 0 } } })).status, 200);
+    o = (await j(await mk(A, '/ai'))).body; g = o.providers.find(p => p.id === 'openai'); assert.deepEqual([g.priced, g.healthy, g.ready], [true, true, ['text', 'image']]);
     // Claude off, ChatGPT-style on: the drafts come from it, with the typed model, and Claude is never called
     const claudeBefore = claudeCalls.length;
     r = await j(await drafts()); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.written, ns.length);
     assert.equal(claudeCalls.length, claudeBefore, 'Claude was called while switched off');
-    const call = openaiCalls[0]; assert.equal(call.url, '/chat/completions'); assert.equal(call.auth, 'Bearer test-key'); assert.equal(call.body.model, 'Astra 6.3 light');
+    const call = openaiCalls.find(c => c.url === '/chat/completions'); assert.equal(call.url, '/chat/completions'); assert.equal(call.auth, 'Bearer test-key'); assert.equal(call.body.model, 'Nova 1 light');
     assert.deepEqual(call.body.response_format, { type: 'json_object' }); assert.match(call.body.messages[0].content, /brand kit/i); assert.match(call.body.messages[0].content, /JSON schema/);
     assert.ok(!JSON.stringify(call.body).includes(A.email), "someone's data sent to the writing service");
     assert.ok(r.body.drafts.every(d => d.status === 'draft' && d.copy.includes('Send a quote')));
-    let line = (await j(await mk(A, '/ai'))).body.audit[0]; assert.deepEqual([line.provider, line.model, line.outcome, line.note], ['openai', 'Astra 6.3 light', 'done', 'drafts']);
+    let line = (await j(await mk(A, '/ai'))).body.audit[0]; assert.deepEqual([line.provider, line.model, line.outcome, line.note], ['openai', 'Nova 1 light', 'done', 'drafts']);
     // Counted by feature and model, and priced from the row (not free)
-    let usage; for (let i = 0; i < 40; i++) { usage = (await j(await ai('?days=7'))).body; if (usage.report.byModel.some(m => m.name === 'astra_6_3_light')) break; await new Promise(x => setTimeout(x, 150)); }
-    const m = usage.report.byModel.find(x => x.name === 'astra_6_3_light'); assert.ok(m && m.costMicro > 0, 'the ChatGPT-style call was not priced');
+    let usage; for (let i = 0; i < 40; i++) { usage = (await j(await ai('?days=7'))).body; if (usage.report.byModel.some(m => m.name === 'nova_1_light')) break; await new Promise(x => setTimeout(x, 150)); }
+    const m = usage.report.byModel.find(x => x.name === 'nova_1_light'); assert.ok(m && m.costMicro > 0, 'the ChatGPT-style call was not priced');
     // Refusals are reported as its own, and concepts work the same way
     r = await drafts({ redo: [ns[0]], note: 'REFUSE please' }); assert.equal(r.status, 422); assert.match((await r.json()).error, /ChatGPT declined/);
     const enh = await j(await mk(A, `/campaigns/${slug}/concepts/${ns[0]}/enhance`, 'POST', {})); assert.equal(enh.status, 200, JSON.stringify(enh.body)); assert.equal(enh.body.suggestion.angle, 'Paid before Christmas');
@@ -2142,7 +2175,7 @@ try {
     r = await drafts({ redo: [ns[0]], note: 'CLAUDEDOWN OPENAIDOWN' }); assert.equal(r.status, 502);
     // Over the one-job limit: refused before either is called
     const all = claudeCalls.length + openaiCalls.length;
-    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true, costMicro: { text: 3_000_000 } }, openai: { enabled: true, models: { text: 'Astra 6.3 light' }, costMicro: { text: 3_000_000 } } }, caps });
+    await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true, costMicro: { text: 3_000_000 } }, openai: { enabled: true, models: { text: 'Nova 1 light' }, costMicro: { text: 3_000_000 } } }, caps });
     r = await drafts({ redo: [ns[0]] }); assert.equal(r.status, 429); assert.equal(claudeCalls.length + openaiCalls.length, all, 'a provider was called despite the limit');
     // Put everything back
     await mk(A, '/ai', 'PUT', { providers: { claude: { enabled: true }, openai: { enabled: false } }, caps });
