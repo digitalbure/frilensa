@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.110.0] - 2027-01-14
+
+### Added
+- Put your logo on a marketing picture: under a campaign's Pictures, choose one of your PNG logos and a corner, then press "+ Logo" on any picture to download a copy with the logo on it. The logo is sized to about a sixth of the picture's width and kept clear of the edges. The picture you approved is not changed, so posts still go out with the picture as approved.
+
 ## [4.109.0] - 2027-01-13
 
 ### Added

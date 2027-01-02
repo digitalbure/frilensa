@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { attachProblem, pictureChangedProblem, ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
+import { LOGO_CORNERS, logoPlacement, attachProblem, pictureChangedProblem, ASPECTS, aspectFor, canDecide, imageLimitProblem, imageProblem, imagePrompt, IMAGE_ID, MAX_IMAGES_PER_POST, MAX_PROMPT } from '../packages/marketing-core/src/marketingImages';
 
 // Ratios: known ones pass, others go to the nearest, junk is square
 for (const a of ASPECTS) assert.equal(aspectFor(a), a);
@@ -35,3 +35,17 @@ assert.equal(pictureChangedProblem(rec(), 't1'), null);
 assert.match(pictureChangedProblem(undefined, 't1') || '', /deleted/); assert.match(pictureChangedProblem(rec({ status: 'rejected' }), 't1') || '', /no longer approved/);
 assert.match(pictureChangedProblem(rec({ decidedAt: 't2' }), 't1') || '', /changed after/);
 console.log('marketing images ok');
+
+// ---- Logo placement ----
+{
+  const inside = (p: any, W: number, H: number) => p && p.x >= 0 && p.y >= 0 && p.x + p.w <= W && p.y + p.h <= H;
+  const br = logoPlacement(1080, 1080, 400, 100)!;
+  assert.deepEqual(br, { x: 1080 - 43 - 173, y: 1080 - 43 - 43, w: 173, h: 43 });
+  assert.deepEqual(logoPlacement(1080, 1080, 400, 100, 'top-left')!, { x: 43, y: 43, w: 173, h: 43 });
+  for (const c of LOGO_CORNERS) for (const [W, H] of [[1080, 1080], [1920, 1080], [1080, 1920], [200, 100]]) for (const [lw, lh] of [[400, 100], [100, 400], [50, 50]])
+    assert.ok(inside(logoPlacement(W, H, lw, lh, c), W, H), `${c} ${W}x${H} logo ${lw}x${lh}`);
+  // A tall logo is kept to 30% of the height, keeping its proportions
+  const tall = logoPlacement(1000, 1000, 100, 400)!; assert.equal(tall.h, 300); assert.equal(tall.w, 75);
+  assert.equal(logoPlacement(0, 1000, 10, 10), null); assert.equal(logoPlacement(1000, 1000, 10, NaN), null);
+}
+console.log('logo placement ok');

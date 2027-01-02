@@ -147,6 +147,26 @@ await check('AI tab: providers, limits, spend and the job record', async (page, 
   await until(() => state.aiPut.providers.openai.enabled === true && state.aiPut.providers.openai.models.text === 'Astra 6.3 light');
 });
 
+await check('Pictures: download a copy with the brand logo in a corner, leaving the picture as it was', async (page, state) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.route('**/api/public/marketing/assets/**', r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  state.assets = [{ id: 'logo1', role: 'logo-horizontal', variant: 'color', label: '', format: 'png', mime: 'image/png', size: 70, version: 'v1', public: true }, { id: 'logo2', role: 'logo-horizontal', variant: 'color', label: '', format: 'svg', mime: 'image/svg+xml', size: 70, version: 'v1', public: true }];
+  state.pics = [{ id: 'img_00000000000000aa', n: 1, status: 'draft', aspect: '1:1', createdAt: '2027-01-01', ext: 'png' }];
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
+  await page.locator('summary', { hasText: 'Pictures' }).click();
+  await page.getByTestId('logo-choice').waitFor();
+  assert.equal(await page.getByLabel('Logo for downloads').locator('option').count(), 1, 'only PNG logos are offered');
+  await page.getByLabel('Logo corner').selectOption('top-left');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download picture for post 1 with the logo' }).click()]);
+  assert.equal(download.suggestedFilename(), 'post-1-with-logo.png');
+  assert.equal(state.calls.filter(c => c[0] === 'decide' || c[0] === 'remove').length, 0, 'downloading changed the stored picture');
+  state.assets = []; state.pics = [];
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
+  await page.locator('summary', { hasText: 'Pictures' }).click();
+  await page.getByTestId('campaign-pictures').waitFor();
+  assert.equal(await page.getByTestId('logo-choice').count(), 0, 'no logo uploaded, no logo choice');
+});
+
 await check('Pictures: make one for a post, approve it, mark another not used, delete one', async (page, state) => {
   await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
   await page.locator('summary', { hasText: 'Pictures' }).click();
