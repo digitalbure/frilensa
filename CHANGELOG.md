@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.103.0] - 2027-01-07
+
+### Changed
+- The Marketing Brain now has a written contract for the app it is plugged into (brand kit, results, storage, channels), with checks that the kit holds no stray email addresses. Frilensa is the first app to use it. Nothing changes on screen.
+
 ## [4.102.0] - 2027-01-06
 
 ### Added
