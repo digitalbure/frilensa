@@ -80,7 +80,7 @@ async function ask(kit: BrandKit, user: string, search: boolean, feature: string
 export async function generateIdeas(kit: BrandKit, opts: { note?: string; focus?: string; useNews: boolean; count?: number; now?: Date; feature?: string }): Promise<{ ideas: Idea[]; searched: boolean }> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new IdeaError(503, "Ideas need the Claude API key on the server (the same key the assistant uses).");
   await assertAiBudget();
-  const plan = await gate("text").catch(err => { throw err instanceof AiRefused ? new IdeaError(err.status, err.message) : err; });
+  const plan = await gate("text", 1, { only: "claude" }).catch(err => { throw err instanceof AiRefused ? new IdeaError(err.status, err.message) : err; });
   const feature = opts.feature || "marketing_ideas";
   const now = opts.now || new Date();
   const today = fijiDay(now);

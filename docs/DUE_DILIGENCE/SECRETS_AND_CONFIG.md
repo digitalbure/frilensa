@@ -7,6 +7,7 @@ Names and purpose only; values live in Secret Manager or the Cloud Run service's
 | Name | Used for | Replace by |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` (secret `anthropic-api-key`) | Claude | New key in Secret Manager, redeploy |
+| `OPENAI_API_KEY` (optional, secret `openai-api-key`; `OPENAI_BASE_URL` optional, for an OpenAI-compatible server) | Marketing writing through a ChatGPT-style service (off until an admin enters a model in Marketing → AI and a price in AI usage) | New key in Secret Manager, redeploy |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Gemini | New key, redeploy |
 | `FRILENSA_PAYPAL_CLIENT_ID`, `FRILENSA_PAYPAL_SECRET` (secrets `frilensa-paypal-*`) | Plan payments | New PayPal REST app, `deploy.sh` asks |
 | `RESEND_API_KEY` (secret `frilensa-resend-api-key`) or `SENDGRID_API_KEY` | Email | `SETUP_EMAIL=1 bash scripts/deploy.sh` |

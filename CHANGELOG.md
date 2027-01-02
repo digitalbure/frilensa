@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.109.0] - 2027-01-13
+
+### Added
+- A second writing service for marketing posts. Under Marketing → AI you can switch on a ChatGPT-style writing service, type its model name (for example "Astra 6.3 light") and a cost per job, and it then writes campaign drafts and post ideas the same way Claude does. Nothing about the model is built in, so a new or renamed model is a setting, not an update.
+- If the first writing service fails, the job moves on to the next one that is switched on and within your limits, and both attempts show in the job record.
+- Each writing service can have its own model name and cost per job on that screen; only what you change is saved.
+
+### Changed
+- A writing service is only used once the server has its key and the model has a price in AI usage, so its spend is always counted toward your monthly limit. The screen says which of the two is missing.
+- Post ideas from the news search still use Claude only, and say so if Claude is switched off.
+
 ## [4.108.0] - 2027-01-12
 
 ### Added

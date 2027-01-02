@@ -12,15 +12,14 @@ import { secretsConfigured } from "./secrets";
 import { parseChangelog } from "../src/lib/changelog";
 import { FEATURE_TAGS, buildCatalog, cleanFeatureState, featureLines, storedFeatureState } from "@marketing-core/marketingFeatures";
 import { HELP_ARTICLES } from "../src/help/articles";
-import Anthropic from "@anthropic-ai/sdk";
-import { AiPausedError, assertAiBudget, metered } from "./aiMeter";
-import { fromAnthropicUsage } from "../src/lib/aiCost";
+import { AiPausedError, assertAiBudget } from "./aiMeter";
 import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { organiseRoutes } from "./marketingOrganise";
 import { imageRoutes, readPicture, removeCampaignImages } from "./marketingImages";
 import { attachProblem } from "@marketing-core/marketingImages";
-import { AiRefused, audit, gate, overview, saveMarketingAi } from "./marketingAi";
+import { generateText } from "./marketingText";
+import { AiRefused, overview, saveMarketingAi } from "./marketingAi";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
 import { kitFeatureList, buildBrandKit, buildCampaign, checkBrief, checkConcept, checkDraft, cleanConceptEdit, CONCEPT_SCHEMA, conceptSystemPrompt, conceptUserPrompt, type ConceptEdit, cleanDraft, cleanProfile, draftSystemPrompt, draftUserPrompt, nextDraftBatch, CHANNELS, DRAFT_BATCH, DRAFT_SCHEMA, type BrandKit, type Campaign, type CampaignBrief, type DraftPost } from "@marketing-core/marketingBrain";
@@ -37,9 +36,6 @@ const PROFILE_DOC = { collection: "platform", id: "marketing" };
 const CAMPAIGNS = "marketing_campaigns";
 
 // Stage 2: Claude writes the drafts (server-side only; the key never reaches the browser).
-const DRAFT_MODEL = () => process.env.ANTHROPIC_MARKETING_MODEL || "claude-opus-5-5";
-let client: Anthropic | null = null;
-const anthropic = () => (client ||= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }));
 
 class MarketingError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -237,34 +233,19 @@ export function createAdminMarketingRouter() {
 
   // Claude improves one post's concept. It only suggests: nothing is saved until a person applies it.
   router.post("/campaigns/:slug/concepts/:n/enhance", rateLimit({ name: "marketing-concepts", max: 40, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
-    if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new MarketingError(503, "Enhancing needs the Claude API key on the server (the same key the assistant uses).");
     const { row, kit, campaign } = await loadSaved(String(req.params.slug));
     const post = campaign.posts.find(p => p.n === Math.round(Number(req.params.n)));
     if (!post) throw new MarketingError(404, "No such post in this campaign.");
     const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim().slice(0, 500) : "";
     await assertAiBudget();
-    const plan = await gate("text");
     const playbook = await readPlaybook();
-    const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_concepts" }, () => anthropic().beta.messages.create({
-      model: DRAFT_MODEL(),
-      max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: CONCEPT_SCHEMA as any } },
-      system: [{ type: "text", text: conceptSystemPrompt(kit, playbook), cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: conceptUserPrompt(campaign, post, instruction) }]
-    }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
-      if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
-      if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
-      if (err instanceof Anthropic.APIError) throw new MarketingError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}). Try again in a minute.`);
-      throw err;
-    });
-    audit({ actor: "admin", kind: "text", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "concepts" });
-    if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to change this concept. Change the instruction and try again.");
+    const out = await generateText({ feature: "marketing_concepts", note: "concepts", system: conceptSystemPrompt(kit, playbook), user: conceptUserPrompt(campaign, post, instruction), schema: CONCEPT_SCHEMA, maxTokens: 4000 });
+    const who = out.provider === "openai" ? "ChatGPT" : "Claude";
+    if (out.stop === "refusal") throw new MarketingError(422, `${who} declined to change this concept. Change the instruction and try again.`);
     let parsed: any;
-    try { parsed = JSON.parse(response.content.map((c: any) => c.type === "text" ? c.text : "").join("")); } catch { throw new MarketingError(502, "Claude's reply couldn't be read. Try again."); }
+    try { parsed = JSON.parse(out.text); } catch { throw new MarketingError(502, `${who}'s reply couldn't be read. Try again.`); }
     const cleaned = cleanConceptEdit({ angle: parsed?.angle, angleBrief: parsed?.angleBrief, feature: parsed?.feature, visualPrompt: parsed?.visualPrompt, ...(parsed?.videoPrompt ? { videoPrompt: parsed.videoPrompt } : {}) });
-    if (typeof cleaned === "string") throw new MarketingError(502, "Claude's reply was incomplete. Try again.");
+    if (typeof cleaned === "string") throw new MarketingError(502, `${who}'s reply was incomplete. Try again.`);
     const fields = cleaned;
     res.json({ suggestion: fields, flags: checkConcept(fields, kit, row.brief.offer, post) });
   }));
@@ -272,7 +253,6 @@ export function createAdminMarketingRouter() {
   // Claude writes the next batch of posts (up to DRAFT_BATCH), or rewrites the listed ones (`redo`). Approved
   // posts are only rewritten when listed. Each draft is checked in code and flagged where it needs a closer look.
   router.post("/campaigns/:slug/drafts", rateLimit({ name: "marketing-drafts", max: 30, windowMs: 60 * 60_000 }), wrap(async (req, res) => {
-    if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new MarketingError(503, "Drafting needs the Claude API key on the server (the same key the assistant uses).");
     const { ref, row, kit, campaign } = await loadSaved(String(req.params.slug));
     const drafts: DraftPost[] = row.drafts?.posts || [];
     const redo = Array.isArray(req.body?.redo) ? req.body.redo.map(Number).filter(Number.isFinite) : undefined;
@@ -281,32 +261,13 @@ export function createAdminMarketingRouter() {
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
 
     await assertAiBudget();
-    const plan = await gate("text");
     const playbook = await readPlaybook();
-    const response = await metered({ provider: "anthropic", model: DRAFT_MODEL(), feature: "marketing_drafts" }, () => anthropic().beta.messages.create({
-      model: DRAFT_MODEL(),
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: DRAFT_SCHEMA as any } },
-      system: [{ type: "text", text: draftSystemPrompt(kit, playbook), cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: draftUserPrompt(campaign, ns, note, kit) }]
-    }), r => ({ model: (r as any).model, ...fromAnthropicUsage((r as any).usage) })).catch((err: unknown) => {
-      if (err instanceof Anthropic.AuthenticationError) throw new MarketingError(503, "The Claude API key on the server was refused.");
-      if (err instanceof Anthropic.RateLimitError) throw new MarketingError(429, "Claude is busy right now. Wait a minute and try again.");
-      if (err instanceof Anthropic.BadRequestError) throw new MarketingError(502, `Claude couldn't take this request: ${err.message}`);
-      if (err instanceof Anthropic.APIError) {
-        console.error("[marketing drafts] Anthropic error", err.status, err.message);
-        throw new MarketingError(502, `Claude couldn't be reached (${err.status ? `error ${err.status}` : "no answer"}: ${String(err.message || "").replace(/\s+/g, " ").slice(0, 240)}). Try again in a minute.`);
-      }
-      throw err;
-    });
-    audit({ actor: "admin", kind: "text", provider: plan.provider, model: plan.model, units: 1, estimateMicro: plan.estimateMicro, outcome: "done", note: "drafts" });
-    if (response.stop_reason === "refusal") throw new MarketingError(422, "Claude declined to write these posts. Change the campaign notes or offer and try again.");
-    if (response.stop_reason === "max_tokens") throw new MarketingError(502, "The drafts were cut off. Try again.");
-    const text = response.content.map((c: any) => c.type === "text" ? c.text : "").join("");
+    const out = await generateText({ feature: "marketing_drafts", note: "drafts", system: draftSystemPrompt(kit, playbook), user: draftUserPrompt(campaign, ns, note, kit), schema: DRAFT_SCHEMA, maxTokens: 16000 });
+    const who = out.provider === "openai" ? "ChatGPT" : "Claude";
+    if (out.stop === "refusal") throw new MarketingError(422, `${who} declined to write these posts. Change the campaign notes or offer and try again.`);
+    if (out.stop === "cut") throw new MarketingError(502, "The drafts were cut off. Try again.");
     let parsed: any;
-    try { parsed = JSON.parse(text); } catch { throw new MarketingError(502, "Claude's reply couldn't be read. Try again."); }
+    try { parsed = JSON.parse(out.text); } catch { throw new MarketingError(502, `${who}'s reply couldn't be read. Try again.`); }
 
     const now = new Date().toISOString();
     const byN = new Map(drafts.map(d => [d.n, d]));
@@ -319,7 +280,7 @@ export function createAdminMarketingRouter() {
       written++;
     }
     const next = [...byN.values()].sort((a, b) => a.n - b.n);
-    await ref.update({ drafts: { posts: next, model: response.model, updatedAt: now } });
+    await ref.update({ drafts: { posts: next, model: out.model, updatedAt: now } });
     const remaining = campaign.posts.filter(p => !byN.has(p.n)).length;
     res.json({ drafts: next, written, remaining, batch: DRAFT_BATCH });
   }));
