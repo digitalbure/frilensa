@@ -33,11 +33,13 @@ export const DEFAULT_PRICES: PriceTable = {
   opus: { in: 5, out: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   sonnet: { in: 3, out: 15, cacheRead: 0.3, cacheWrite: 3.75 },
   haiku: { in: 1, out: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+  // Image models bill each picture as output tokens (about 1,290 for one), so the output price is high.
+  'flash-image': { in: 0.3, out: 30, cacheRead: 0.075, cacheWrite: 0 },
   'flash-lite': { in: 0.1, out: 0.4, cacheRead: 0.025, cacheWrite: 0 },
   flash: { in: 0.3, out: 2.5, cacheRead: 0.075, cacheWrite: 0 },
   pro: { in: 1.25, out: 10, cacheRead: 0.31, cacheWrite: 0 }
 };
-const ORDER = ['flash-lite', 'flash', 'opus', 'sonnet', 'haiku', 'pro'];
+const ORDER = ['flash-image', 'flash-lite', 'flash', 'opus', 'sonnet', 'haiku', 'pro'];
 
 /** The price row for a model id, or null when no row matches (its cost then counts as unpriced). */
 export function priceFor(model: string, prices: PriceTable = DEFAULT_PRICES): { key: string; price: ModelPrice } | null {

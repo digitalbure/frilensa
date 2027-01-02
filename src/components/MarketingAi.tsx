@@ -6,7 +6,7 @@ import { KIND_NAMES, type Caps, type Kind } from '@marketing-core/marketingOrche
 // need a person's approval; nothing here publishes.
 
 interface Overview {
-  providers: { id: string; name: string; kinds: Kind[]; enabled: boolean; ready: Kind[]; callable: boolean }[];
+  providers: { id: string; name: string; kinds: Kind[]; enabled: boolean; ready: Kind[]; callable: boolean; configured: boolean }[];
   caps: Caps; spentMicro: number;
   audit: { at: string; actor: string; kind: Kind; provider: string; model: string; estimateMicro: number; outcome: string; note?: string }[];
 }
@@ -33,7 +33,7 @@ export default function MarketingAi({ showToast }: { showToast: (m: string) => v
     <div className="space-y-4" data-testid="marketing-ai">
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-100">AI providers</h3>
-        <p className="text-[11px] text-slate-400">Writing uses Claude today. The others are planned: they show here so you can see what is coming, and switch on once they are connected. Every job is priced first and refused if it would pass a limit below.</p>
+        <p className="text-[11px] text-slate-400">Writing uses Claude and pictures use Gemini (switch it on below to make pictures). The others are planned: they show here so you can see what is coming, and switch on once they are connected. Every job is priced first and refused if it would pass a limit below.</p>
         <ul className="space-y-2">
           {o.providers.map(p => (
             <li key={p.id} className="flex items-center gap-3 text-xs" data-testid={`provider-${p.id}`}>
@@ -41,6 +41,7 @@ export default function MarketingAi({ showToast }: { showToast: (m: string) => v
               <span className="font-semibold text-slate-100 w-44">{p.name}</span>
               <span className="text-slate-400">{p.kinds.map(k => KIND_NAMES[k]).join(', ')}</span>
               {!p.callable && <span className="ml-auto text-[10px] uppercase text-slate-500">Not connected yet</span>}
+              {p.callable && !p.configured && <span className="ml-auto text-[10px] uppercase text-amber-400">Needs its key on the server</span>}
             </li>
           ))}
         </ul>

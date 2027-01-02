@@ -46,7 +46,7 @@ export function planJob(job: Job, specs: ProviderSpec[], settings: Record<string
   const usable = specs
     .filter(s => s.kinds.includes(job.kind) && !!s.models[job.kind] && settings[s.id]?.enabled === true && settings[s.id]?.healthy !== false && s.unitCostMicro[job.kind] !== undefined)
     .sort((a, b) => (a.id === job.prefer ? -1 : b.id === job.prefer ? 1 : 0) || (a.priority ?? 100) - (b.priority ?? 100) || (a.unitCostMicro[job.kind]! - b.unitCostMicro[job.kind]!));
-  if (!usable.length) return { ok: false, reason: 'no_provider', message: `No ${KIND_NAMES[job.kind].toLowerCase()} provider is switched on.` };
+  if (!usable.length) return { ok: false, reason: 'no_provider', message: `No ${job.kind === 'image' ? 'picture' : KIND_NAMES[job.kind].toLowerCase()} provider is switched on.` };
   const within = usable.filter(s => estimateMicro(s, job.kind, job.units) <= caps.perJobMicro);
   if (!within.length) return { ok: false, reason: 'too_costly', message: `This would cost about ${dollars(estimateMicro(usable[0], job.kind, job.units))}, over the ${dollars(caps.perJobMicro)} limit for one job.` };
   const affordable = within.filter(s => spentMicro + estimateMicro(s, job.kind, job.units) <= caps.monthMicro);

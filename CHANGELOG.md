@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.107.0] - 2027-01-11
+
+### Added
+- Pictures for marketing posts: press "Make a picture" on any post of a campaign to get an image from that post's own picture brief, in your brand colours with a calm corner left for the logo. Look it over, then approve it, mark it not used, download it or delete it. Pictures never contain words, logos or faces, so you add those yourself. Each picture counts towards the per-job and monthly spending limits, and picture making stays off until you switch it on.
+
 ## [4.106.0] - 2027-01-10
 
 ### Added
