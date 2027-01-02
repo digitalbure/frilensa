@@ -1,0 +1,73 @@
+// Campaign images: the pure rules for making a picture for a planned post. The host makes the picture (for Frilensa:
+// server/marketingImages.ts, through the AI orchestrator's gate and the AI meter); nothing here calls a provider.
+//
+// Brand-locked on purpose: the picture is made from the post's own visual brief plus fixed rules, and it never has
+// words, logos or recognisable people in it. A person adds the logo and headline afterwards, and a person approves
+// every picture. Nothing here publishes anything.
+
+export const IMAGE_STATUSES = ['draft', 'approved', 'rejected'] as const;
+export type ImageStatus = typeof IMAGE_STATUSES[number];
+export const IMAGE_STATUS_NAMES: Record<ImageStatus, string> = { draft: 'Waiting for you', approved: 'Approved', rejected: 'Not used' };
+
+/** Pictures kept per post that aren't rejected, so a campaign can't quietly run up cost. */
+export const MAX_IMAGES_PER_POST = 4;
+export const MAX_PROMPT = 4000;
+
+export interface ImageRecord {
+  id: string; slug: string; n: number; status: ImageStatus;
+  provider: string; model: string; aspect: string; mime: string; bytes: number;
+  /** The exact prompt used, so the picture can be understood and redone. It is the post's brief, never a person's data. */
+  prompt: string;
+  createdAt: string; decidedAt?: string;
+}
+
+/** Aspect ratios the image providers accept. */
+export const ASPECTS = ['1:1', '4:5', '9:16', '16:9', '3:4', '4:3', '2:3', '3:2', '21:9'] as const;
+
+/** The nearest accepted ratio for a channel's format ("1.91:1" becomes "16:9"); anything unknown is square. */
+export function aspectFor(ratio: string): string {
+  if ((ASPECTS as readonly string[]).includes(ratio)) return ratio;
+  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(ratio || '');
+  if (!m) return '1:1';
+  const want = Number(m[1]) / Number(m[2]);
+  let best = '1:1', gap = Infinity;
+  for (const a of ASPECTS) { const [w, h] = a.split(':').map(Number); const d = Math.abs(w / h - want); if (d < gap) { gap = d; best = a; } }
+  return best;
+}
+
+/** Lines of a visual brief that an image can't use: addresses, and the request for headline text (a person adds text). */
+const unusable = (line: string) => /https?:\/\//i.test(line) || /^logo\b/i.test(line.trim()) || /headline text|words of (?:headline )?text/i.test(line);
+
+/** The prompt sent to an image provider: the brief without its links and text lines, then the fixed brand rules. */
+export function imagePrompt(visualPrompt: string, ratio: string): string {
+  const brief = String(visualPrompt || '').split('\n').map(l => l.trim()).filter(l => l && !unusable(l)).join('\n');
+  return [
+    brief,
+    '',
+    `Make one finished picture, ratio ${aspectFor(ratio)}, in the look described above.`,
+    'Rules: no words, letters, numbers, logos, watermarks or readable screens anywhere in the picture (a person adds the logo and headline afterwards).',
+    'No recognisable real people, no children, no other brands, no made-up statistics. Pacific setting and faces should feel real, never stock or staged.',
+    'Keep a clear, calm area in one corner for the logo.'
+  ].join('\n').slice(0, MAX_PROMPT);
+}
+
+/** A reason a picture can't be made for this brief, or null. */
+export function imageProblem(visualPrompt: string): string | null {
+  const text = String(visualPrompt || '').trim();
+  if (text.length < 20) return "This post's visual brief is too short to make a picture from. Add to it under Concept, then try again.";
+  if (text.length > 3200) return "This post's visual brief is too long. Shorten it under Concept, then try again.";
+  return null;
+}
+
+/** Whether another picture may be made for a post (rejected ones don't count). */
+export function imageLimitProblem(existing: { status: ImageStatus }[]): string | null {
+  return existing.filter(i => i.status !== 'rejected').length >= MAX_IMAGES_PER_POST
+    ? `This post already has ${MAX_IMAGES_PER_POST} pictures. Mark one as not used, or delete it, to make another.` : null;
+}
+
+/** Decisions a person can make: a waiting picture is approved or not used; either can go back to waiting. */
+export function canDecide(from: ImageStatus, to: ImageStatus): boolean {
+  return from !== to && (to === 'approved' || to === 'rejected' || to === 'draft');
+}
+
+export const IMAGE_ID = /^img_[0-9a-f]{16}$/;

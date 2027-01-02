@@ -23,13 +23,28 @@ const kit = {
 const check = async (name, fn) => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 1200 }, acceptDownloads: true });
   const mkc = (slug, name, extra = {}) => ({ slug, createdAt: `2027-01-0${slug.length}`, createdBy: 'a', brief: { name, goal: 'signups', audienceId: 'x', channels: ['facebook'], startDate: '2027-01-11', weeks: 2 }, signups: { total: 0, byChannel: {} }, ...extra });
-  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null, calls: [], ai: { providers: [{ id: 'claude', name: 'Claude (Anthropic)', kinds: ['text'], enabled: true, callable: true, ready: ['text'] }, { id: 'openai', name: 'ChatGPT (OpenAI)', kinds: ['text', 'image'], enabled: false, callable: false, ready: [] }], caps: { perJobMicro: 2000000, monthMicro: 50000000 }, spentMicro: 12500000, audit: [{ at: '2027-01-09T01:00:00Z', actor: 'admin', kind: 'text', provider: 'claude', model: 'm', estimateMicro: 250000, outcome: 'done', note: 'drafts' }] }, folders: [{ id: 'f1', name: 'Launch', createdAt: '2027-01-01' }], campaigns: [mkc('kava-1', 'Kava Bill', { tags: ['kava'] }), mkc('sign-22', 'Sign-up push'), mkc('old-333', 'Old idea', { archivedAt: '2027-01-05' })] };
+  const state = { assets: [], playbook: { sections: [] }, history: [], uploads: [], saved: null, calls: [], pics: [], ai: { providers: [{ id: 'claude', name: 'Claude (Anthropic)', kinds: ['text'], enabled: true, callable: true, ready: ['text'] }, { id: 'openai', name: 'ChatGPT (OpenAI)', kinds: ['text', 'image'], enabled: false, callable: false, ready: [] }], caps: { perJobMicro: 2000000, monthMicro: 50000000 }, spentMicro: 12500000, audit: [{ at: '2027-01-09T01:00:00Z', actor: 'admin', kind: 'text', provider: 'claude', model: 'm', estimateMicro: 250000, outcome: 'done', note: 'drafts' }] }, folders: [{ id: 'f1', name: 'Launch', createdAt: '2027-01-01' }], campaigns: [mkc('kava-1', 'Kava Bill', { tags: ['kava'] }), mkc('sign-22', 'Sign-up push'), mkc('old-333', 'Old idea', { archivedAt: '2027-01-05' })] };
   await ctx.route('**/api/admin/marketing/**', async route => {
     const req = route.request(); const url = new URL(req.url()); const path = url.pathname.replace('/api/admin/marketing', '');
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (path === '/kit') return json({ kit: { ...kit, assets: state.assets.filter(a => a.public).map(a => ({ role: a.role, variant: a.variant, format: a.format, url: a.url })) } });
     if (path === '/campaigns') return json({ campaigns: state.campaigns });
     if (path === '/folders') return json({ folders: state.folders });
+    if (path === '/campaigns/pic-1/images') return json({ images: state.pics, storage: true });
+    const mkpic = path.match(/^\/campaigns\/pic-1\/posts\/(\d+)\/images$/);
+    if (mkpic) {
+      if (state.picFail) return json({ error: 'No image provider is switched on. Turn one on in Marketing → AI.' }, 503);
+      const pic = { id: `img_00000000000000${state.pics.length}a`, slug: 'pic-1', n: Number(mkpic[1]), status: 'draft', provider: 'google', model: 'm', aspect: '4:5', mime: 'image/png', bytes: 70, prompt: 'p', createdAt: '2027-01-10T00:00:00Z' };
+      state.pics.push(pic); state.calls.push(['make', pic.n]); return json({ image: pic }, 201);
+    }
+    const picFile = path.match(/^\/images\/([^/]+)\/file$/);
+    if (picFile) return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+    const picOne = path.match(/^\/images\/([^/]+)$/);
+    if (picOne) {
+      const pic = state.pics.find(x => x.id === picOne[1]);
+      if (req.method() === 'PATCH') { pic.status = JSON.parse(req.postData()).status; state.calls.push(['decide', pic.id, pic.status]); return json({ image: pic }); }
+      if (req.method() === 'DELETE') { state.pics = state.pics.filter(x => x !== pic); state.calls.push(['remove', pic.id]); return json({ ok: true }); }
+    }
     if (path === '/ai') {
       if (req.method() === 'PUT') { const b = JSON.parse(req.postData()); state.aiPut = b; state.ai.caps = b.caps; state.ai.providers.forEach(p => { if (p.callable && b.providers[p.id]) p.enabled = b.providers[p.id].enabled; }); }
       return json(state.ai);
@@ -116,6 +131,31 @@ await check('AI tab: providers, limits, spend and the job record', async (page, 
   await until(() => state.aiPut && state.aiPut.caps.perJobMicro === 1000000 && state.aiPut.providers.claude.enabled === true);
   await page.getByLabel('Claude (Anthropic)').click();
   await until(() => state.aiPut.providers.claude.enabled === false);
+});
+
+await check('Pictures: make one for a post, approve it, mark another not used, delete one', async (page, state) => {
+  await page.goto('http://127.0.0.1:5196/tests/ui/harness.html?scene=marketing-images');
+  await page.locator('summary', { hasText: 'Pictures' }).click();
+  await page.getByTestId('campaign-pictures').waitFor();
+  assert.match(await page.getByTestId('campaign-pictures').innerText(), /never has words or people's faces/);
+  await page.getByRole('button', { name: 'Make a picture for post 1' }).click();
+  await page.getByTestId('picture-img_00000000000000' + '0a').waitFor();
+  await page.getByAltText(/Picture for post 1, waiting for you/).waitFor();
+  assert.equal(await page.getByAltText(/Picture for post 1/).evaluate(i => i.naturalWidth > 0), true, 'the picture loads');
+  await page.getByRole('button', { name: 'Make a picture for post 1' }).click();
+  await page.getByTestId('picture-img_000000000000001a').waitFor();
+  await page.getByTestId('picture-img_00000000000000' + '0a').getByRole('button', { name: /Approve/ }).click();
+  await until(() => state.calls.some(c => c[0] === 'decide' && c[2] === 'approved'));
+  await page.locator('summary', { hasText: 'Pictures (1 approved)' }).waitFor();
+  await page.getByTestId('picture-img_000000000000001a').getByRole('button', { name: /Not used/ }).click();
+  await until(() => state.calls.some(c => c[0] === 'decide' && c[2] === 'rejected'));
+  await page.getByTestId('picture-img_000000000000001a').getByRole('button', { name: /Undo/ }).waitFor();
+  await page.getByRole('button', { name: 'Delete picture for post 1' }).nth(1).click();
+  await until(() => state.calls.some(c => c[0] === 'remove'));
+  await page.getByTestId('picture-img_000000000000001a').waitFor({ state: 'detached' });
+  state.picFail = true;
+  await page.getByRole('button', { name: 'Make a picture for post 2' }).click();
+  await page.getByRole('alert').waitFor(); assert.match(await page.getByRole('alert').innerText(), /Turn one on in Marketing/);
 });
 
 await check('Assets: every slot is there, a file uploads, and the kit picks it up', async (page, state) => {

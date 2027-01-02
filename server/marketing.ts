@@ -18,6 +18,7 @@ import { fromAnthropicUsage } from "../src/lib/aiCost";
 import { kitAssetList, readPlaybook, skillZip } from "./marketingAssets";
 import { IDEAS, IdeaError, generateIdeas, readIdeaSettings, saveIdeaSettings } from "./marketingIdeas";
 import { organiseRoutes } from "./marketingOrganise";
+import { imageRoutes, removeCampaignImages } from "./marketingImages";
 import { AiRefused, audit, gate, overview, saveMarketingAi } from "./marketingAi";
 import { SCHEDULE, disconnectFacebook, postNow, publicSocial, readSocial, saveFacebook, savePosting } from "./marketingPosting";
 import { cleanImageUrl, facebookMessage, fijiToIso, scheduleId, scheduleProblem, type ScheduledPost } from "../src/lib/marketingSchedule";
@@ -103,6 +104,9 @@ export function createAdminMarketingRouter() {
 
   // Folders, status, tags, archive, duplicate and bulk changes. Mounted first so /campaigns/bulk isn't read as a slug.
   organiseRoutes(router, { wrap, fail: (status, message) => new MarketingError(status, message), loadKit: currentBrandKit });
+
+  // Pictures for a campaign's posts: made, checked by a person, approved or not used. Never posted from here.
+  imageRoutes(router, { wrap, fail: (status, message) => new MarketingError(status, message), loadSaved: async slug => ({ campaign: (await loadSaved(slug)).campaign }), limit: rateLimit });
 
   // Which AI providers may be used, their limits, this month's spend and the record of jobs (names and numbers only).
   router.get("/ai", wrap(async (_req, res) => { res.json(await overview()); }));
@@ -470,6 +474,7 @@ export function createAdminMarketingRouter() {
     const waiting = await getAdminDb().collection(SCHEDULE).where("slug", "==", slug).get();
     await Promise.all(waiting.docs.filter(d => ["scheduled", "paused", "held"].includes(d.data().status)).map(d => d.ref.update({ status: "cancelled" })));
     await getAdminDb().collection(CAMPAIGNS).doc(slug).delete();
+    await removeCampaignImages(slug);
     res.json({ ok: true });
   }));
 

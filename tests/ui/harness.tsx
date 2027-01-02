@@ -24,6 +24,7 @@ import DeclineQuoteButton from '../../src/components/DeclineQuoteButton';
 import BudgetsCard from '../../src/components/BudgetsCard';
 import WhoOwesCard from '../../src/components/WhoOwesCard';
 import AdminMarketingView from '../../src/components/AdminMarketingView';
+import MarketingImages from '../../src/components/MarketingImages';
 import { offerUndo } from '../../src/lib/undoSave';
 import { consumeOwnUndo } from '../../src/lib/moneyUndo';
 import { rememberReturn, takeReturn, setPendingDialog, setOpenDialog } from '../../src/lib/returnTo';
@@ -119,6 +120,11 @@ if (scene === 'books-health') {
 
 if (scene === 'marketing-brand') {
   root.render(<AdminMarketingView showToast={m => { (window as any).__toast = m; }} />);
+}
+
+if (scene === 'marketing-images') {
+  const post = (n: number, ratio: string) => ({ n, date: `2027-06-0${n}`, channel: 'facebook', format: { label: 'Feed image', ratio }, angle: `Idea ${n}`, angleBrief: '', feature: 'Invoices', visualPrompt: 'A calm feed image of a market stall owner.' });
+  root.render(<MarketingImages campaign={{ slug: 'pic-1', posts: [post(1, '4:5'), post(2, '9:16')] } as any} showToast={m => { (window as any).__toast = m; }} />);
 }
 
 if (scene === 'ledger-edit') {

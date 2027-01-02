@@ -13,27 +13,35 @@ import { metricKey } from "../src/lib/aiCost";
 export const AI_DOC = { collection: "platform", id: "marketing_ai" };
 export const AUDIT = "marketing_ai_audit";
 /** Marketing features that are metered (ai_meter/{date}.features), counted against the monthly limit. */
-const FEATURES = ["marketing_drafts", "marketing_concepts", "marketing_ideas"];
+const FEATURES = ["marketing_drafts", "marketing_concepts", "marketing_ideas", "marketing_images"];
 
 /** What is planned. Only providers with a `callable` entry can be switched on. */
+export const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
 export const MODEL = () => process.env.ANTHROPIC_MARKETING_MODEL || "claude-opus-5-5";
 export const specs = (): ProviderSpec[] => [
   // One text job is one Claude call (a batch of drafts, a concept, an idea list). The estimate is deliberately generous.
   { id: "claude", name: "Claude (Anthropic)", kinds: ["text"], models: { text: MODEL() }, unitCostMicro: { text: 250_000 }, priority: 10 },
   { id: "openai", name: "ChatGPT (OpenAI)", kinds: ["text", "image"], models: {}, unitCostMicro: {}, priority: 20 },
-  { id: "google", name: "Gemini (Google)", kinds: ["text", "image"], models: {}, unitCostMicro: {}, priority: 30 },
+  // One picture costs about US$0.04; the estimate is a little over so the limits err on the safe side. Text from Gemini isn't used by the marketing tools.
+  { id: "google", name: "Gemini (Google)", kinds: ["text", "image"], models: { image: IMAGE_MODEL() }, unitCostMicro: { image: 45_000 }, priority: 30 },
   { id: "elevenlabs", name: "ElevenLabs", kinds: ["voice"], models: {}, unitCostMicro: {} },
   { id: "higgsfield", name: "Higgsfield", kinds: ["image", "video"], models: {}, unitCostMicro: {} },
   { id: "seedance", name: "Seedance", kinds: ["video"], models: {}, unitCostMicro: {} }
 ];
-const CALLABLE = new Set(["claude"]);
+const CALLABLE = new Set(["claude", "google"]);
+/** Whether the server has what a provider needs to be called (its key). A provider without it is treated as unhealthy. */
+const CONFIGURED: Record<string, () => boolean> = {
+  claude: () => Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+  google: () => Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim())
+};
+export const configured = (id: string) => (CONFIGURED[id] ? CONFIGURED[id]() : false);
 
 export async function readMarketingAi(): Promise<{ settings: Record<string, ProviderSetting>; caps: Caps }> {
   const d = (await getAdminDb().collection(AI_DOC.collection).doc(AI_DOC.id).get()).data() || {};
   const settings = cleanProviderSettings(d.providers, specs());
   // Claude is on unless an admin switched it off, so drafting keeps working as before.
   if (!d.providers || d.providers.claude === undefined) settings.claude = { enabled: true };
-  for (const id of Object.keys(settings)) if (!CALLABLE.has(id)) settings[id] = { enabled: false };
+  for (const id of Object.keys(settings)) settings[id] = CALLABLE.has(id) ? { ...settings[id], healthy: id === "claude" ? true : configured(id) } : { enabled: false };
   return { settings, caps: cleanCaps(d.caps, DEFAULT_CAPS) };
 }
 
@@ -77,5 +85,5 @@ export async function recentAudit(limit = 30) {
 
 export async function overview() {
   const [{ settings, caps }, spent, log] = await Promise.all([readMarketingAi(), monthSpendMicro(), recentAudit()]);
-  return { providers: providerOverview(specs(), settings).map(p => ({ ...p, callable: CALLABLE.has(p.id) })), caps, spentMicro: spent, audit: log };
+  return { providers: providerOverview(specs(), settings).map(p => ({ ...p, callable: CALLABLE.has(p.id), configured: configured(p.id) })), caps, spentMicro: spent, audit: log };
 }

@@ -15,6 +15,7 @@ import { AssetsTab, DownloadSkillButton, PlaybookTab } from './MarketingBrandFil
 import FeaturesTab, { FeaturePicker } from './MarketingFeatures';
 import { audienceFlags } from '@marketing-core/marketingIdeas';
 import MarketingAi from './MarketingAi';
+import MarketingImages from './MarketingImages';
 import MarketingCampaigns, { type SavedCampaign } from './MarketingCampaigns';
 
 // Admin → Marketing (the Marketing Brain). Campaign plans and ready-to-use prompts built from the live brand
@@ -180,6 +181,7 @@ function CampaignView({ campaign: first, kit, signups, drafts, concepts: firstCo
       <CampaignDetails campaign={campaign} kit={kit} onChanged={setCampaign} showToast={showToast} />
       <ConceptList campaign={campaign} concepts={concepts} drafts={drafts} onChanged={r => { setCampaign(r.campaign); setConcepts(r.concepts); }} showToast={showToast} />
       <MarketingDrafts campaign={campaign} initial={drafts} showToast={showToast} assets={kit?.assets} />
+      <MarketingImages campaign={campaign} showToast={showToast} />
       <details className="group">
         <summary className="text-xs font-bold text-slate-300 cursor-pointer py-2">Prompts, posting plan and links (to use Claude, Higgsfield or Canva yourself)</summary>
         <div className="pt-2"><CampaignBody campaign={campaign} kit={kit} /></div>

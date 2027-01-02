@@ -45,4 +45,5 @@ Tick these before showing the business to a buyer. I (the developer assistant) c
 ## Demo workspace (optional)
 
 - [ ] Before switching the demo on (Admin → Access → Demo workspace), the Cloud Run service account must be allowed to sign Firebase custom tokens: grant it `roles/iam.serviceAccountTokenCreator` on itself. Without it, "Look around with demo data" answers with an error (nothing else is affected).
+- [ ] To make marketing pictures: the server needs `FILES_BUCKET` and a Gemini key, then switch Gemini on in Admin → Marketing → AI (off by default; each picture is about US$0.04 and counts towards the limits there).
 - [ ] After switching it on, open the sign-in page in a private window and press "Look around with demo data"; check the banner says it is demo data and that saving, sending and AI are refused.
